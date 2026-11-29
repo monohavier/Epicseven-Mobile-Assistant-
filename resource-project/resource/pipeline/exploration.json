@@ -1,0 +1,101 @@
+{
+  "ExplorationPrepare": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "GamePrepare",
+    "next": [
+      "ExplorationLaunch"
+    ]
+  },
+  "ExplorationLaunch": {
+    "recognition": "DirectHit",
+    "action": "StartApp",
+    "package": "com.stove.epic7.google",
+    "post_delay": 2000,
+    "next": [
+      "ExplorationBegin"
+    ]
+  },
+  "ExplorationBegin": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "ExplorationSlice",
+    "pre_delay": 0,
+    "post_delay": 0,
+    "rate_limit": 0,
+    "timeout": -1,
+    "next": [
+      "ExplorationBegin"
+    ]
+  },
+  "ExplorationOptHeroKnight": {
+    "recognition": "DirectHit",
+    "action": "DoNothing",
+    "attach": {
+      "knight": "shadow_rose"
+    }
+  },
+  "ExplorationOptHeroWarrior": {
+    "recognition": "DirectHit",
+    "action": "DoNothing",
+    "attach": {
+      "warrior": "wukong"
+    }
+  },
+  "ExplorationOptHeroSoulWeaver": {
+    "recognition": "DirectHit",
+    "action": "DoNothing",
+    "attach": {
+      "soul_weaver": "destina"
+    }
+  },
+  "ExplorationOptHeroThief": {
+    "recognition": "DirectHit",
+    "action": "DoNothing",
+    "attach": {
+      "thief": "savior_adin"
+    }
+  },
+  "ExplorationOptRankKnight": {
+    "recognition": "DirectHit",
+    "action": "DoNothing",
+    "attach": {
+      "rank_knight": 3
+    }
+  },
+  "ExplorationOptRankWarrior": {
+    "recognition": "DirectHit",
+    "action": "DoNothing",
+    "attach": {
+      "rank_warrior": 1
+    }
+  },
+  "ExplorationOptRankSoulWeaver": {
+    "recognition": "DirectHit",
+    "action": "DoNothing",
+    "attach": {
+      "rank_soul_weaver": null
+    }
+  },
+  "ExplorationOptRankThief": {
+    "recognition": "DirectHit",
+    "action": "DoNothing",
+    "attach": {
+      "rank_thief": 2
+    }
+  },
+  "ExplorationOptFallback": {
+    "recognition": "DirectHit",
+    "action": "DoNothing",
+    "attach": {
+      "fallback": true
+    }
+  },
+  "ExplorationOptBuyInvestment": {
+    "recognition": "DirectHit",
+    "action": "DoNothing",
+    "attach": {
+      "buy_investment": true
+    }
+  }
+}

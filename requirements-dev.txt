@@ -1,0 +1,9 @@
+# Development only, installed into .venv. Nothing here ships in the APK:
+# the agent bundle is built from resource-project/requirements.txt.
+maafw==5.16.1
+numpy==2.3.2
+Pillow>=11,<13
+jsonschema>=4.26,<5
+# Do not add OpenCV: MaaFramework embeds its own copy, and loading both in one process is unsafe.
+# Exception: tools/convert_templates.py --part penguin needs OpenCV to reproduce EAB's scaled templates.
+# Run that from a separate interpreter (docs/BUILD.md, "템플릿 다시 만들기"), never from .venv.

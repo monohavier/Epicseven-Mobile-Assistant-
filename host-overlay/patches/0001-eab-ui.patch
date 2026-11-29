@@ -1,0 +1,212 @@
+diff --git a/app/src/main/java/com/aliothmoon/maafw/project/PiInstaller.kt b/app/src/main/java/com/aliothmoon/maafw/project/PiInstaller.kt
+index 4ef4a86..d667c9a 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/project/PiInstaller.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/project/PiInstaller.kt
+@@ -87,7 +87,7 @@ typealias PiUnpackProgress = (done: Int, total: Int, path: String) -> Unit
+  * native MaaFramework 只认文件系统路径，而 APK 内的 assets 条目不是文件；落点不能用 filesDir——
+  * 特权进程是 shell 身份，进不去 0700 的 app 私有目录（docs/privileged-runtime.md §9）
+  *
+- * 标记文件记 versionCode，与本次运行的不符即重解
++ * 标记文件记 versionCode（PI 带归档时再接归档 CRC），与本次运行的不符即重解
+  * 解包只由 [PiInstallCoordinator] 发起；取路径的地方一律用 [installedDir]，别在读一个文件时
+  * 顺带搬几十 MB
+  *
+@@ -103,9 +103,18 @@ class PiInstaller(
+     private val now: () -> Long = System::currentTimeMillis,
+ ) {
+ 
++    /**
++     * 写进标记的内容：versionCode，PI 带归档时再接归档的 CRC
++     * 宿主提交固定不换的包只看 versionCode 就永远是「已装好」，换了 PI 也不重解，应用里留着上一份。
++     * 归档 CRC 跟着 PI 内容走：换 PI 就重解，包外的条目照样留着
++     */
++    private val installKey: String by lazy {
++        pkg.archiveCrc()?.let { "$versionCode:$it" } ?: versionCode.toString()
++    }
++
+     /**
+      * 已解包的 PI 根目录，本身不解包
+-     * 就绪定义与 [ensureInstalled] 相同：目录在、标记与本次 versionCode 一致
++     * 就绪定义与 [ensureInstalled] 相同：目录在、标记与本次运行的一致
+      */
+     fun installedDir(): File {
+         val target = File(AppPaths.ROOT, AppFiles.PI_DIR)
+@@ -141,7 +150,7 @@ class PiInstaller(
+ 
+     private fun isCurrentInstall(base: File, target: File): Boolean {
+         val marker = File(base, PI_MARKER_NAME)
+-        return target.isDirectory && marker.isFile && marker.readText().trim() == versionCode.toString()
++        return target.isDirectory && marker.isFile && marker.readText().trim() == installKey
+     }
+ 
+     private fun install(base: File, onProgress: PiUnpackProgress, wipe: Boolean): File {
+@@ -165,7 +174,7 @@ class PiInstaller(
+         val roots = unpack(target, onProgress)
+         ensureNoMedia(base)
+         rootsFile.writeText(roots.joinToString("\n"))
+-        marker.writeText(versionCode.toString())
++        marker.writeText(installKey)
+         return target
+     }
+ 
+diff --git a/app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt b/app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt
+index 650c30c..82731b7 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt
+@@ -255,6 +255,7 @@ private fun LanguageChoice(state: SessionUiState, onIntent: (SessionIntent) -> U
+         null to stringResource(R.string.settings_follow_system),
+         "zh-CN" to "简体中文",
+         "en" to "English",
++        "ko" to "한국어",
+     )
+     // 选中态用本地 state 立即回显：切到效果相同的档位（如 跟随系统(中文) ↔ 简体中文）
+     // 不触发 Activity 重建，重新读 AppLocales 的时机不会到来
+@@ -262,7 +263,11 @@ private fun LanguageChoice(state: SessionUiState, onIntent: (SessionIntent) -> U
+         mutableStateOf(
+             when (val tag = AppLocales.currentTag()) {
+                 null -> null
+-                else -> if (tag.startsWith("zh")) "zh-CN" else "en"
++                else -> when {
++                    tag.startsWith("zh") -> "zh-CN"
++                    tag.startsWith("ko") -> "ko"
++                    else -> "en"
++                }
+             },
+         )
+     }
+diff --git a/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TaskWorkspace.kt b/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TaskWorkspace.kt
+index 02712d7..69f513b 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TaskWorkspace.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TaskWorkspace.kt
+@@ -47,6 +47,9 @@ internal fun TaskWorkspace(
+     backEnabled: Boolean,
+     /** 变了就打开日志；悬浮窗不传 */
+     runLogRequest: Int = 0,
++    /** EAB: 스크립트 패널이 외부에서 특정 작업의 옵션 창을 요청할 때의 작업 인스턴스 id */
++    openOptionsForInstanceId: String? = null,
++    onOptionsRequestHandled: () -> Unit = {},
+     modifier: Modifier = Modifier,
+ ) {
+     val locked = state.configurationLocked
+@@ -56,6 +59,13 @@ internal fun TaskWorkspace(
+     var editingTaskInstanceId by rememberSaveable { mutableStateOf<String?>(null) }
+     var showConfigSheet by rememberSaveable { mutableStateOf(false) }
+     var showRunLog by rememberSaveable { mutableStateOf(false) }
++    LaunchedEffect(openOptionsForInstanceId, active) {
++        val requested = openOptionsForInstanceId ?: return@LaunchedEffect
++        if (active?.tasks?.any { it.instanceId == requested } == true) {
++            editingTaskInstanceId = requested
++            onOptionsRequestHandled()
++        }
++    }
+     val logOpen = showLogToggle && showRunLog
+     // 记下处理过的那次：首次组合与转屏重建时请求号没变，不该自己打开
+     var handledLogRequest by rememberSaveable { mutableIntStateOf(runLogRequest) }
+diff --git a/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TasksScreen.kt b/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TasksScreen.kt
+index 8adae48..002c413 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TasksScreen.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TasksScreen.kt
+@@ -139,6 +139,16 @@ private fun TasksContent(
+     modifier: Modifier = Modifier,
+ ) {
+     var showQuickOptions by rememberSaveable { mutableStateOf(false) }
++    // EAB: 스크립트 패널의 옵션 버튼. 구성이 활성화된 뒤 그 구성의 첫 작업에 대해 옵션 창을 연다
++    var optionsFor by rememberSaveable { mutableStateOf<String?>(null) }
++    var optionsInstanceId by rememberSaveable { mutableStateOf<String?>(null) }
++    LaunchedEffect(state.activeConfiguration, optionsFor) {
++        val activeConfiguration = state.activeConfiguration ?: return@LaunchedEffect
++        if (optionsFor != null && activeConfiguration.name == optionsFor) {
++            optionsInstanceId = activeConfiguration.tasks.firstOrNull()?.instanceId
++            optionsFor = null
++        }
++    }
+     // 设置搜索点中的是快捷面板里的项：面板是本页的局部状态，只能由本页自己打开
+     val searchLocation = pendingSearchLocation()
+     LaunchedEffect(searchLocation) {
+@@ -223,6 +233,12 @@ private fun TasksContent(
+                         // 小窗里这张卡缩成了巴掌大，别拿它的坐标覆盖 sourceRectHint
+                         onBoundsChanged = { if (!pipActive) previewBounds.value = it },
+                     )
++                    EabScriptLauncher(
++                        state = state,
++                        onIntent = onIntent,
++                        onOptions = { optionsFor = it },
++                        modifier = Modifier.padding(vertical = MaaDesignTokens.Spacing.xs),
++                    )
+                     TaskWorkspace(
+                         state = state,
+                         runLog = runLog,
+@@ -231,6 +247,8 @@ private fun TasksContent(
+                         onIntent = onIntent,
+                         showLogToggle = true,
+                         backEnabled = backEnabled,
++                        openOptionsForInstanceId = optionsInstanceId,
++                        onOptionsRequestHandled = { optionsInstanceId = null },
+                         modifier = Modifier.weight(7f),
+                     )
+                 }
+diff --git a/app/src/main/res/xml/locales_config.xml b/app/src/main/res/xml/locales_config.xml
+index d7b04cc..fa019c0 100644
+--- a/app/src/main/res/xml/locales_config.xml
++++ b/app/src/main/res/xml/locales_config.xml
+@@ -2,4 +2,5 @@
+ <locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+     <locale android:name="zh" />
+     <locale android:name="en" />
++    <locale android:name="ko" />
+ </locale-config>
+diff --git a/app/src/test/java/com/aliothmoon/maafw/project/PiInstallerTest.kt b/app/src/test/java/com/aliothmoon/maafw/project/PiInstallerTest.kt
+index 61023bc..9adb04e 100644
+--- a/app/src/test/java/com/aliothmoon/maafw/project/PiInstallerTest.kt
++++ b/app/src/test/java/com/aliothmoon/maafw/project/PiInstallerTest.kt
+@@ -404,6 +404,50 @@ class PiInstallerTest {
+         assertEquals("ok", File(root, "resource/foo..bar.json").readText())
+     }
+ 
++    /** 宿主提交固定不换的包：换 PI 不换 versionCode，标记只认 versionCode 就永远不会重解 */
++    @Test
++    fun `versionCode 不变而归档 CRC 变了时重解并保留包外的条目`() {
++        val base = temp.newFolder("external")
++        val first = CountingArchive(ZipPiPackage(zipBytes(files), archiveCrc = 1L))
++        val root = installer(base, first, 11).ensureInstalled()
++        assertEquals("11:1", File(base, PiInstaller.PI_MARKER_NAME).readText())
++        File(root, "debug/record").mkdirs()
++        File(root, "debug/record/random_salt.txt").writeText("salt")
++
++        val next = CountingArchive(
++            ZipPiPackage(zipBytes(files - "tasks/a.json" + ("tasks/b.json" to "{}")), archiveCrc = 2L),
++        )
++        val upgraded = installer(base, next, 11).ensureInstalled()
++
++        assertTrue(File(upgraded, "tasks/b.json").isFile)
++        assertFalse("上一份 PI 才有的条目不该残留", File(upgraded, "tasks/a.json").exists())
++        assertEquals("salt", File(upgraded, "debug/record/random_salt.txt").readText())
++        assertEquals("11:2", File(base, PiInstaller.PI_MARKER_NAME).readText())
++        val afterUpgrade = next.opened
++        installer(base, next, 11).ensureInstalled()
++        assertEquals("归档 CRC 没变不应重复解包", afterUpgrade, next.opened)
++    }
++
++    /** 升级前写下的标记只有 versionCode：新包第一次运行时照常当旧版重解一次 */
++    @Test
++    fun `只记 versionCode 的旧标记按未安装处理`() {
++        val base = temp.newFolder("external")
++        val pkg = CountingArchive(ZipPiPackage(zipBytes(files), archiveCrc = 1L))
++        installer(base, pkg, 11).ensureInstalled()
++        File(base, PiInstaller.PI_MARKER_NAME).writeText("11")
++        val before = pkg.opened
++
++        installer(base, pkg, 11).ensureInstalled()
++
++        assertTrue(pkg.opened > before)
++    }
++
++    private class CountingArchive(private val pkg: PiPackage) : PiPackage by pkg {
++        var opened = 0
++
++        override fun openArchive(): java.io.InputStream? = pkg.openArchive()?.also { opened++ }
++    }
++
+     private val bulkyFiles = mapOf(
+         "resource/bulky.txt" to bulkyText(),
+         "interface.json" to "{}",

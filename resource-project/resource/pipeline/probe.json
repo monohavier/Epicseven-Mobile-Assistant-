@@ -1,0 +1,5 @@
+{
+  "EnterLobby": {"recognition": "DirectHit", "action": "Custom", "custom_action": "EnterLobby"},
+  "LaunchEpicSeven": {"recognition": "DirectHit", "action": "StartApp", "package": "com.stove.epic7.google", "post_delay": 2000, "next": ["EnterLobby"]},
+  "AgentSmoke": {"recognition": "DirectHit", "action": "Custom", "custom_action": "EabPrototypeSmoke"}
+}

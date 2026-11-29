@@ -1,0 +1,24 @@
+diff --git a/app/src/main/java/com/aliothmoon/maafw/settings/search/SettingSearch.kt b/app/src/main/java/com/aliothmoon/maafw/settings/search/SettingSearch.kt
+index f4a04f6..3cfdac7 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/settings/search/SettingSearch.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/settings/search/SettingSearch.kt
+@@ -186,7 +186,6 @@ object SettingSearchIndex {
+         entry(R.string.settings_language, display, SettingAnchors.LANGUAGE, keywordsRes = R.string.search_keywords_language),
+         entry(R.string.settings_duration_limit_enabled, duration, SettingAnchors.DURATION_LIMIT, keywordsRes = R.string.search_keywords_duration),
+         entry(R.string.notification_settings_title, notification, SettingAnchors.NOTIFICATION_SETTINGS, keywordsRes = R.string.search_keywords_notification),
+-        entry(R.string.pi_reinstall_title, pi, SettingAnchors.REINSTALL_PI, R.string.pi_reinstall_desc),
+         entry(R.string.permission_backend, other, SettingAnchors.BACKEND, keywordsRes = R.string.search_keywords_backend),
+         entry(R.string.settings_pip_on_home, other, SettingAnchors.PIP_ON_HOME, R.string.settings_pip_on_home_desc, condition = SearchCondition.PIP_SUPPORTED),
+         entry(R.string.settings_telemetry, other, SettingAnchors.TELEMETRY, R.string.settings_telemetry_desc, condition = SearchCondition.TELEMETRY_DECLARED),
+diff --git a/app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt b/app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt
+index e5a8fe9..1fb275b 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt
+@@ -164,7 +164,6 @@ fun SettingsScreen(
+                 DisplaySection(state, settingsState, onIntent, onSettingsIntent, onOpenWallpaper)
+                 RunDurationSection(settingsState, onSettingsIntent)
+                 NotificationSection(onOpenNotificationSettings)
+-                PiSection(onIntent)
+                 OtherSection(state, settingsState, onIntent, onSettingsIntent)
+                 AboutSection(state)
+                 PoweredByFooter()

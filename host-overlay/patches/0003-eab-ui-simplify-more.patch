@@ -1,0 +1,150 @@
+diff --git a/app/src/main/java/com/aliothmoon/maafw/settings/AppSettings.kt b/app/src/main/java/com/aliothmoon/maafw/settings/AppSettings.kt
+index dff036e..4c3b5e4 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/settings/AppSettings.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/settings/AppSettings.kt
+@@ -59,13 +59,16 @@ data class AppSettings(
+     val touchPreviewEnabled: String = "true",
+ 
+     /**
+-     * 后台模式虚拟屏选的 [com.aliothmoon.maafw.runner.ResolutionPreset.id]；空 = 预设列表的第一项
++     * 后台模式虚拟屏的 [com.aliothmoon.maafw.runner.ResolutionPreset.id]
+      *
+      * 取代旧的 `resolutionPreference`（存 720P/1080P 枚举名），换了键不做迁移：
+      * 旧值只是两档里选了哪档，丢了也只是回到默认档
++     *
++     * EAB: always 720P, the scripts read a 1280x720 screen. [AppSettingsManager] sets whatever was stored to it,
++     * and the row that chose it is not shown.
+      */
+-    @PrefKey(default = "")
+-    val resolutionPreset: String = "",
++    @PrefKey(default = "720P")
++    val resolutionPreset: String = "720P",
+ 
+     /** 调试模式：开启后给特权进程传 isDebug，记录 MaaFramework 详细日志 */
+     @PrefKey(default = "false")
+diff --git a/app/src/main/java/com/aliothmoon/maafw/settings/AppSettingsManager.kt b/app/src/main/java/com/aliothmoon/maafw/settings/AppSettingsManager.kt
+index f51bf5d..3ca27cb 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/settings/AppSettingsManager.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/settings/AppSettingsManager.kt
+@@ -229,7 +229,8 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
+                 _screenSaverEnabled.value = s.screenSaverEnabled.toBoolean()
+                 _closeAppAfterTask.value = s.closeAppAfterTask.toBoolean()
+                 _touchPreviewEnabled.value = s.touchPreviewEnabled.toBoolean()
+-                _resolutionPreset.value = ResolutionPresets.resolve(s.resolutionPreset)
++                // EAB: always 720P, whatever was stored (the scripts read a 1280x720 screen; the choice is not shown)
++                _resolutionPreset.value = ResolutionPresets.resolve(FIXED_RESOLUTION_PRESET)
+                 _debugMode.value = s.debugMode.toBoolean()
+                 _saveOnError.value = s.saveOnError.toBoolean()
+                 _themeStyle.value = parseThemeStyle(s.themeStyle)
+@@ -293,7 +294,8 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
+     }
+ 
+     override suspend fun setResolutionPreset(preset: ResolutionPreset): Unit = with(AppSettingsSchema) {
+-        context.dataStore.edit { it[resolutionPreset] = preset.id }
++        // EAB: 720P whatever is asked for
++        context.dataStore.edit { it[resolutionPreset] = FIXED_RESOLUTION_PRESET }
+     }
+ 
+     override suspend fun setDebugMode(enabled: Boolean): Unit = with(AppSettingsSchema) {
+@@ -498,3 +500,6 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
+     private fun parseUpdateSource(raw: String): UpdateSource =
+         runCatching { UpdateSource.valueOf(raw) }.getOrDefault(UpdateSource.MIRRORCHYAN)
+ }
++
++/** EAB: the background display is always 720P, the scripts read a 1280x720 screen; the choice is not shown. */
++private const val FIXED_RESOLUTION_PRESET = "720P"
+diff --git a/app/src/main/java/com/aliothmoon/maafw/settings/search/SettingSearch.kt b/app/src/main/java/com/aliothmoon/maafw/settings/search/SettingSearch.kt
+index 0bf7a55..f4a04f6 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/settings/search/SettingSearch.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/settings/search/SettingSearch.kt
+@@ -188,7 +188,6 @@ object SettingSearchIndex {
+         entry(R.string.notification_settings_title, notification, SettingAnchors.NOTIFICATION_SETTINGS, keywordsRes = R.string.search_keywords_notification),
+         entry(R.string.pi_reinstall_title, pi, SettingAnchors.REINSTALL_PI, R.string.pi_reinstall_desc),
+         entry(R.string.permission_backend, other, SettingAnchors.BACKEND, keywordsRes = R.string.search_keywords_backend),
+-        entry(R.string.settings_resolution, other, SettingAnchors.RESOLUTION, keywordsRes = R.string.search_keywords_resolution),
+         entry(R.string.settings_pip_on_home, other, SettingAnchors.PIP_ON_HOME, R.string.settings_pip_on_home_desc, condition = SearchCondition.PIP_SUPPORTED),
+         entry(R.string.settings_telemetry, other, SettingAnchors.TELEMETRY, R.string.settings_telemetry_desc, condition = SearchCondition.TELEMETRY_DECLARED),
+         entry(R.string.settings_about, about, SettingAnchors.ABOUT, keywordsRes = R.string.search_keywords_about),
+@@ -211,7 +210,6 @@ object SettingSearchIndex {
+         entry(R.string.permission_section, SettingLocation.Home(uiTextOf(R.string.permission_section)), SettingAnchors.PERMISSIONS, keywordsRes = R.string.search_keywords_permissions),
+         entry(R.string.foreground_resolution_title, SettingLocation.Home(uiTextOf(R.string.foreground_resolution_title)), SettingAnchors.FOREGROUND_RESOLUTION, keywordsRes = R.string.search_keywords_resolution, condition = SearchCondition.FOREGROUND_MODE),
+         entry(R.string.settings_controller, SettingLocation.Home(uiTextOf(R.string.settings_controller)), SettingAnchors.CONTROLLER, condition = SearchCondition.CONTROLLER_CHOICE),
+-        entry(R.string.settings_resource, SettingLocation.Home(uiTextOf(R.string.settings_resource)), SettingAnchors.RESOURCE),
+ 
+         entry(R.string.settings_screen_saver_auto, SettingLocation.TasksQuickOptions, SettingAnchors.SCREEN_SAVER, keywordsRes = R.string.search_keywords_screen_saver, condition = SearchCondition.BACKGROUND_MODE),
+         entry(R.string.quick_setting_close_app_after_task, SettingLocation.TasksQuickOptions, SettingAnchors.CLOSE_APP_AFTER_TASK, condition = SearchCondition.BACKGROUND_MODE),
+diff --git a/app/src/main/java/com/aliothmoon/maafw/ui/home/HomeScreen.kt b/app/src/main/java/com/aliothmoon/maafw/ui/home/HomeScreen.kt
+index c5cff68..52afb03 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/ui/home/HomeScreen.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/ui/home/HomeScreen.kt
+@@ -130,7 +130,6 @@ fun HomeScreen(
+             verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.md),
+         ) {
+             OverviewCard(state, update, onSettingsIntent)
+-            SettingSearchTarget(SettingAnchors.RESOURCE) { ResourceCard(state, onIntent) }
+             // 出不出卡得在锚点外判断：锚点的 Box 里空着也占一份 spacedBy 间距
+             state.environment?.takeIf { it.controllerCandidates.size >= 2 }?.let { environment ->
+                 SettingSearchTarget(SettingAnchors.CONTROLLER) { ControllerCard(environment, state, onIntent) }
+diff --git a/app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt b/app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt
+index 2289466..e5a8fe9 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt
+@@ -529,28 +529,7 @@ private fun OtherSection(
+                 },
+             )
+         }
+-        SettingSearchTarget(SettingAnchors.RESOLUTION) {
+-            MaaSettingRow(
+-                title = stringResource(R.string.settings_resolution),
+-                icon = MaaIcons.Resolution,
+-                // 预设来自打包配方，label 语言无关；具体尺寸与 dpi 放同行右侧，同页面缩放
+-                value = stringResource(
+-                    R.string.settings_resolution_detail,
+-                    state.resolutionPreset.resolution.width,
+-                    state.resolutionPreset.resolution.height,
+-                    state.resolutionPreset.dpi,
+-                ),
+-                enabled = !locked,
+-                footer = {
+-                    MaaSingleChoiceFlow(
+-                        options = ResolutionPresets.available.map { it to it.label },
+-                        selected = state.resolutionPreset,
+-                        enabled = !locked,
+-                        onSelect = { onIntent(SessionIntent.SetResolutionPreset(it)) },
+-                    )
+-                },
+-            )
+-        }
++        // EAB: the background display's resolution is not chosen here: it is always 720P (AppSettingsManager).
+         if (PipController.isSupported(LocalContext.current)) {
+             SettingSearchTarget(SettingAnchors.PIP_ON_HOME) {
+                 MaaSettingSwitchRow(
+diff --git a/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TaskWorkspace.kt b/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TaskWorkspace.kt
+index 69f513b..ce2c659 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TaskWorkspace.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TaskWorkspace.kt
+@@ -214,21 +214,9 @@ private fun TaskWorkspaceBody(
+             modifier = modifier.fillMaxSize(),
+         )
+ 
+-        active == null -> MaaEmptyState(
+-            icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
+-            title = stringResource(R.string.tasks_empty_config_title),
+-            hint = stringResource(R.string.tasks_empty_config_hint),
+-            modifier = modifier.fillMaxSize(),
+-        )
+-
+-        else -> TaskList(
+-            active = active,
+-            locked = locked,
+-            onIntent = onIntent,
+-            onRequestAddTasks = onRequestAddTasks,
+-            onEditTask = onEditTask,
+-            modifier = modifier.fillMaxSize(),
+-        )
++        // EAB: the active configuration's tasks (a checkbox a task) are not listed: each script on the panel above
++        // runs its one task with its own button, and a checkbox here could switch a task off with no way back on.
++        else -> Unit
+     }
+ }
+ 

@@ -1,0 +1,23 @@
+# Pinned upstream versions for scripts/build_android.sh. Environment variables with the same names win.
+MAAFWAPP_COMMIT=1736e50deef562dc7bc0addf7c232a64897b55ac
+MAAFW_TAG=v5.16.1
+# The NDK AGP 9.2.1 picks by itself at this host commit; pinned so builds do not drift.
+NDK_VERSION=28.2.13676358
+# MaaFramework OCR models (PaddleOCR PP-OCRv4 -> ONNX, MaaXYZ/MaaCommonAssets dabcd468, MIT repo, Apache-2.0 models).
+# scripts/fetch_ocr_models.py downloads and verifies these into resource-project/resource/model/ocr.
+OCR_DET_URL=https://raw.githubusercontent.com/MaaXYZ/MaaCommonAssets/dabcd4681ac990dc4361de26416d986abd80e4aa/OCR/ppocr_v4/zh_cn/det.onnx
+OCR_DET_SHA256=767e663dded50813dca0abc9a49859e345e0f74a48b387661188f096a9211d74
+OCR_REC_URL=https://raw.githubusercontent.com/MaaXYZ/MaaCommonAssets/dabcd4681ac990dc4361de26416d986abd80e4aa/OCR/ppocr_v4/en_us/rec.onnx
+OCR_REC_SHA256=af88197ae6ab9f391e59f3f26ad8a6851c1cbbebb91d37834fb7bc21f779a8d7
+OCR_KEYS_URL=https://raw.githubusercontent.com/MaaXYZ/MaaCommonAssets/dabcd4681ac990dc4361de26416d986abd80e4aa/OCR/ppocr_v4/en_us/keys.txt
+OCR_KEYS_SHA256=5662df9d2d03f0e8ca0d3b0649d6acbab904b6a14b3d3521463c71c37c668ce3
+# The Korean recognition model, which MaaFramework reads as model/ocr/ko (the lobby's shop entries are Hangul; the
+# English model above cannot read them). PaddleOCR's PP-OCRv4 Korean rec model converted to ONNX by RapidAI/RapidOCR
+# (v3.9.2), fetched as the very file EAB ships, from EAB's tree at the commit this port audits (docs/UPSTREAM.md);
+# with PaddleOCR's own Korean dictionary (tag v2.7.0) and the same detector as above.
+OCR_KO_DET_URL=https://raw.githubusercontent.com/MaaXYZ/MaaCommonAssets/dabcd4681ac990dc4361de26416d986abd80e4aa/OCR/ppocr_v4/zh_cn/det.onnx
+OCR_KO_DET_SHA256=767e663dded50813dca0abc9a49859e345e0f74a48b387661188f096a9211d74
+OCR_KO_REC_URL=https://raw.githubusercontent.com/pelierze/EAB/2dff89ccbf78ba8c9bb49fddc33f55f0a98cad85/assets/ocr/korean_PP-OCRv4_rec_mobile.onnx
+OCR_KO_REC_SHA256=ab151ba9065eccd98f884cf4d927db091be86137276392072edd4f9d43ad7426
+OCR_KO_KEYS_URL=https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/v2.7.0/ppocr/utils/dict/korean_dict.txt
+OCR_KO_KEYS_SHA256=aa1fdc8ae8f7cd40a0ec4edb472eb0421e11427e6ccfee9915440742c18b0a20

@@ -1,0 +1,41 @@
+OCR models for MaaFramework's own recognizer (PPOCRv4), read by resource-project/agent/eabmobile/maa/ocr.py.
+
+  det.onnx   ch_PP-OCRv4_det_infer   (text detection)
+  rec.onnx   en_PP-OCRv4_rec_infer   (English and digit recognition)
+  keys.txt   en_dict.txt             (recognition labels)
+
+The folder ko/ is a second, named model ("ko"): MaaFramework loads it when a recognition asks for model "ko",
+which is how the lobby's shop entries are read, since they are Korean and the English model has no Hangul.
+It recognizes Korean, Latin letters and digits.
+
+  ko/det.onnx   the same ch_PP-OCRv4_det_infer as det.onnx (a named model needs all three files in its folder)
+  ko/rec.onnx   korean_PP-OCRv4_rec_mobile   (Korean, Latin and digit recognition)
+  ko/keys.txt   korean_dict.txt              (recognition labels)
+
+ko/rec.onnx is a PaddleOCR PP-OCRv4 Korean recognition model (PaddleOCR, Apache-2.0, LICENSE-PaddleOCR.txt)
+converted to ONNX and published by RapidOCR, Copyright (c) 2021 RapidOCR Authors, Apache-2.0
+(LICENSE-RapidOCR.txt): https://github.com/RapidAI/RapidOCR, release v3.9.2,
+onnx/PP-OCRv4/rec/korean_PP-OCRv4_rec_mobile.onnx. This port takes the very file EAB ships with it
+(https://github.com/pelierze/EAB, assets/ocr/korean_PP-OCRv4_rec_mobile.onnx, commit
+2dff89ccbf78ba8c9bb49fddc33f55f0a98cad85), so that both read with the same model. ko/keys.txt is PaddleOCR's
+ppocr/utils/dict/korean_dict.txt at tag v2.7.0.
+
+The models are from PaddleOCR (https://github.com/PaddlePaddle/PaddleOCR), Copyright Baidu, Inc. and
+PaddleOCR contributors, licensed under the Apache License, Version 2.0 (LICENSE-PaddleOCR.txt in this folder).
+They were converted to ONNX and published by MaaCommonAssets
+(https://github.com/MaaXYZ/MaaCommonAssets, OCR/ppocr_v4, commit dabcd4681ac990dc4361de26416d986abd80e4aa),
+Copyright (c) 2023 MAA, under the MIT License:
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+  documentation files (the "Software"), to deal in the Software without restriction, including without limitation
+  the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software,
+  and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+  The above copyright notice and this permission notice shall be included in all copies or substantial portions
+  of the Software.
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+  TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+  THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+  CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+  DEALINGS IN THE SOFTWARE.
+
+SHA-256 of each file is pinned in upstream.lock (OCR_*_SHA256, OCR_KO_*_SHA256) and checked by scripts/fetch_ocr_models.py.

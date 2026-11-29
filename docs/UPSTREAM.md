@@ -1,0 +1,46 @@
+# 참조 및 라이선스
+
+2026-11-27에 GitHub에서 직접 확인한 값이다. `upstream.lock`이 빌드에 쓰는 고정값이다.
+
+| 프로젝트 | 저장소 | 확인한 버전 | 라이선스 |
+|---|---|---|---|
+| EAB | https://github.com/pelierze/EAB | `2dff89ccbf78ba8c9bb49fddc33f55f0a98cad85` (v1.7.8, 2026-11-16) | GPL-3.0-only |
+| MaaFwApp (호스트) | https://github.com/Aliothmoon/MaaFwApp | `1736e50deef562dc7bc0addf7c232a64897b55ac` (main, 2026-11-24) | AGPL-3.0 |
+| MaaFramework | https://github.com/MaaXYZ/MaaFramework | v5.16.1 (2026-11-13), 최신 안정 | LGPL-3.0 |
+| MaaAgentCoreAndroid | https://github.com/Aliothmoon/MaaAgentCoreAndroid | `3.13.15-maafw5.16.1` (CPython 3.13.15, NumPy 2.3.2) | 구성 요소별: PSF, LGPL-3.0, BSD-3-Clause |
+| Shizuku | https://github.com/RikkaApps/Shizuku | v13.6.0 (2025-05-25) — 에뮬레이터 검증 때만 adb로 설치·실행. 호스트 APK가 `assets/shizuku.apk`로 따로 싣는다 | 저장소 고지 확인 필요 |
+| MaaCommonAssets (OCR 모델) | https://github.com/MaaXYZ/MaaCommonAssets | `dabcd4681ac990dc4361de26416d986abd80e4aa` (2026-07-02), `OCR/ppocr_v4` | MIT (저장소). 모델은 PaddleOCR PP-OCRv4, Apache-2.0 |
+| 한국어 OCR 인식 모델 | https://github.com/RapidAI/RapidOCR (v3.9.2) `onnx/PP-OCRv4/rec/korean_PP-OCRv4_rec_mobile.onnx`. EAB 고정 커밋의 `assets/ocr/`에서 받는다 | SHA-256 `ab151ba9…ad7426` (`OCR_KO_REC_*`) | Apache-2.0 (PaddleOCR 모델, RapidOCR). 고지 `LICENSE-PaddleOCR.txt`, `LICENSE-RapidOCR.txt` |
+| PaddleOCR 한국어 사전 | https://github.com/PaddlePaddle/PaddleOCR `ppocr/utils/dict/korean_dict.txt` | 태그 `v2.7.0`, SHA-256 `aa1fdc8a…0b0a20` (`OCR_KO_KEYS_*`) | Apache-2.0 |
+| Google Play 패키지 | `com.stove.epic7.google` | - | - |
+
+## 문서
+
+- 호스트 통합: `INTEGRATION.md`, `pi-profile.sample.yaml` (MaaFwApp 저장소 루트)
+- PI V2: `docs/en_us/3.3-ProjectInterfaceV2.md` 및 `tools/interface.schema.json` (MaaFramework). 스키마는 `tests/maaengine/fixtures/`에 복사해 두었다.
+- Pipeline: `docs/en_us/3.1-PipelineProtocol.md` 및 `tools/pipeline.schema.json`
+- Python 샘플: `sample/python/demo1.py`, `demo3_agent.py` (MaaFramework). `docs/en_us/1.1-QuickStarted.md`의 Python 코드는 오래된 의사 코드다.
+
+## 고지 의무
+
+- EAB의 로직을 이식한 `resource-project/agent/eabmobile/shop/runner.py`, `eabmobile/penguin/runner.py`, `eabmobile/maa/penguin_perception.py`와 EAB 템플릿에서 변환한 `resource-project/resource/image/shop/`, `image/penguin/`, `shop_templates.npz`, `penguin_templates.npz`는 EAB의 파생물이다. `resource-project/LICENSE`는 GPL-3.0 본문이다.
+- 호스트 APK는 MaaFwApp(AGPL-3.0)과 MaaFramework(LGPL-3.0)를 포함한다.
+- `resource-project/resource/model/ocr/`은 MaaFramework 내장 인식기가 쓰는 PP-OCRv4 모델이다. 기본 3개(영어·숫자)는 PaddleOCR(Apache-2.0) 모델을 MaaCommonAssets(MIT)가 ONNX 로 변환한 것이다. `ko/`는 로비의 상점 글자를 읽는 한국어 모델이다: 인식 모델은 EAB 와 같은 파일(RapidOCR 변환, Apache-2.0)이고 사전은 PaddleOCR 의 것이다. 고지는 같은 폴더의 `NOTICE.txt`, `LICENSE-PaddleOCR.txt`, `LICENSE-RapidOCR.txt`에 있고 APK에 함께 들어간다. URL과 SHA-256은 `upstream.lock`의 `OCR_*`, `OCR_KO_*`에 고정돼 있다.
+- 게임 화면에서 잘라낸 템플릿과 테스트 자료(`tests/maaengine/fixtures/friendship_sold_20261023.npz`, `penguin_english_shop_20261024.npz`, `penguin_listing_s080.npz`, `exploration/` 30장)의 재배포 권리는 별도로 확인해야 한다. 펭귄 2개는 EAB 저장소의 `tests/fixtures/penguin/english_shop_20261024.npz`와 그 80% 축소본이고, `exploration/`은 EAB의 `tests/fixtures/exploration` 28장과 raw 상점 화면 2장이다.
+- 배포 전에 결합 배포의 호환성, corresponding source 제공, 고지를 검토한다. 최종 통합 라이선스는 아직 확정하지 않았다.
+
+## 런처 아이콘과 앱 이름
+
+앱 이름 "에픽세븐 어시스턴트"는 `profiles/prototype.yaml`의 `app.label`과 `interface.json`의 `label`에 있다. 런처 아이콘은 사용자가 준 이미지(`에픽세븐 투명 배경 아이콘.png`, 프로젝트 루트)를 512×512 로 줄인 `host-overlay/icon/epic-seven-assistant.png`에서 `tools/make_launcher_icons.py`(Pillow)로 만든 것이다. 호스트(MaaFwApp)의 아이콘 파일과 같은 이름·크기로 덮어쓰며, 적응형 아이콘의 XML 과 스플래시 테마는 호스트의 것이다. 이미지의 이용 권리는 배포 전에 확인한다.
+
+## 호스트 UI 한국어 번역
+
+`host-overlay/app/src/main/res/values-ko/strings.xml`은 MaaFwApp(AGPL-3.0)의 영어 문구를 한국어로 옮긴 파생물이다. 호스트 커밋을 올리면 `tools/check_korean_overlay.py`가 빠진 문구를 알려 준다.
+
+## 호스트 코드 패치
+
+`host-overlay/patches/0001-eab-ui.patch`는 MaaFwApp(AGPL-3.0)의 다음 파일을 바꾼다: `ui/settings/SettingsScreen.kt`(언어 메뉴에 한국어), `res/xml/locales_config.xml`(`ko` 추가), `ui/tasks/TasksScreen.kt`·`ui/tasks/TaskWorkspace.kt`(스크립트 패널 삽입·옵션 창 연결), `project/PiInstaller.kt`와 그 단위 테스트(리소스 재해제 표식에 PI 아카이브 CRC 추가, v0.1.5). 패치와 `EabScriptLauncher.kt`는 이 저장소에 있으므로 APK에 맞는 해당 소스는 이 저장소와 고정 호스트 커밋으로 재현된다.
+
+## 정정
+
+- MAA-Meow(`Aliothmoon/MAA-Meow`)는 MaaFwApp에 넣는 PI 리소스가 아니라 MAA 코어를 직접 돌리는 별도 앱이다. 프로파일이나 `interface.json`의 참고 사례가 아니다. 실제 예시는 호스트 저장소의 `app/src/test/fixtures/PI/M9A/interface.json`이다.

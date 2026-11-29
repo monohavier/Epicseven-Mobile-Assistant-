@@ -1,0 +1,720 @@
+{
+  "interface_version": 2,
+  "name": "EABMobilePrototype",
+  "label": "에픽세븐 어시스턴트",
+  "version": "v0.2.13",
+  "license": "LICENSE",
+  "welcome": [
+    "에픽세븐 어시스턴트 v0.2.13 — 실험 단계입니다. 실제 기기에서의 동작은 아직 검증 중입니다.",
+    "[사용 방법]",
+    "1. 홈 화면에서 Shizuku 권한을 허용합니다. 실행 모드는 백그라운드로 둡니다(백그라운드 모드 해상도는 720P로 고정돼 있습니다).",
+    "2. 작업 탭의 스크립트 목록에서 \"게임 실행\"의 실행을 누릅니다. 미리보기에 게임이 뜨고, 타이틀 화면의 Tap 문구를 기다렸다가 눌러 로비까지 들어갑니다. 구성 만들기나 작업 추가는 필요 없습니다.",
+    "3. 비밀상점은 게임이 타이틀, 로비, 상점, 글자가 사라진 로비 어디에 있든 화면의 글자를 읽어 비밀상점까지 들어간 뒤 시작합니다. 옵션은 갱신 횟수뿐이고, 골드와 하늘석 잔액은 비밀상점 화면에서 자동으로 읽습니다. 펭귄런은 미리보기 안에서 상점의 펭귄 둥지 화면을 직접 열어 두세요.",
+    "4. 차원탐사는 시작하기 전에 게임의 차원탐사 시작 화면(탐사 시작 버튼이 보이는 화면)을 미리보기에 직접 열어 두세요. 앱은 로비에서 들어가는 길을 누르지 않습니다. 탐사 시작 화면이 아니면 약 90초를 기다린 뒤 아무것도 누르지 않고 실패로 끝납니다. 영웅 4명을 영입하고(이미 영입했으면 건너뜀) 목표 완주 횟수만큼 탐사를 반복합니다. 난이도는 게임에 지금 설정된 것입니다.",
+    "5. 실행할 스크립트의 옵션을 정한 뒤 실행을 누릅니다. 멈추려면 중지를 누릅니다.",
+    "비밀상점 자동 구매는 하늘석과 골드를, 펭귄런은 스티그마를, 차원탐사는 상점에서 파편을 실제로 소비합니다. 먼저 옵션에서 구매 대상과 횟수를 정하세요."
+  ],
+  "controller": [
+    {
+      "name": "Android",
+      "type": "Adb"
+    }
+  ],
+  "resource": [
+    {
+      "name": "Prototype",
+      "path": [
+        "resource"
+      ]
+    }
+  ],
+  "agent": [
+    {
+      "child_exec": "python",
+      "child_args": [
+        "agent/main.py"
+      ]
+    }
+  ],
+  "task": [
+    {
+      "name": "LaunchProbe",
+      "label": "게임 실행",
+      "entry": "GameLaunchPrepare",
+      "description": "가상 화면(미리보기)에 에픽세븐을 띄우고, 타이틀 화면에 Tap 문구가 보이면 눌러 로비까지 들어갑니다. 실행 뒤에는 미리보기 안에서 게임을 조작할 수 있습니다."
+    },
+    {
+      "name": "AgentProbe",
+      "label": "자체 점검 (에이전트)",
+      "entry": "AgentSmoke",
+      "description": "앱과 파이썬 에이전트가 정상인지만 확인합니다. 게임을 건드리지 않습니다."
+    },
+    {
+      "name": "SecretShop",
+      "label": "비밀상점 자동 구매",
+      "entry": "SecretShopPrepare",
+      "description": "게임이 타이틀, 로비, 상점 어디에 있든 화면의 글자를 읽어 비밀상점까지 들어간 뒤 자동 구매를 시작합니다. 골드와 하늘석 잔액은 비밀상점 화면에서 읽어 그 안에서만 소비합니다. 비밀상점 화면이나 잔액을 찾지 못하면 물건을 사지 않고 멈춥니다.",
+      "option": [
+        "ShopItems",
+        "ShopNumbers",
+        "ShopFreeRefreshOnly"
+      ]
+    },
+    {
+      "name": "PenguinRun",
+      "label": "펭귄런",
+      "entry": "PenguinPrepare",
+      "description": "미리보기에 상점의 펭귄 둥지 화면이 떠 있을 때 시작하세요. 스티그마를 실제로 소비합니다. 펭귄 알을 찾지 못하면 누르지 않고 멈춥니다.",
+      "option": [
+        "PenguinNumbers"
+      ]
+    },
+    {
+      "name": "Exploration",
+      "label": "차원탐사",
+      "entry": "ExplorationPrepare",
+      "description": "시작하기 전에 미리보기의 게임을 차원탐사 시작 화면까지 직접 열어 두세요. 탐사 시작 버튼이 보이는 화면입니다. 로비에서 들어가는 길은 누르지 않습니다. 탐사 시작 화면, 노드 지도, 진행 중인 노드 화면에서 시작할 수 있고, 그 밖의 화면이면 약 90초를 기다린 뒤 아무것도 누르지 않고 실패로 끝납니다. 네 영웅을 영입하고(이미 영입했으면 건너뛰고) 노드를 골라 들어가며, 목표 완주 횟수만큼 반복한다. 상점에서 미래 투자를 살 때 파편을 소비한다. 지금 난이도 그대로 돈다.",
+      "option": [
+        "ExplorationHeroKnight",
+        "ExplorationHeroWarrior",
+        "ExplorationHeroSoulWeaver",
+        "ExplorationHeroThief",
+        "ExplorationRankKnight",
+        "ExplorationRankWarrior",
+        "ExplorationRankSoulWeaver",
+        "ExplorationRankThief",
+        "ExplorationFallback",
+        "ExplorationBuyInvestment",
+        "ExplorationNumbers"
+      ]
+    }
+  ],
+  "preset": [
+    {
+      "name": "ScriptGameLaunch",
+      "label": "게임 실행",
+      "description": "가상 화면(미리보기)에 에픽세븐을 띄우고 Tap 문구를 눌러 로비까지 들어갑니다.",
+      "task": [
+        {
+          "name": "LaunchProbe",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "name": "ScriptSecretShop",
+      "label": "비밀상점 자동 구매",
+      "description": "게임이 타이틀, 로비, 상점 어디에 있든 비밀상점까지 들어간 뒤 정한 횟수만큼 갱신하며 삽니다. 골드·하늘석 잔액은 화면에서 자동으로 읽습니다.",
+      "task": [
+        {
+          "name": "SecretShop",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "name": "ScriptPenguin",
+      "label": "펭귄런",
+      "description": "펭귄 둥지 화면이 미리보기에 떠 있을 때 실행하세요. 스티그마를 소비합니다.",
+      "task": [
+        {
+          "name": "PenguinRun",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "name": "ScriptExploration",
+      "label": "차원탐사",
+      "description": "시작하기 전에 차원탐사 시작 화면(탐사 시작 버튼이 보이는 화면)을 미리보기에 직접 열어 두세요. 로비에서 들어가는 길은 누르지 않습니다. 상점에서 파편을 소비할 수 있다.",
+      "task": [
+        {
+          "name": "Exploration",
+          "enabled": true
+        }
+      ]
+    }
+  ],
+  "option": {
+    "ShopNumbers": {
+      "type": "input",
+      "label": "비밀상점 수치",
+      "inputs": [
+        {
+          "name": "refresh_count",
+          "label": "목표 갱신 횟수",
+          "default": "100",
+          "pipeline_type": "int",
+          "verify": "^(?:[1-9]|[1-9][0-9]{1,2}|1000)$",
+          "pattern_msg": "1~1000 사이의 정수"
+        }
+      ],
+      "pipeline_override": {
+        "SecretShopBegin": {
+          "custom_action_param": {
+            "refresh_count": "{refresh_count}"
+          }
+        }
+      },
+      "description": "갱신 횟수만 입력합니다. 골드와 하늘석 잔액은 비밀상점 화면 위쪽에서 자동으로 읽어 그 한도 안에서만 씁니다."
+    },
+    "ShopItems": {
+      "type": "checkbox",
+      "label": "구매 대상",
+      "default_case": [
+        "mystic",
+        "covenant"
+      ],
+      "min_count": 1,
+      "cases": [
+        {
+          "name": "mystic",
+          "label": "신비의 메달",
+          "pipeline_override": {
+            "SecretShopOptBuyMystic": {
+              "attach": {
+                "buy_mystic": true
+              }
+            }
+          }
+        },
+        {
+          "name": "covenant",
+          "label": "성약의 책갈피",
+          "pipeline_override": {
+            "SecretShopOptBuyCovenant": {
+              "attach": {
+                "buy_covenant": true
+              }
+            }
+          }
+        },
+        {
+          "name": "friendship",
+          "label": "우정 포인트",
+          "pipeline_override": {
+            "SecretShopOptBuyFriendship": {
+              "attach": {
+                "buy_friendship": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ShopFreeRefreshOnly": {
+      "type": "switch",
+      "label": "무료 갱신만 (15분마다)",
+      "default_case": "No",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "예",
+          "pipeline_override": {
+            "SecretShopOptFreeRefreshOnly": {
+              "attach": {
+                "free_refresh_only": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "아니요",
+          "pipeline_override": {
+            "SecretShopOptFreeRefreshOnly": {
+              "attach": {
+                "free_refresh_only": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "PenguinNumbers": {
+      "type": "input",
+      "label": "펭귄런 수치",
+      "inputs": [
+        {
+          "name": "cycle_count",
+          "label": "구매 횟수",
+          "default": "10",
+          "pipeline_type": "int",
+          "verify": "^[1-9][0-9]{0,3}$",
+          "pattern_msg": "1~9999 사이의 정수"
+        }
+      ],
+      "pipeline_override": {
+        "PenguinBegin": {
+          "custom_action_param": {
+            "cycle_count": "{cycle_count}"
+          }
+        }
+      }
+    },
+    "ExplorationHeroKnight": {
+      "type": "select",
+      "label": "기사",
+      "description": "차원탐사를 시작할 때 영입할 기사 영웅. 원본 EAB의 선택지 그대로.",
+      "default_case": "shadow_rose",
+      "cases": [
+        {
+          "name": "shadow_rose",
+          "label": "그림자 로제 · 암속성",
+          "pipeline_override": {
+            "ExplorationOptHeroKnight": {
+              "attach": {
+                "knight": "shadow_rose"
+              }
+            }
+          }
+        },
+        {
+          "name": "ras",
+          "label": "모험가 라스 · 화염속성",
+          "pipeline_override": {
+            "ExplorationOptHeroKnight": {
+              "attach": {
+                "knight": "ras"
+              }
+            }
+          }
+        },
+        {
+          "name": "arowell",
+          "label": "자유의 기사 아로웰 · 광속성",
+          "pipeline_override": {
+            "ExplorationOptHeroKnight": {
+              "attach": {
+                "knight": "arowell"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ExplorationRankKnight": {
+      "type": "select",
+      "label": "기사 랭크업 우선순위",
+      "description": "휴식 노드 등에서 랭크업할 영웅의 우선순위. 같은 순위가 겹치면 직업 순서(기사·전사·정령사·도적)를 따른다.",
+      "default_case": "3",
+      "cases": [
+        {
+          "name": "1",
+          "label": "1순위",
+          "pipeline_override": {
+            "ExplorationOptRankKnight": {
+              "attach": {
+                "rank_knight": 1
+              }
+            }
+          }
+        },
+        {
+          "name": "2",
+          "label": "2순위",
+          "pipeline_override": {
+            "ExplorationOptRankKnight": {
+              "attach": {
+                "rank_knight": 2
+              }
+            }
+          }
+        },
+        {
+          "name": "3",
+          "label": "3순위",
+          "pipeline_override": {
+            "ExplorationOptRankKnight": {
+              "attach": {
+                "rank_knight": 3
+              }
+            }
+          }
+        },
+        {
+          "name": "4",
+          "label": "4순위",
+          "pipeline_override": {
+            "ExplorationOptRankKnight": {
+              "attach": {
+                "rank_knight": 4
+              }
+            }
+          }
+        },
+        {
+          "name": "exclude",
+          "label": "제외",
+          "pipeline_override": {
+            "ExplorationOptRankKnight": {
+              "attach": {
+                "rank_knight": null
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ExplorationHeroWarrior": {
+      "type": "select",
+      "label": "전사",
+      "description": "차원탐사를 시작할 때 영입할 전사 영웅. 원본 EAB의 선택지 그대로.",
+      "default_case": "wukong",
+      "cases": [
+        {
+          "name": "wukong",
+          "label": "불사형 오공 · 자연속성",
+          "pipeline_override": {
+            "ExplorationOptHeroWarrior": {
+              "attach": {
+                "warrior": "wukong"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ExplorationRankWarrior": {
+      "type": "select",
+      "label": "전사 랭크업 우선순위",
+      "description": "휴식 노드 등에서 랭크업할 영웅의 우선순위. 같은 순위가 겹치면 직업 순서(기사·전사·정령사·도적)를 따른다.",
+      "default_case": "1",
+      "cases": [
+        {
+          "name": "1",
+          "label": "1순위",
+          "pipeline_override": {
+            "ExplorationOptRankWarrior": {
+              "attach": {
+                "rank_warrior": 1
+              }
+            }
+          }
+        },
+        {
+          "name": "2",
+          "label": "2순위",
+          "pipeline_override": {
+            "ExplorationOptRankWarrior": {
+              "attach": {
+                "rank_warrior": 2
+              }
+            }
+          }
+        },
+        {
+          "name": "3",
+          "label": "3순위",
+          "pipeline_override": {
+            "ExplorationOptRankWarrior": {
+              "attach": {
+                "rank_warrior": 3
+              }
+            }
+          }
+        },
+        {
+          "name": "4",
+          "label": "4순위",
+          "pipeline_override": {
+            "ExplorationOptRankWarrior": {
+              "attach": {
+                "rank_warrior": 4
+              }
+            }
+          }
+        },
+        {
+          "name": "exclude",
+          "label": "제외",
+          "pipeline_override": {
+            "ExplorationOptRankWarrior": {
+              "attach": {
+                "rank_warrior": null
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ExplorationHeroSoulWeaver": {
+      "type": "select",
+      "label": "정령사",
+      "description": "차원탐사를 시작할 때 영입할 정령사 영웅. 원본 EAB의 선택지 그대로.",
+      "default_case": "destina",
+      "cases": [
+        {
+          "name": "destina",
+          "label": "데스티나 · 자연속성",
+          "pipeline_override": {
+            "ExplorationOptHeroSoulWeaver": {
+              "attach": {
+                "soul_weaver": "destina"
+              }
+            }
+          }
+        },
+        {
+          "name": "lisette",
+          "label": "리제트 · 광속성",
+          "pipeline_override": {
+            "ExplorationOptHeroSoulWeaver": {
+              "attach": {
+                "soul_weaver": "lisette"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ExplorationRankSoulWeaver": {
+      "type": "select",
+      "label": "정령사 랭크업 우선순위",
+      "description": "휴식 노드 등에서 랭크업할 영웅의 우선순위. 같은 순위가 겹치면 직업 순서(기사·전사·정령사·도적)를 따른다.",
+      "default_case": "exclude",
+      "cases": [
+        {
+          "name": "1",
+          "label": "1순위",
+          "pipeline_override": {
+            "ExplorationOptRankSoulWeaver": {
+              "attach": {
+                "rank_soul_weaver": 1
+              }
+            }
+          }
+        },
+        {
+          "name": "2",
+          "label": "2순위",
+          "pipeline_override": {
+            "ExplorationOptRankSoulWeaver": {
+              "attach": {
+                "rank_soul_weaver": 2
+              }
+            }
+          }
+        },
+        {
+          "name": "3",
+          "label": "3순위",
+          "pipeline_override": {
+            "ExplorationOptRankSoulWeaver": {
+              "attach": {
+                "rank_soul_weaver": 3
+              }
+            }
+          }
+        },
+        {
+          "name": "4",
+          "label": "4순위",
+          "pipeline_override": {
+            "ExplorationOptRankSoulWeaver": {
+              "attach": {
+                "rank_soul_weaver": 4
+              }
+            }
+          }
+        },
+        {
+          "name": "exclude",
+          "label": "제외",
+          "pipeline_override": {
+            "ExplorationOptRankSoulWeaver": {
+              "attach": {
+                "rank_soul_weaver": null
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ExplorationHeroThief": {
+      "type": "select",
+      "label": "도적",
+      "description": "차원탐사를 시작할 때 영입할 도적 영웅. 원본 EAB의 선택지 그대로.",
+      "default_case": "savior_adin",
+      "cases": [
+        {
+          "name": "savior_adin",
+          "label": "구원자 아딘 · 광속성",
+          "pipeline_override": {
+            "ExplorationOptHeroThief": {
+              "attach": {
+                "thief": "savior_adin"
+              }
+            }
+          }
+        },
+        {
+          "name": "jenua",
+          "label": "제뉴아 · 화염속성",
+          "pipeline_override": {
+            "ExplorationOptHeroThief": {
+              "attach": {
+                "thief": "jenua"
+              }
+            }
+          }
+        },
+        {
+          "name": "rhianna_luciella",
+          "label": "리안나 루시엘라 · 암속성",
+          "pipeline_override": {
+            "ExplorationOptHeroThief": {
+              "attach": {
+                "thief": "rhianna_luciella"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ExplorationRankThief": {
+      "type": "select",
+      "label": "도적 랭크업 우선순위",
+      "description": "휴식 노드 등에서 랭크업할 영웅의 우선순위. 같은 순위가 겹치면 직업 순서(기사·전사·정령사·도적)를 따른다.",
+      "default_case": "2",
+      "cases": [
+        {
+          "name": "1",
+          "label": "1순위",
+          "pipeline_override": {
+            "ExplorationOptRankThief": {
+              "attach": {
+                "rank_thief": 1
+              }
+            }
+          }
+        },
+        {
+          "name": "2",
+          "label": "2순위",
+          "pipeline_override": {
+            "ExplorationOptRankThief": {
+              "attach": {
+                "rank_thief": 2
+              }
+            }
+          }
+        },
+        {
+          "name": "3",
+          "label": "3순위",
+          "pipeline_override": {
+            "ExplorationOptRankThief": {
+              "attach": {
+                "rank_thief": 3
+              }
+            }
+          }
+        },
+        {
+          "name": "4",
+          "label": "4순위",
+          "pipeline_override": {
+            "ExplorationOptRankThief": {
+              "attach": {
+                "rank_thief": 4
+              }
+            }
+          }
+        },
+        {
+          "name": "exclude",
+          "label": "제외",
+          "pipeline_override": {
+            "ExplorationOptRankThief": {
+              "attach": {
+                "rank_thief": null
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ExplorationFallback": {
+      "type": "switch",
+      "label": "코스트 초과 시 대체 영웅 자동 영입",
+      "description": "영웅이 목록에 없거나 파티 코스트가 초과하면 대체 영웅을 영입한다. 끄면 실행이 실패로 끝난다.",
+      "default_case": "Yes",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "예",
+          "pipeline_override": {
+            "ExplorationOptFallback": {
+              "attach": {
+                "fallback": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "아니요",
+          "pipeline_override": {
+            "ExplorationOptFallback": {
+              "attach": {
+                "fallback": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ExplorationBuyInvestment": {
+      "type": "switch",
+      "label": "미래 투자만 구매 (상점마다 1회)",
+      "description": "상점 노드에서 미래 투자 하나만 산다(파편을 소비한다). 끄면 상점에서 아무것도 사지 않는다.",
+      "default_case": "Yes",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "예",
+          "pipeline_override": {
+            "ExplorationOptBuyInvestment": {
+              "attach": {
+                "buy_investment": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "아니요",
+          "pipeline_override": {
+            "ExplorationOptBuyInvestment": {
+              "attach": {
+                "buy_investment": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ExplorationNumbers": {
+      "type": "input",
+      "label": "차원탐사 수치",
+      "inputs": [
+        {
+          "name": "target_clears",
+          "label": "목표 완주",
+          "default": "1",
+          "pipeline_type": "int",
+          "verify": "^(?:[1-9]|[1-9][0-9]{1,3})$",
+          "pattern_msg": "1~9999 사이의 정수"
+        }
+      ],
+      "pipeline_override": {
+        "ExplorationBegin": {
+          "custom_action_param": {
+            "target_clears": "{target_clears}"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,242 @@
+diff --git a/app/src/main/java/com/aliothmoon/maafw/settings/AppSettings.kt b/app/src/main/java/com/aliothmoon/maafw/settings/AppSettings.kt
+index d90e238..dff036e 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/settings/AppSettings.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/settings/AppSettings.kt
+@@ -172,7 +172,7 @@ data class AppSettings(
+ 
+     /** 启动时自动检查更新；只控启动自检，设置页手动检查不受它影响 */
+     @PrefKey(default = "true")
+-    val autoCheckUpdate: String = "true",
++    val autoCheckUpdate: String = "false",   // EAB: this build is not updated by the host updater
+ 
+     /** 启动自检发现新版本时自动下载并拉起安装器；关闭则弹窗询问。默认关，静默下载近 200MB 要用户先点头 */
+     @PrefKey(default = "false")
+diff --git a/app/src/main/java/com/aliothmoon/maafw/settings/AppSettingsManager.kt b/app/src/main/java/com/aliothmoon/maafw/settings/AppSettingsManager.kt
+index fe4a135..f51bf5d 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/settings/AppSettingsManager.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/settings/AppSettingsManager.kt
+@@ -243,7 +243,7 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
+                 _runDurationLimitEnabled.value = s.runDurationLimitEnabled.toBoolean()
+                 _runDurationLimitMinutes.value = RunDurationLimit.parse(s.runDurationLimitMinutes)
+                 _telemetryEnabled.value = s.telemetryEnabled.toBoolean()
+-                _autoCheckUpdate.value = s.autoCheckUpdate.toBoolean()
++                _autoCheckUpdate.value = false   // EAB: never on start; the switch that would turn it back on is not shown
+                 _autoDownloadUpdate.value = s.autoDownloadUpdate.toBoolean()
+                 _updateChannel.value = parseUpdateChannel(s.updateChannel)
+                 _updateSource.value = parseUpdateSource(s.updateSource)
+diff --git a/app/src/main/java/com/aliothmoon/maafw/settings/SettingsContracts.kt b/app/src/main/java/com/aliothmoon/maafw/settings/SettingsContracts.kt
+index baf34b2..13a0d6a 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/settings/SettingsContracts.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/settings/SettingsContracts.kt
+@@ -33,7 +33,7 @@ data class UpdatePanelState(
+     val channel: UpdateChannel = UpdateChannel.STABLE,
+     val updateSource: UpdateSource = UpdateSource.MIRRORCHYAN,
+     val mirrorchyanCdk: String = "",
+-    val autoCheckUpdate: Boolean = true,
++    val autoCheckUpdate: Boolean = false,
+     val autoDownloadUpdate: Boolean = false,
+     val checking: Boolean = false,
+     val checkResult: UpdateCheckResult? = null,
+diff --git a/app/src/main/java/com/aliothmoon/maafw/settings/search/SettingSearch.kt b/app/src/main/java/com/aliothmoon/maafw/settings/search/SettingSearch.kt
+index 22ed9b1..0bf7a55 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/settings/search/SettingSearch.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/settings/search/SettingSearch.kt
+@@ -173,8 +173,7 @@ object SettingSearchIndex {
+     )
+ 
+     val staticEntries: List<SettingSearchEntry> = listOf(
+-        entry(R.string.settings_update_auto_check, update, SettingAnchors.AUTO_CHECK_UPDATE, keywordsRes = R.string.search_keywords_update),
+-        entry(R.string.settings_update_auto_download, update, SettingAnchors.AUTO_DOWNLOAD_UPDATE, R.string.settings_update_auto_download_desc),
++        // EAB: the update and the backup entries are not listed: their settings are not shown.
+         entry(R.string.log_archive_title, log, SettingAnchors.RUN_LOG_ARCHIVE, R.string.settings_log_archive_desc),
+         entry(R.string.app_log_title, log, SettingAnchors.APP_LOG, R.string.settings_log_error_desc),
+         entry(R.string.log_export_title, log, SettingAnchors.EXPORT_LOGS, R.string.settings_log_export_desc),
+@@ -187,9 +186,6 @@ object SettingSearchIndex {
+         entry(R.string.settings_language, display, SettingAnchors.LANGUAGE, keywordsRes = R.string.search_keywords_language),
+         entry(R.string.settings_duration_limit_enabled, duration, SettingAnchors.DURATION_LIMIT, keywordsRes = R.string.search_keywords_duration),
+         entry(R.string.notification_settings_title, notification, SettingAnchors.NOTIFICATION_SETTINGS, keywordsRes = R.string.search_keywords_notification),
+-        entry(R.string.config_export_title, backup, SettingAnchors.EXPORT_CONFIG, R.string.config_export_desc, R.string.search_keywords_backup),
+-        entry(R.string.config_import_title, backup, SettingAnchors.IMPORT_CONFIG, R.string.config_import_desc, R.string.search_keywords_backup),
+-        entry(R.string.config_import_share_code_title, backup, SettingAnchors.IMPORT_SHARE_CODE, R.string.config_import_share_code_desc, R.string.search_keywords_backup),
+         entry(R.string.pi_reinstall_title, pi, SettingAnchors.REINSTALL_PI, R.string.pi_reinstall_desc),
+         entry(R.string.permission_backend, other, SettingAnchors.BACKEND, keywordsRes = R.string.search_keywords_backend),
+         entry(R.string.settings_resolution, other, SettingAnchors.RESOLUTION, keywordsRes = R.string.search_keywords_resolution),
+diff --git a/app/src/main/java/com/aliothmoon/maafw/ui/AppRoot.kt b/app/src/main/java/com/aliothmoon/maafw/ui/AppRoot.kt
+index 251115c..b895c5e 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/ui/AppRoot.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/ui/AppRoot.kt
+@@ -171,7 +171,7 @@ private enum class TopDestination(
+ ) {
+     Home(R.string.nav_home, Icons.Outlined.Home, Icons.Filled.Home),
+     Tasks(R.string.nav_tasks, Icons.Outlined.Checklist, Icons.Filled.Checklist),
+-    Schedule(R.string.nav_schedule, Icons.Outlined.Schedule, Icons.Filled.Schedule),
++    // EAB: no Schedule tab (the user does not schedule); the schedule screens stay in the NavHost.
+     Settings(R.string.nav_settings, Icons.Outlined.Settings, Icons.Filled.Settings),
+ }
+ 
+@@ -579,21 +579,6 @@ fun AppRoot(
+                         onIntent = viewModel::onIntent,
+                         modifier = Modifier.fillMaxSize(),
+                     )
+-                    TopDestination.Schedule -> ScheduleScreen(
+-                        state = scheduleState,
+-                        onIntent = scheduleViewModel::onIntent,
+-                        onEdit = { id ->
+-                            navController.navigate(
+-                                if (id == null) Routes.SCHEDULE_EDIT_NEW else Routes.scheduleEdit(id),
+-                            )
+-                        },
+-                        onOpenLog = { navController.navigate(Routes.SCHEDULE_TRIGGER_LOG) },
+-                        onFixIssue = fixScheduleIssue,
+-                        onOpenWakeUnlock = openWakeUnlock,
+-                        onOpenAppBlacklist = { navController.navigate(Routes.SCHEDULE_APP_BLACKLIST) },
+-                        modifier = Modifier.fillMaxSize(),
+-                    )
+-
+                     TopDestination.Settings -> SettingsScreen(
+                         state = state,
+                         onIntent = viewModel::onIntent,
+diff --git a/app/src/main/java/com/aliothmoon/maafw/ui/home/HomeScreen.kt b/app/src/main/java/com/aliothmoon/maafw/ui/home/HomeScreen.kt
+index b032792..c5cff68 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/ui/home/HomeScreen.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/ui/home/HomeScreen.kt
+@@ -164,7 +164,7 @@ private fun OverviewCard(
+             labelColor = MaterialTheme.colorScheme.onSurface,
+             trailing = { ServiceStatusIndicator(status = state.serviceStatus) },
+         )
+-        UpdateSection(update, onSettingsIntent)
++        // EAB: no update source, MirrorChyan CDK, channel or check here (the user does not update the host).
+     }
+ }
+ 
+diff --git a/app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt b/app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt
+index 82731b7..2289466 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt
+@@ -158,13 +158,12 @@ fun SettingsScreen(
+                 },
+                 verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.md),
+             ) {
+-                UpdateSection(settingsState, onSettingsIntent)
++                // EAB: no Update and no Backup & Restore section (the user does not update the host or swap configurations).
+                 LogSection(state, onIntent, onOpenRunLogArchive, onOpenAppLog, onExportLogs)
+                 TaskSettingsGroup(state, onIntent)
+                 DisplaySection(state, settingsState, onIntent, onSettingsIntent, onOpenWallpaper)
+                 RunDurationSection(settingsState, onSettingsIntent)
+                 NotificationSection(onOpenNotificationSettings)
+-                BackupSection(onConfigBackup)
+                 PiSection(onIntent)
+                 OtherSection(state, settingsState, onIntent, onSettingsIntent)
+                 AboutSection(state)
+diff --git a/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TaskRow.kt b/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TaskRow.kt
+index 47eafb8..adb194a 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TaskRow.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TaskRow.kt
+@@ -169,32 +169,8 @@ internal fun TaskRow(
+                         .alpha(contentAlpha),
+                 )
+             }
+-            CompactActionIcon(
+-                icon = Icons.Outlined.Edit,
+-                contentDescription = stringResource(R.string.tasks_rename),
+-                enabled = !locked,
+-                onClick = onRename,
+-            )
+-            CompactActionIcon(
+-                icon = Icons.Outlined.ContentCopy,
+-                contentDescription = stringResource(R.string.tasks_duplicate),
+-                enabled = !locked,
+-                onClick = onDuplicate,
+-            )
+-            CompactActionIcon(
+-                icon = Icons.Outlined.DeleteOutline,
+-                contentDescription = stringResource(R.string.tasks_remove),
+-                enabled = !locked,
+-                onClick = onRemove,
+-            )
+-            // 不用 IconButton：它内部写死原生 ripple()，不走主题里的 MaaPressIndication，
+-            // 按下反馈会借宿主视图池串到别的组件上；48dp 的框也比旁边三个宽出一截
+-            CompactActionIcon(
+-                icon = Icons.Outlined.DragIndicator,
+-                contentDescription = stringResource(R.string.tasks_drag_reorder),
+-                enabled = !locked,
+-                modifier = dragHandleModifier,
+-            )
++            // EAB: rename, duplicate, remove and reorder are not offered. A configuration cannot be made or
++            // replaced any more (the picker is gone), so these could only break a script's one task.
+         }
+         task.unavailableReason?.let {
+             // 页脚起点跟勾选框之后的内容列对齐：勾选框正好占一格最小触控尺寸
+diff --git a/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TasksContentComponents.kt b/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TasksContentComponents.kt
+index 8111195..4cf942b 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TasksContentComponents.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TasksContentComponents.kt
+@@ -80,17 +80,7 @@ internal fun TaskList(
+             title = stringResource(R.string.tasks_empty_task_title),
+             hint = stringResource(R.string.tasks_empty_task_hint),
+             modifier = modifier,
+-            action = {
+-                FilledTonalButton(onClick = onRequestAddTasks, enabled = !locked) {
+-                    Icon(
+-                        imageVector = Icons.Outlined.Add,
+-                        contentDescription = null,
+-                        modifier = Modifier.size(MaaDesignTokens.IconSize.sm),
+-                    )
+-                    Spacer(Modifier.width(MaaDesignTokens.Spacing.xs))
+-                    Text(stringResource(R.string.tasks_add_task))
+-                }
+-            },
++            // EAB: no add button here either (nothing is ever added by hand).
+         )
+         return
+     }
+@@ -205,6 +195,8 @@ internal fun ConfigurationSelectorRow(
+     modifier: Modifier = Modifier,
+     showLogToggle: Boolean = true,
+ ) {
++    // EAB: the floating window (no log toggle here) shows nothing of this row any more.
++    if (!showLogToggle) return
+     // 固定高度而非 IntrinsicSize.Min：三件东西各有各的固有高度（卡按文字、按钮按 Material
+     // 最小尺寸），交给固有高度对齐必然是最高的那个说了算，压不下来
+     Row(
+@@ -215,31 +207,18 @@ internal fun ConfigurationSelectorRow(
+         verticalAlignment = Alignment.CenterVertically,
+     ) {
+         // 按钮的 48dp 最小触控区会把整行顶起来；这一行本来就贴着预览卡，让位给任务列表
++        // EAB: the configuration picker and the add-task button are gone (each script row on the Tasks tab selects
++        // its own configuration; nothing is ever added by hand), so only the log button is left, at the end.
+         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+-            ConfigurationSelectorCard(
+-                active = active,
+-                locked = locked,
+-                onClick = onSelectConfig,
+-                modifier = Modifier
+-                    .weight(1f)
+-                    .fillMaxHeight(),
+-            )
++            Spacer(modifier = Modifier.weight(1f))
++            // 不给图标：两个字比任何图标都说得清，且「日志 / 关闭」等宽，切换时按钮不跳
+             RowActionButton(
+-                onClick = onAddTasks,
+-                enabled = !locked && active != null,
+-                icon = MaaIcons.Add,
+-                label = stringResource(R.string.tasks_add_task),
++                onClick = onToggleLog,
++                enabled = true,
++                icon = null,
++                label = stringResource(if (logOpen) R.string.common_close else R.string.tasks_log),
++                active = logOpen,
+             )
+-            // 不给图标：两个字比任何图标都说得清，且「日志 / 关闭」等宽，切换时按钮不跳
+-            if (showLogToggle) {
+-                RowActionButton(
+-                    onClick = onToggleLog,
+-                    enabled = true,
+-                    icon = null,
+-                    label = stringResource(if (logOpen) R.string.common_close else R.string.tasks_log),
+-                    active = logOpen,
+-                )
+-            }
+         }
+     }
+ }

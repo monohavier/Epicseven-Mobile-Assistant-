@@ -1,0 +1,33 @@
+assets: ../resource-project
+app:
+  id: eabprototype
+  # 런처 이름과 홈 화면 제목 (MaaFwApp 는 PI 의 name 이 아니라 이 값을 보여 준다)
+  label: 에픽세븐 어시스턴트
+include:
+  - interface.json
+  - LICENSE
+  - resource/**
+  - agent/**
+# Bytecode from local test runs is useless on the device's CPython 3.13.
+exclude:
+  - "**/__pycache__"
+  - "**/__pycache__/**"
+  - "**/*.pyc"
+  # 차원탐사 템플릿 PNG 308장(3.8MB)은 변환 도구가 함께 내는 사람이 보는 판이다. 에이전트는 npz 만 읽는다.
+  - "resource/image/exploration/**"
+agent:
+  sourceDir: ../agent-dist
+  abi: [arm64-v8a]
+  runtimes:
+    - location: bundle
+      executable: bin/python3
+      name: eab-prototype-agent
+      args: [-u, agent/main.py]
+      env:
+        PYTHONHOME: "{bundle}/prefix"
+        PYTHONPATH: "{bundle}/site-packages/pure.zip:{bundle}/site-packages"
+        LD_LIBRARY_PATH: "{bundle}/prefix/lib:{nativeLibs}"
+        MAAFW_BINARY_PATH: "{nativeLibs}"
+logs:
+  include:
+    - debug/**/*.log

@@ -1,0 +1,187 @@
+"""The host UI this app shows is the pinned MaaFwApp plus the patches under host-overlay/patches. The second patch is
+the user's simplification (2026-11-29): no Schedule tab, no add-task button and no configuration picker on the Tasks
+tab, no update source / MirrorChyan CDK / channel / check on Home, no Update and no Backup & Restore section in
+Settings (nor in the settings search), and no update check on start. The third patch is the second round (v0.2.10):
+no list of the active configuration's tasks under the scripts (a checkbox a task), no server card on Home, and the
+background display's resolution not selectable (always 720P). Pure text checks, and when the host checkout is
+present the patches are applied to a copy of it in order, as the build does."""
+import os, re, subprocess, sys, tempfile, unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PATCHES = ROOT / 'host-overlay' / 'patches'
+FIRST = PATCHES / '0001-eab-ui.patch'
+SECOND = PATCHES / '0002-eab-ui-simplify.patch'
+THIRD = PATCHES / '0003-eab-ui-simplify-more.patch'
+FOURTH = PATCHES / '0004-eab-ui-no-reinstall.patch'
+LAUNCHER = ROOT / 'host-overlay' / 'app' / 'src' / 'main' / 'java' / 'com' / 'aliothmoon' / 'maafw' / 'ui' / 'tasks' / 'EabScriptLauncher.kt'
+HOST = Path(os.environ.get('EAB_HOST_CHECKOUT', Path.home() / '.cache' / 'eab-mobile' / 'MaaFwApp'))
+A = 'app/src/main/java/com/aliothmoon/maafw/'
+
+
+def hunk(patch, path):
+    """The + and - lines of the hunk(s) for `path` in `patch`."""
+    text = patch.read_text(encoding='utf-8')
+    match = re.search(r'^diff --git a/' + re.escape(path) + r' b/.*?(?=^diff --git |\Z)', text, re.S | re.M)
+    added = [line[1:] for line in match.group(0).splitlines() if line.startswith('+') and not line.startswith('+++')]
+    removed = [line[1:] for line in match.group(0).splitlines() if line.startswith('-') and not line.startswith('---')]
+    return added, removed
+
+
+class SimplificationPatch(unittest.TestCase):
+    def test_the_build_checks_and_applies_the_patches_one_after_another(self):
+        """A later patch may touch what an earlier one did, so each is checked against what the ones before it left,
+        not against the bare checkout (the third patch edits the line next to one the second removes)."""
+        script = (ROOT / 'scripts' / 'build_android.sh').read_text(encoding='utf-8')
+        loops = [line for line in script.splitlines() if line.startswith('for patch in ') and 'host-overlay/patches/*.patch' in line]
+        self.assertEqual(len(loops), 1, loops)
+        body = script[script.index(loops[0]):].split('\ndone', 1)[0]
+        self.assertIn('git apply --check "$patch"', body)
+        self.assertIn('git apply "$patch"', body)
+
+    def test_there_are_four_patches_and_the_simplifications_follow_the_first(self):
+        self.assertEqual([path.name for path in sorted(PATCHES.glob('*.patch'))],
+                         ['0001-eab-ui.patch', '0002-eab-ui-simplify.patch', '0003-eab-ui-simplify-more.patch',
+                          '0004-eab-ui-no-reinstall.patch'])
+
+    def test_no_schedule_tab(self):
+        added, removed = hunk(SECOND, A + 'ui/AppRoot.kt')
+        self.assertTrue(any('Schedule(R.string.nav_schedule' in line for line in removed), removed)
+        self.assertTrue(any('TopDestination.Schedule -> ScheduleScreen(' in line for line in removed), removed)
+        self.assertFalse([line for line in added if 'Schedule(' in line or 'TopDestination.Schedule' in line], added)
+
+    def test_tasks_tab_keeps_the_log_button_only(self):
+        added, removed = hunk(SECOND, A + 'ui/tasks/TasksContentComponents.kt')
+        self.assertTrue(any('ConfigurationSelectorCard(' in line for line in removed), removed)
+        self.assertEqual([line for line in removed if 'R.string.tasks_add_task' in line].__len__(), 2, removed)   # the row and the empty list
+        self.assertTrue(any('R.string.tasks_log' in line for line in added), added)
+        self.assertFalse([line for line in added if 'tasks_add_task' in line or 'ConfigurationSelectorCard(' in line], added)
+
+    def test_task_rows_offer_no_rename_duplicate_remove_or_reorder(self):
+        """With the picker gone a configuration can neither be made nor replaced again, so these could only break a
+        script's one task. The checkbox and the row itself (its options) stay."""
+        added, removed = hunk(SECOND, A + 'ui/tasks/TaskRow.kt')
+        self.assertEqual(len([line for line in removed if 'CompactActionIcon(' in line]), 4, removed)
+        for name in ('tasks_rename', 'tasks_duplicate', 'tasks_remove', 'tasks_drag_reorder'):
+            self.assertTrue(any('R.string.' + name + ')' in line for line in removed), name)
+        self.assertFalse([line for line in added if 'CompactActionIcon(' in line], added)
+
+    def test_home_has_no_update_items(self):
+        added, removed = hunk(SECOND, A + 'ui/home/HomeScreen.kt')
+        self.assertIn('        UpdateSection(update, onSettingsIntent)', removed)
+        self.assertFalse([line for line in added if 'UpdateSection(' in line], added)
+
+    def test_settings_have_no_update_or_backup_section_and_the_search_does_not_list_them(self):
+        added, removed = hunk(SECOND, A + 'ui/settings/SettingsScreen.kt')
+        self.assertIn('                UpdateSection(settingsState, onSettingsIntent)', removed)
+        self.assertIn('                BackupSection(onConfigBackup)', removed)
+        added, removed = hunk(SECOND, A + 'settings/search/SettingSearch.kt')
+        removed_text = '\n'.join(removed)
+        for name in ('settings_update_auto_check', 'settings_update_auto_download', 'config_export_title',
+                     'config_import_title', 'config_import_share_code_title'):
+            self.assertIn('entry(R.string.' + name + ',', removed_text)
+        self.assertFalse([line for line in added if 'entry(R.string.' in line], added)
+
+    def test_the_startup_update_check_is_off_by_default_and_off_whatever_was_stored(self):
+        _, removed = hunk(SECOND, A + 'settings/AppSettings.kt')
+        added, _ = hunk(SECOND, A + 'settings/AppSettings.kt')
+        self.assertIn('    val autoCheckUpdate: String = "true",', removed)
+        self.assertTrue(any('val autoCheckUpdate: String = "false"' in line for line in added), added)
+        added, _ = hunk(SECOND, A + 'settings/AppSettingsManager.kt')
+        self.assertTrue(any('_autoCheckUpdate.value = false' in line for line in added), added)
+        added, _ = hunk(SECOND, A + 'settings/SettingsContracts.kt')
+        self.assertTrue(any('val autoCheckUpdate: Boolean = false' in line for line in added), added)
+
+
+class SecondSimplificationPatch(unittest.TestCase):
+    def test_the_configuration_s_task_list_with_its_checkboxes_is_not_shown(self):
+        """Each script row on the panel above runs its one task with its own button. The host's list of the active
+        configuration's tasks (a checkbox a task) said nothing new, and its checkbox could switch a task off."""
+        added, removed = hunk(THIRD, A + 'ui/tasks/TaskWorkspace.kt')
+        self.assertIn('        else -> TaskList(', removed)
+        self.assertFalse([line for line in added if 'TaskList(' in line], added)
+
+    def test_home_has_no_server_card(self):
+        """The project has one resource ("Prototype"): the card only repeated its name."""
+        added, removed = hunk(THIRD, A + 'ui/home/HomeScreen.kt')
+        self.assertIn('            SettingSearchTarget(SettingAnchors.RESOURCE) { ResourceCard(state, onIntent) }', removed)
+        self.assertFalse([line for line in added if 'ResourceCard(state' in line], added)
+        _, removed = hunk(THIRD, A + 'settings/search/SettingSearch.kt')
+        self.assertTrue(any('entry(R.string.settings_resource,' in line for line in removed), removed)
+
+    def test_the_background_resolution_cannot_be_chosen_and_is_always_720p(self):
+        """The scripts read a 1280x720 screen. The row that chose the virtual display's size is gone with its search
+        entry; whatever was stored is set to 720P when the settings load; the setter stores nothing else."""
+        added, removed = hunk(THIRD, A + 'ui/settings/SettingsScreen.kt')
+        self.assertIn('                title = stringResource(R.string.settings_resolution),', removed)
+        self.assertTrue(any('SessionIntent.SetResolutionPreset(it)' in line for line in removed), removed)
+        self.assertFalse([line for line in added if 'settings_resolution' in line or 'SetResolutionPreset' in line], added)
+        _, removed = hunk(THIRD, A + 'settings/search/SettingSearch.kt')
+        self.assertTrue(any('entry(R.string.settings_resolution,' in line for line in removed), removed)
+        added, removed = hunk(THIRD, A + 'settings/AppSettings.kt')
+        self.assertIn('    val resolutionPreset: String = "",', removed)
+        self.assertIn('    val resolutionPreset: String = "720P",', added)
+        added, _ = hunk(THIRD, A + 'settings/AppSettingsManager.kt')
+        self.assertIn('                _resolutionPreset.value = ResolutionPresets.resolve(FIXED_RESOLUTION_PRESET)', added)
+        self.assertIn('        context.dataStore.edit { it[resolutionPreset] = FIXED_RESOLUTION_PRESET }', added)
+        self.assertIn('private const val FIXED_RESOLUTION_PRESET = "720P"', added)
+
+    def test_the_script_button_switches_a_switched_off_task_back_on_before_it_starts(self):
+        """With the checkboxes gone nothing else can, and a task switched off earlier would leave its script with
+        "no executable tasks" for good."""
+        launcher = LAUNCHER.read_text(encoding='utf-8')
+        primary = launcher[launcher.index('onPrimary = {'):launcher.index('private fun EabScriptRow')]
+        self.assertLess(primary.index('SessionIntent.ToggleTask('), primary.rindex('SessionIntent.Start()'))
+        self.assertIn('!it.enabled', primary)
+
+
+class NoReinstallPatch(unittest.TestCase):
+    """The user (2026-11-29, v0.2.12): "설정에서 프로젝트 리소스 - 리소스다시풀기 이것도 없애놓자". The section held
+    that one row; the project is unpacked again by itself whenever its archive changes (v0.1.5)."""
+
+    def test_the_project_resources_section_is_gone_with_its_search_entry(self):
+        added, removed = hunk(FOURTH, A + 'ui/settings/SettingsScreen.kt')
+        self.assertIn('                PiSection(onIntent)', removed)
+        self.assertFalse([line for line in added if 'PiSection(' in line], added)
+        _, removed = hunk(FOURTH, A + 'settings/search/SettingSearch.kt')
+        self.assertTrue(any('entry(R.string.pi_reinstall_title,' in line for line in removed), removed)
+        self.assertFalse([line for line in hunk(FOURTH, A + 'settings/search/SettingSearch.kt')[0] if 'pi_reinstall' in line], 'added')
+
+
+@unittest.skipUnless((HOST / '.git').is_dir(), 'the pinned MaaFwApp checkout is not on this machine')
+class PatchesApplyInOrder(unittest.TestCase):
+    def test_both_patches_apply_to_a_copy_of_the_pinned_checkout_and_the_screens_lose_what_was_asked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(['git', '-C', str(HOST), 'worktree', 'add', '--detach', tmp, 'HEAD'],
+                           check=True, capture_output=True)
+            try:
+                for patch in (FIRST, SECOND, THIRD, FOURTH):
+                    subprocess.run(['git', '-C', tmp, 'apply', '--check', str(patch)], check=True, capture_output=True)
+                    subprocess.run(['git', '-C', tmp, 'apply', str(patch)], check=True, capture_output=True)
+                root = Path(tmp)
+                self.assertNotIn('Schedule(R.string.nav_schedule', (root / A / 'ui/AppRoot.kt').read_text(encoding='utf-8'))
+                self.assertNotIn('TopDestination.Schedule', (root / A / 'ui/AppRoot.kt').read_text(encoding='utf-8'))
+                tasks = (root / A / 'ui/tasks/TasksContentComponents.kt').read_text(encoding='utf-8')
+                self.assertNotIn('tasks_add_task', tasks); self.assertIn('tasks_log', tasks)
+                row = (root / A / 'ui/tasks/TaskRow.kt').read_text(encoding='utf-8')
+                self.assertNotIn('tasks_remove', row); self.assertNotIn('tasks_drag_reorder', row)
+                self.assertIn('MaaCheckbox(', row)
+                home = (root / A / 'ui/home/HomeScreen.kt').read_text(encoding='utf-8')
+                self.assertNotIn('UpdateSection(update', home)
+                settings = (root / A / 'ui/settings/SettingsScreen.kt').read_text(encoding='utf-8')
+                self.assertNotIn('                UpdateSection(settingsState', settings)
+                self.assertNotIn('                BackupSection(onConfigBackup)', settings)
+                self.assertIn('    val autoCheckUpdate: String = "false"', (root / A / 'settings/AppSettings.kt').read_text(encoding='utf-8'))
+                self.assertNotIn('-> TaskList(', (root / A / 'ui/tasks/TaskWorkspace.kt').read_text(encoding='utf-8'))
+                self.assertNotIn('{ ResourceCard(state, onIntent) }', home)
+                self.assertNotIn('SetResolutionPreset', (root / A / 'ui/settings/SettingsScreen.kt').read_text(encoding='utf-8'))
+                self.assertEqual((root / A / 'ui/settings/SettingsScreen.kt').read_text(encoding='utf-8').count('PiSection('), 1)   # its definition only
+                self.assertIn('    val resolutionPreset: String = "720P",', (root / A / 'settings/AppSettings.kt').read_text(encoding='utf-8'))
+                self.assertIn('_resolutionPreset.value = ResolutionPresets.resolve(FIXED_RESOLUTION_PRESET)',
+                              (root / A / 'settings/AppSettingsManager.kt').read_text(encoding='utf-8'))
+            finally:
+                subprocess.run(['git', '-C', str(HOST), 'worktree', 'remove', '--force', tmp], check=True, capture_output=True)
+
+
+if __name__ == '__main__':
+    unittest.main()
