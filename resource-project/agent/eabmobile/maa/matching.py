@@ -200,20 +200,56 @@ def matches_fixed_mask(sample, template, mask, threshold, max_error):
     return float((actual * reference).sum()) / denominator >= threshold
 
 
-def peaks(scores, threshold, tw, th, limit=100):
-    """Yields (score, x, y) of the peaks at or above `threshold`, the highest first, as EAB's loops take them:
-    after one, the half-template window around it (rows y-th//2 .. y+th//2, columns x-tw//2 .. x+tw//2) is out
-    of the running; at most `limit`. Of equal scores the first in reading order is taken. `scores` is left as it
-    is. (EAB leaves the order of equal peaks to OpenCV's rounding, which differs from screen to screen.)"""
+def candidates(scores, threshold):
+    """(score, x, y) of every position of a score map at or above `threshold`, rounded as peaks are taken, the
+    highest first and of equal scores in reading order: all a taking of peaks needs of the map."""
     scores = np.round(scores, TIE)
-    for _ in range(limit):
-        index = int(np.argmax(scores))
-        score = float(scores.flat[index])
-        if score < threshold:
-            return
-        y, x = divmod(index, scores.shape[1])
+    ys, xs = np.nonzero(scores >= threshold)
+    order = np.lexsort((xs, ys, -scores[ys, xs]))
+    return [(float(scores[ys[i], xs[i]]), int(xs[i]), int(ys[i])) for i in order]
+
+
+def take_peaks(candidates, tw, th, limit=100):
+    """Yields (score, x, y) of the peaks among `candidates` (as `candidates` gives them), the highest first, as EAB's
+    loops take them: after one, the half-template window around it (rows y-th//2 .. y+th//2, columns x-tw//2 ..
+    x+tw//2) is out of the running; at most `limit`. Of equal scores the first in reading order is taken."""
+    taken = []
+    for score, x, y in candidates:
+        if any(abs(px - x) <= tw // 2 and abs(py - y) <= th // 2 for px, py in taken):
+            continue
+        taken.append((x, y))
         yield score, x, y
-        scores[max(0, y - th // 2):y + th // 2 + 1, max(0, x - tw // 2):x + tw // 2 + 1] = -1
+        if len(taken) >= limit:
+            return
+
+
+def peaks(scores, threshold, tw, th, limit=100):
+    """Yields (score, x, y) of the peaks at or above `threshold`, the highest first, as EAB's loops take them: after
+    one, the half-template window around it (rows y-th//2 .. y+th//2, columns x-tw//2 .. x+tw//2) is out of the
+    running; at most `limit`. Of equal scores the first in reading order is taken. `scores` is left as it is. (EAB
+    leaves the order of equal peaks to OpenCV's rounding, which differs from screen to screen.)"""
+    yield from take_peaks(candidates(scores, threshold), tw, th, limit)
+
+
+def search(screen, template, mask, region, threshold=.9, max_error=.055):
+    """EAB NodeObserver.matches, and with what it leaves of the map: (the boxes (x, y, tw, th) in `region` of
+    `screen` where `template` is found, the candidates (score, x, y) on the screen that the peaks were taken from, or
+    [] for a comparison in place). A box is a peak of the score map at or above the threshold whose colour error is
+    within max_error, the highest first. A masked template in a region of its own size is compared in place, without a
+    search. Outside the screen, or in a region smaller than the template: nothing."""
+    x, y, w, h = (int(value) for value in region)
+    th, tw = template.shape[:2]
+    if x < 0 or y < 0 or x + w > screen.shape[1] or y + h > screen.shape[0] or w < tw or h < th:
+        return [], []
+    sample = screen[y:y + h, x:x + w]
+    if mask is not None and (h, w) == (th, tw):
+        return ([(x, y, tw, th)] if matches_fixed_mask(sample, template, mask, threshold, max_error) else []), []
+    kept = candidates(score_map(sample, template, mask), threshold)
+    found = []
+    for _, mx, my in take_peaks(kept, tw, th):
+        if color_error(sample[my:my + th, mx:mx + tw], template, mask) <= max_error:
+            found.append((x + mx, y + my, tw, th))
+    return found, [(score, x + mx, y + my) for score, mx, my in kept]
 
 
 def matches(screen, template, mask, region, threshold=.9, max_error=.055):
@@ -221,22 +257,12 @@ def matches(screen, template, mask, region, threshold=.9, max_error=.055):
     of the score map at or above the threshold whose colour error is within max_error, the highest first. A masked
     template in a region of its own size is compared in place, without a search. Outside the screen, or in a
     region smaller than the template: nothing."""
-    x, y, w, h = (int(value) for value in region)
-    th, tw = template.shape[:2]
-    if x < 0 or y < 0 or x + w > screen.shape[1] or y + h > screen.shape[0] or w < tw or h < th:
-        return []
-    sample = screen[y:y + h, x:x + w]
-    if mask is not None and (h, w) == (th, tw):
-        return [(x, y, tw, th)] if matches_fixed_mask(sample, template, mask, threshold, max_error) else []
-    found = []
-    for _, mx, my in peaks(score_map(sample, template, mask), threshold, tw, th):
-        if color_error(sample[my:my + th, mx:mx + tw], template, mask) <= max_error:
-            found.append((x + mx, y + my, tw, th))
-    return found
+    return search(screen, template, mask, region, threshold, max_error)[0]
 
 
-def _region(screen, template, region):
-    """(x, y, sample) of a search region, or None when it leaves the screen or cannot hold the template."""
+def sample_of(screen, template, region):
+    """(x, y, sample) of a search region, or None when it leaves the screen or cannot hold the template: the only
+    pixels a search of it reads."""
     x, y, w, h = (int(value) for value in region)
     th, tw = template.shape[:2]
     if x < 0 or y < 0 or x + w > screen.shape[1] or y + h > screen.shape[0] or w < tw or h < th:
@@ -248,7 +274,7 @@ def find_unique(screen, template, mask, region, threshold=.9, max_error=.09):
     """EAB RecruitmentObserver._find_template for a generic marker: the best peak of `region` when its score reaches
     the threshold, its colour error is within max_error, and no second peak reaches the threshold (another hit
     would make the target ambiguous). Otherwise None."""
-    place = _region(screen, template, region)
+    place = sample_of(screen, template, region)
     if place is None:
         return None
     x, y, sample = place
@@ -266,7 +292,7 @@ def find_best(screen, template, mask, region, threshold=.9, leave_out=None):
     """EAB RecruitmentObserver._find_template for a role icon: the best peak of `region` if it reaches the
     threshold, whatever its colour (repeated icons are expected, and a background colour must not reject one).
     `leave_out` (x, y, w, h on the screen) is not searched: a window touching it is out of the running."""
-    place = _region(screen, template, region)
+    place = sample_of(screen, template, region)
     if place is None:
         return None
     x, y, sample = place
@@ -290,7 +316,7 @@ def find_best(screen, template, mask, region, threshold=.9, leave_out=None):
 def find_portrait(screen, looks, region, threshold=.9, max_error=.09):
     """EAB RecruitmentObserver._find_template for a portrait: every peak of every look of the hero (several owned
     copies are interchangeable), the one highest on the screen, and of those the left-most. None without a peak."""
-    place = _region(screen, looks[0], region)
+    place = sample_of(screen, looks[0], region)
     if place is None:
         return None
     x, y, sample = place

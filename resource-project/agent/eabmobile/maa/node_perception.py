@@ -3,17 +3,28 @@
 The rules are EAB's: a screen is classified by the first of its recognitions that holds; every control is looked up
 again where it is used, never taken from a remembered position; and a recognition that is not exactly one thing
 is nothing (an ambiguous screen authorizes no input). Nothing here sends input.
+
+Looking again is what made a reading slow (a map asks 160 searches, a battle 136, most of them the same
+question about the same still pixels as the look before). A search reads the pixels of its region and nothing else,
+so what it found is kept with a digest of those pixels: asked again about pixels that are the same, it answers
+what it answered then (v0.2.15). A position is never remembered, only an answer to pixels that are shown again.
+
+A region too big for that to happen often (a whole screen, where something is always moving) is not searched
+again whole either: a search over it keeps the positions that scored at or above its threshold, and for a frame
+that differs from the one it was made on in a small place, only the windows that could see the change are
+computed again, the rest standing as it was. What such a reading answers is what a whole search answers.
 """
 import hashlib
 import json
 import re
+from collections import OrderedDict
 from pathlib import Path
 
 import numpy as np
 
 from ..exploration.errors import RecognitionPending
 from . import cv
-from .matching import color_error, matches, peaks, resized, score_map
+from .matching import candidates, color_error, matches, resized, sample_of, score_map, search, take_peaks
 from .ocr import MaaOcr
 from .noncombat import active_menu, menu_outline, menu_stack
 
@@ -23,6 +34,13 @@ RECRUIT_LAYOUT = Path(__file__).resolve().parents[1] / 'exploration' / 'data' / 
 GOLD = ([10, 25, 150], [40, 255, 255])  # the hue, saturation and value of a selected row's outline
 KOREAN = 'ko'  # the OCR model folder that reads Korean (the one EAB reads everything with)
 ROLES = ('knight', 'warrior', 'thief', 'soul_weaver', 'ranger', 'mage', 'all')
+REMEMBERED_SEARCHES = 4096  # searches whose answers are kept, the least recently answered dropped first
+REMEMBERED_SHOWINGS = 4     # answers kept per search, one for each of the last things its region showed
+REVISED_AREA = 200_000      # a search over a region at least this big (pixels) that found nothing is revised, not made again
+REVISED_SHARE = 0.1         # ... when the pixels that changed, with the template's reach around them, are this share of it at most
+KEPT_FRAMES = 6             # the frames such answers were made on, kept to be compared with (about 16 MB)
+TEMPLATE_DIGESTS = 512      # templates whose digest is kept (with the template itself, while it is): the common ones are few
+KEPT_CANDIDATES = 1024      # a search keeps its candidates (where it scored at or above its threshold) up to this many
 
 DETAIL_STATES = {
     'detail_battle': 'battle_detail',
@@ -51,6 +69,12 @@ def _peak(scores):
     return float(scores.flat[index]), x, y
 
 
+def _fingerprint(pixels):
+    """What pixels show, to a search: 128 bits of their digest (two regions with the same one are the same region).
+    A region is a strided view of its frame, which the digest would read a pixel at a time: it is copied first."""
+    return hashlib.blake2b(np.ascontiguousarray(pixels), digest_size=16).digest()
+
+
 def _gold(screen, box):
     x1, y1, x2, y2 = box
     return cv.in_range(cv.bgr2hsv(screen[y1:y2, x1:x2]), *GOLD) > 0
@@ -68,6 +92,14 @@ class NodePerception:
         self.outline = menu_outline()
         self.ocr = ocr
         self._frame, self._found = None, {}  # the frame last read, and what each lookup found on it
+        self.remembered = 0   # lookups answered from what their region showed before
+        self._seen = OrderedDict()   # a search or a reading -> [(what its region showed, what it answered, the frame it was answered on), ...]
+        self._digests = {}   # the digest of each region's pixels on the frame being read: a region is digested once a frame
+        self._kept = OrderedDict()   # the last frames a big region's answer was made on (by identity), to revise against
+        self._changes = {}   # on the frame being read: where each kept frame differs from it, per region
+        self._scaled_pairs = {}   # a marker at each scale EAB searches it, made once: (name, scale) -> (BGR, mask)
+        self._scaled_pixels = {}   # a template's pixels at a scale, made once: (name, scale) -> BGR
+        self._template_digests = OrderedDict()   # a template's digest by its array, for as long as it is remembered
         self.hero_to_class = {
             'rhianna': 'thief', 'rhianna_luciella': 'thief', 'rose': 'knight', 'shadow_rose': 'knight',
             'adin': 'thief', 'savior_adin': 'thief', 'wukong': 'warrior', 'destina': 'soul_weaver',
@@ -92,9 +124,138 @@ class NodePerception:
         need nothing (the recognizer for template matching is accepted and left unused)."""
         self.ocr = MaaOcr(recognize_ocr)
 
-    @staticmethod
-    def _matches(screen, pair, region, threshold=.9, max_error=.055):
-        return matches(screen, pair[0], pair[1], region, threshold, max_error)
+    def _reading(self, screen):
+        """A new frame is being read: what the last one showed is not what this one shows (until its pixels say so)."""
+        if screen is not self._frame:
+            self._frame, self._found, self._digests, self._changes = screen, {}, {}, {}
+
+    def _shown(self, screen, region):
+        """The digest of a region's pixels on the frame being read; a region is digested once a frame."""
+        region = tuple(int(value) for value in region)
+        shown = self._digests.get(region)
+        if shown is None:
+            shown = self._digests[region] = _fingerprint(screen[region[1]:region[1] + region[3], region[0]:region[0] + region[2]])
+        return shown
+
+    def _answer(self, key, shown, search, revise=None, frame=None):
+        """`search()`, or what it answered the last time it was asked about pixels showing the same (`shown`). Kept
+        for the last few things were shown (a region that blinks between two states is answered both ways); of all the
+        searches, the least recently answered are dropped first. The answer is returned as it is kept.
+
+        `revise(old)`, for a search over a big region: the answer for a frame that is not the same but differs from
+        a kept one (`old`) in a small place, or None. Such an answer remembers the `frame` it was made on."""
+        shown_before = self._seen.get(key, [])
+        found = next((answer for answer in shown_before if answer[0] == shown), None)
+        if found is None and revise is not None:
+            for old in shown_before:   # what the region showed last is tried first
+                new = revise(old)
+                if new is not None:
+                    found = (shown, new)
+                    break
+        if found is None:
+            found = (shown, search())
+        else:
+            self.remembered += 1
+        if frame is not None:
+            found = (shown, found[1], frame)
+            self._keep(frame)
+        self._seen[key] = [found] + [answer for answer in shown_before if answer[0] != shown][:REMEMBERED_SHOWINGS - 1]
+        self._seen.move_to_end(key)
+        while len(self._seen) > REMEMBERED_SEARCHES:
+            self._seen.popitem(last=False)
+        return found[1]
+
+    def _keep(self, frame):
+        """One of the frames a big region's answers were made on: the oldest is let go, and with it every answer's hold
+        on it."""
+        self._kept[id(frame)] = frame
+        self._kept.move_to_end(id(frame))
+        while len(self._kept) > KEPT_FRAMES:
+            _, old = self._kept.popitem(last=False)
+            for key, answers in self._seen.items():
+                if any(len(answer) > 2 and answer[2] is old for answer in answers):
+                    self._seen[key] = [answer[:2] if len(answer) > 2 and answer[2] is old else answer for answer in answers]
+
+    def _changed(self, frame, screen, region):
+        """Where `frame` and `screen` differ inside `region`, as (x0, y0, x1, y1) on the screen; None when they do not."""
+        key = (id(frame), region)
+        if key not in self._changes:
+            x, y, w, h = region
+            differ = np.any(frame[y:y + h, x:x + w] != screen[y:y + h, x:x + w], axis=2)
+            rows, cols = np.flatnonzero(differ.any(axis=1)), np.flatnonzero(differ.any(axis=0))
+            self._changes[key] = (x + int(cols[0]), y + int(rows[0]), x + int(cols[-1]) + 1, y + int(rows[-1]) + 1) if len(rows) else None
+        return self._changes[key]
+
+    def _reviser(self, screen, template, mask, region, threshold, max_error):
+        """For a search over the big `region`, made on a kept frame: its answer for a `screen` that differs from that
+        frame in a small place. A window that does not touch what changed shows what it showed, so outside the windows
+        around the change the map is what it was and its candidates stand as they were kept; the windows around the
+        change are computed again. The peaks are taken from both together as the whole search takes them, and the
+        answer is the whole search's. More change than that is None, and the search is made whole."""
+        x, y, w, h = region
+        th, tw = template.shape[:2]
+        def revise(old):
+            if len(old) < 3:
+                return None   # the frame it was answered on is not kept any more
+            kept = old[1][1]
+            if len(kept) > KEPT_CANDIDATES:
+                return None
+            box = self._changed(old[2], screen, region)
+            if box is None:
+                return None
+            x0, y0 = max(x, box[0] - tw + 1), max(y, box[1] - th + 1)
+            x1, y1 = min(x + w, box[2] + tw - 1), min(y + h, box[3] + th - 1)
+            if (x1 - x0) * (y1 - y0) > REVISED_SHARE * w * h:
+                return None
+            outside = [(score, cx, cy) for score, cx, cy in kept
+                       if not (cx < box[2] and cx + tw > box[0] and cy < box[3] and cy + th > box[1])]
+            inside = [(score, x0 + mx, y0 + my) for score, mx, my in candidates(score_map(screen[y0:y1, x0:x1], template, mask), threshold)]
+            kept = sorted(outside + inside, key=lambda place: (-place[0], place[2], place[1]))
+            found = []
+            for _, mx, my in take_peaks(kept, tw, th):
+                if color_error(screen[my:my + th, mx:mx + tw], template, mask) <= max_error:
+                    found.append((mx, my, tw, th))
+            return found, kept
+        return revise
+
+    def _digest_of(self, template):
+        """A template's digest, made once for as long as the template is the array it is."""
+        made = self._template_digests.get(id(template))
+        if made is None or made[0] is not template:
+            made = self._template_digests[id(template)] = (template, _fingerprint(template.tobytes()))
+            while len(self._template_digests) > TEMPLATE_DIGESTS:
+                self._template_digests.popitem(last=False)
+        return made[1]
+
+    def _matches(self, screen, pair, region, threshold=.9, max_error=.055):
+        """The search, or what the same search found on a region that showed the same pixels (or nearly: see _reviser).
+        Kept per template, mask, region, threshold and colour error; a search that cannot hold its template is
+        nothing and is not kept."""
+        template, mask = pair
+        if sample_of(screen, template, region) is None:
+            return matches(screen, template, mask, region, threshold, max_error)
+        self._reading(screen)
+        region = tuple(int(value) for value in region)
+        key = ('search', self._digest_of(template), None if mask is None else self._digest_of(mask), region, threshold, max_error)
+        shown = self._shown(screen, region)
+        big = region[2] * region[3] >= REVISED_AREA   # what such a search found comes with what it left of the map
+        def whole():
+            if not big:
+                return list(matches(screen, template, mask, region, threshold, max_error))
+            return tuple(search(screen, template, mask, region, threshold, max_error))   # the boxes, and the candidates
+        value = self._answer(key, shown, whole, self._reviser(screen, template, mask, region, threshold, max_error) if big else None,
+                             screen if big else None)
+        return list(value[0] if big else value)
+
+    def _read(self, screen, what, region, reader):
+        """What `reader(sample)` reads in a region, which is not a template search (contours, a correlation at
+        another scale), or what it read the last time the region showed the same pixels: `reader` sees the sample and
+        nothing else. A list or a dict comes back as the caller's own."""
+        self._reading(screen)
+        region = tuple(int(value) for value in region)
+        x, y, w, h = region
+        value = self._answer(('read', what, region), self._shown(screen, region), lambda: reader(screen[y:y + h, x:x + w]))
+        return dict(value) if isinstance(value, dict) else list(value) if isinstance(value, list) else value
 
     def all(self, screen, name, region=None):
         """Every place the marker `name` is found in its region (or `region`), each as (x, y, w, h).
@@ -103,8 +264,7 @@ class NodePerception:
         distinct), so what a lookup found is remembered for as long as the same frame is read; a frame must not
         be changed while it is. The list returned is the caller's own."""
         key = (name, tuple(region) if region is not None else None)
-        if screen is not self._frame:
-            self._frame, self._found = screen, {}
+        self._reading(screen)
         found = self._found.get(key)
         if found is None:
             definition = self.config['markers'][name]
@@ -387,17 +547,18 @@ class NodePerception:
         # contributes to the scene's identification.
         definition = self.config['markers'][name]
         x, y, w, h = definition['region']
-        sample = screen[y:y + h, x:x + w]
         templates = [self.templates[name], self.templates['detail_rest']]
         if name == 'supply_menu_first':
             templates.append(self.templates['supply_first_disabled'])
             templates.append(self.templates['supply_menu_first_variant'])
         if name == 'rest_option_4':
             templates.append(self.templates['rest_option_4_active'])
-        for template in templates:
-            if float(score_map(sample, template[0], template[1], shape_only=True)[0, 0]) >= definition['threshold']:
-                return (x, y, w, h)
-        return None
+        def shown(sample):
+            for template in templates:
+                if float(score_map(sample, template[0], template[1], shape_only=True)[0, 0]) >= definition['threshold']:
+                    return (x, y, w, h)
+            return None
+        return self._read(screen, ('option', name), (x, y, w, h), shown)
 
     def supply_controls(self, screen):
         # The lower chest body remains visible with the lid open or closed.
@@ -418,25 +579,36 @@ class NodePerception:
     def _scaled(self, name, scale):
         """A template at another scale, as EAB searches it (cv2.resize). A resized mask stays binary: every
         value OpenCV's masked matching takes is a kept pixel."""
-        bgr, mask = self.templates[name]
-        if scale == 1:
-            return bgr, mask
-        return resized(bgr, scale), (resized(mask.astype(np.uint8) * 255, scale) > 0) if mask is not None else None
+        made = self._scaled_pairs.get((name, scale))
+        if made is None:
+            bgr, mask = self.templates[name]
+            made = (bgr, mask) if scale == 1 else (resized(bgr, scale),
+                                                 (resized(mask.astype(np.uint8) * 255, scale) > 0) if mask is not None else None)
+            self._scaled_pairs[(name, scale)] = made
+        return made
+
+    def _resized(self, name, scale):
+        """A template's pixels at a scale EAB searches it at, made once."""
+        made = self._scaled_pixels.get((name, scale))
+        if made is None:
+            made = self._scaled_pixels[(name, scale)] = resized(self.templates[name][0], scale)
+        return made
 
     def _ticket_icon(self, screen, name, region=None):
         definition = self.config['markers'][name]
         x, y, w, h = region or definition['region']
-        sample = screen[y:y + h, x:x + w]
-        best = None
-        for scale in definition['match_scales']:
-            template = resized(self.templates[name][0], scale)
-            th, tw = template.shape[:2]
-            if th > h or tw > w:
-                continue
-            score, mx, my = _peak(score_map(sample, template, shape_only=True))
-            if score >= definition['threshold'] and (best is None or score > best[0]):
-                best = score, (x + mx, y + my, tw, th)
-        return best[1] if best else None
+        def shown(sample):
+            best = None
+            for scale in definition['match_scales']:
+                template = self._resized(name, scale)
+                th, tw = template.shape[:2]
+                if th > h or tw > w:
+                    continue
+                score, mx, my = _peak(score_map(sample, template, shape_only=True))
+                if score >= definition['threshold'] and (best is None or score > best[0]):
+                    best = score, (x + mx, y + my, tw, th)
+            return best[1] if best else None
+        return self._read(screen, ('ticket', name), (x, y, w, h), shown)
 
     # ---- rewards and dialogs --------------------------------------------------------------------------------
     def battle_reward_controls(self, screen):
@@ -580,16 +752,21 @@ class NodePerception:
 
     # ---- rank menus and results ------------------------------------------------------------------------------
     def _rank_menu_rows(self, screen):
+        return self._read(screen, 'rank rows', (350, 75, 60, 395), self._rank_rows_shown)
+
+    def _rank_rows_shown(self, sample):
+        """The class icon of each of the four rows of a rank menu, by the icon strip at x 350..410 (rows 75, 180,
+        285, 390 of the screen)."""
         results = {}
         if not self.class_templates:
             return results
-        for row_index, y_start in enumerate((75, 180, 285, 390)):
-            search_area = screen[y_start:y_start + 80, 350:410]
+        for row_index, y_start in enumerate((0, 105, 210, 315)):
+            search_area = sample[y_start:y_start + 80]
             best_class, best_score, best_loc = None, 0, None
             for name, template in self.class_templates.items():
                 score, mx, my = _peak(score_map(search_area, template))
                 if score > best_score:
-                    best_score, best_class, best_loc = score, name, (350 + mx, y_start + my)
+                    best_score, best_class, best_loc = score, name, (350 + mx, 75 + y_start + my)
             if best_class and best_score >= 0.80:
                 if best_class in results:
                     return {}
@@ -873,7 +1050,9 @@ class NodePerception:
             if shop_display:
                 searches.append((64 / max(template.shape[:2]), [380, 80, 780, 520]))
             for scale, region in searches:
-                scaled = resized(template, scale)
+                scaled = self._scaled_pixels.get(('forbidden', name, scale))
+                if scaled is None:
+                    scaled = self._scaled_pixels[('forbidden', name, scale)] = resized(template, scale)
                 for bounds in self._matches(screen, (scaled, None), region, .88, .18):
                     x, y, w, h = bounds
                     if not any(old_name == name and abs(ox + ow / 2 - x - w / 2) < max(w, ow) / 2
@@ -952,7 +1131,9 @@ class NodePerception:
     def loot_consume_pluses(self, screen):
         """The centres of the empty-slot crosses of the loot-consume tray, left to right."""
         x, y, w, h = self.config['event_loot_consume_plus_region']
-        sample = screen[y:y + h, x:x + w]
+        return self._read(screen, 'loot pluses', (x, y, w, h), lambda sample: self._pluses_shown(sample, x, y, w, h))
+
+    def _pluses_shown(self, sample, x, y, w, h):
         if sample.shape[:2] != (h, w):
             return []
         hsv = cv.bgr2hsv(sample)
@@ -992,7 +1173,9 @@ class NodePerception:
 
     def loot_consume_choices(self, screen):
         """The centres of the item tiles offered in the loot-consume popup."""
-        sub = screen[145:470, 650:1140]
+        return self._read(screen, 'loot choices', (650, 145, 490, 325), self._loot_choices_shown)
+
+    def _loot_choices_shown(self, sub):
         thresh = cv.adaptive_threshold(cv.bgr2gray(sub))
         centers = []
         for x, y, w, h in (box[:4] for box in cv.contour_boxes(thresh, 'tree')):

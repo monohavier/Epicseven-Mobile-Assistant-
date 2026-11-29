@@ -43,5 +43,24 @@ class Readme(unittest.TestCase):
         self.assertIn('탐사 시작 화면', README)
 
 
+class License(unittest.TestCase):
+    """The license check of 2026-11-29: EAB is GPL-3.0-only, MaaFramework LGPL-3.0, the host MaaFwApp AGPL-3.0. The
+    APK is built on the host, so the whole of it goes out under the host's license; the parts derived from EAB keep
+    EAB's, which AGPLv3 work may include."""
+
+    def test_the_whole_app_is_agpl_like_its_host_and_the_eab_parts_keep_their_license(self):
+        section = README[README.index('## 라이선스'):]
+        self.assertIn('AGPL-3.0', section)
+        self.assertIn('LGPL-3.0', section)
+        self.assertIn('GPL-3.0', section)   # the parts from EAB
+        self.assertIn('`resource-project/LICENSE`', section)
+        root = (ROOT / 'LICENSE').read_text(encoding='utf-8')
+        self.assertTrue(root.lstrip().startswith('GNU AFFERO GENERAL PUBLIC LICENSE'), root[:60])
+        self.assertIn('Version 3, 19 November 2007', root)
+        self.assertNotIn('GNU GENERAL PUBLIC LICENSE\n', root)   # not the plain GPL any more
+        eab = (ROOT / 'resource-project' / 'LICENSE').read_text(encoding='utf-8')
+        self.assertTrue(eab.lstrip().startswith('GNU GENERAL PUBLIC LICENSE'), eab[:60])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -91,13 +91,19 @@ class FlowRunner(SessionRunner):
             self.journal.close_transaction(self._pending, TxStatus.REJECTED)
             self._pending = None
 
+    def _remembered(self) -> int:
+        """The observer's count of lookups it answered from what the region showed before (v0.2.15); 0 without one."""
+        count = getattr(self.perception, 'remembered', None)
+        return count if isinstance(count, int) else 0
+
     def account(self, reset: bool = False) -> str:
         """Where the time since the last reset went, as the log says it: the readings (and what judging them took,
         which is all that was not waited), the waits, the inputs, the wobbles. `reset` starts a fresh account."""
         now = self.clock.now()
         total, waited = now - self._from, self._waited
         phases = ', '.join(f'{phase} {times}' for phase, times in self.wobble_phases.items())
-        line = (f'{total:.1f}초 — 화면 읽기 {self._read}회(판단 {total - waited:.1f}초, 재사용 {self.reused}) · '
+        line = (f'{total:.1f}초 — 화면 읽기 {self._read}회(판단 {total - waited:.1f}초, 재사용 {self.reused}, '
+                f'기억 {self._remembered() - self._remembered_from}회) · '
                 f'대기 {waited:.1f}초 · 입력 {self.status.stats.clicks - self._clicks}회 · 흔들림 {self.wobbles}회'
                 + (f'({phases})' if phases else ''))
         if reset:
@@ -108,6 +114,7 @@ class FlowRunner(SessionRunner):
         self._from, self._waited, self._read = self.clock.now(), 0.0, 0
         self._clicks = self.status.stats.clicks
         self.wobbles, self.wobble_phases, self.reused = 0, {}, 0
+        self._remembered_from = self._remembered()
         self._reuse_worth = True
 
     def _capture_image(self):

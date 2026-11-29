@@ -184,7 +184,15 @@ class ReusingLooks(unittest.TestCase):
         runner.reused=3
         line=runner.account()
         self.assertTrue(line.endswith('흔들림 3회(탐사 화면 확인 2, 전투 시작 1)'),line)
-        self.assertIn('화면 읽기 0회(판단 0.0초, 재사용 3)',line)
+        self.assertIn('화면 읽기 0회(판단 0.0초, 재사용 3, 기억 0회)',line)
+    def test_the_node_line_counts_the_lookups_the_perception_answered_from_memory(self):
+        """v0.2.15: the observer remembers what a region showed; the line says how many of its answers since the
+        account opened came from that. An observer without the count (the recruitment's) says zero."""
+        runner,bot,device,clock=make(node=dict(NODE,poll_seconds=.5,timeout_seconds=30),step=0)
+        runner.account(reset=True); runner.perception.remembered=40
+        self.assertIn('재사용 0, 기억 40회',runner.account(reset=True))
+        runner.perception.remembered+=7
+        self.assertIn('화면 읽기 0회(판단 0.0초, 재사용 0, 기억 7회)',runner.account())
 
 
 @unittest.skipUnless(WHY is None,WHY)
@@ -198,7 +206,7 @@ class WhatTheLogSays(unittest.TestCase):
         runner.status.stats.nodes=1
         with self.assertLogs('eabmobile.exploration',level='INFO') as logged: bot._report_node()
         line=[line for line in logged.output if '노드 1 처리' in line]
-        self.assertEqual(len(line),1); self.assertRegex(line[0],r'노드 1 처리: [0-9.]+초 — 화면 읽기 2회\(판단 [0-9.]+초, 재사용 0\) · 대기 1\.5초 · 입력 2회 · 흔들림 1회$')
+        self.assertEqual(len(line),1); self.assertRegex(line[0],r'노드 1 처리: [0-9.]+초 — 화면 읽기 2회\(판단 [0-9.]+초, 재사용 0, 기억 0회\) · 대기 1\.5초 · 입력 2회 · 흔들림 1회$')
         with self.assertNoLogs('eabmobile.exploration',level='INFO'): bot._report_node()   # nothing until the next node is done
     def test_a_value_seen_once_and_lost_before_it_is_confirmed_is_a_wobble(self):
         runner,bot,device,clock=make(node=dict(NODE,poll_seconds=.5,timeout_seconds=30),step=0)

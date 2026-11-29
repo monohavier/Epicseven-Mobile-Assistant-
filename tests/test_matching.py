@@ -129,6 +129,37 @@ class Acceptance(unittest.TestCase):
         scores=np.full((12,16),-1.0); scores[9,9]=.95+1e-12; scores[2,9]=.95
         self.assertEqual([(v,x,y) for v,x,y in peaks(scores,.9,10,10)],[(.95,9,2),(.95,9,9)])
         self.assertEqual(scores[9,9],.95+1e-12)   # the caller's map is left as it was
+    def test_a_search_also_gives_its_candidates_and_the_peaks_taken_from_them(self):
+        """v0.2.15: what is kept of a search over a big region is its candidates too, the positions at or above the
+        threshold with their scores; the peaks taken from such a list are the peaks of the map, whatever the template,
+        the threshold and the limit. The map's peaks are taken here by the rule as it was first written, one maximum
+        of the map at a time."""
+        from eabmobile.maa.matching import candidates, search, take_peaks
+        def one_at_a_time(scores, threshold, tw, th, limit=100):
+            scores=np.round(scores,matching.TIE)
+            for _ in range(limit):
+                index=int(np.argmax(scores)); score=float(scores.flat[index])
+                if score<threshold: return
+                y,x=divmod(index,scores.shape[1]); yield score,x,y
+                scores[max(0,y-th//2):y+th//2+1,max(0,x-tw//2):x+tw//2+1]=-1
+        rng=np.random.default_rng(11)
+        for _ in range(30):
+            scores=rng.random((23,31))*.2
+            for _ in range(12):
+                y,x=rng.integers(0,23),rng.integers(0,31); scores[y,x]=rng.random()*.1+.9   # a few high ones
+            scores[5,7]=scores[9,20]=.95   # equal after rounding: reading order decides
+            for threshold in (.9,.95):
+                for tw,th in ((3,3),(7,5),(11,9)):
+                    for limit in (100,3):
+                        wanted=list(one_at_a_time(scores.copy(),threshold,tw,th,limit))
+                        self.assertEqual(list(peaks(scores,threshold,tw,th,limit)),wanted)
+                        self.assertEqual(list(take_peaks(candidates(scores,threshold),tw,th,limit)),wanted)
+            kept=candidates(scores,.9)
+            self.assertEqual(kept,sorted(kept,key=lambda c:(-c[0],c[2],c[1]))); self.assertTrue(all(v>=.9 for v,_,_ in kept))
+        template=self.screen[20:30,40:54].copy(); self.screen[60:70,90:104]=template
+        found,kept=search(self.screen,template,None,(0,0,160,120),.9,.055)
+        self.assertEqual(found,matches(self.screen,template,None,(0,0,160,120),.9,.055)); self.assertEqual(sorted((x,y) for _,x,y in kept),[(40,20),(90,60)])
+        self.assertEqual(search(self.screen,template,None,(0,0,160,121)),([],[]))
     def test_matches_on_a_fixed_masked_template(self):
         template=self.screen[20:30,40:54].copy(); mask=np.ones((10,14),bool); mask[:, :4]=False
         self.assertEqual(matches(self.screen,template,mask,(40,20,14,10)),[(40,20,14,10)])

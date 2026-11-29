@@ -190,7 +190,100 @@ class Rules(unittest.TestCase):
         self.assertEqual(first,second); self.assertEqual(len(calls),1)
         first.append((0,0,1,1)); self.assertEqual(self.see.all(frame,'action_frame'),second); self.assertEqual(len(calls),1)
         self.assertEqual(self.see.all(frame,'action_frame',(0,0,100,100)),[]); self.assertEqual(len(calls),2)   # another region
-        self.assertEqual(self.see.all(frame.copy(),'action_frame'),second); self.assertEqual(len(calls),3)      # another frame
+        x,y,w,h=self.see.config['markers']['action_frame']['region']; other=frame.copy(); other[y,x]^=1
+        self.assertEqual(self.see.all(other,'action_frame'),second); self.assertEqual(len(calls),3)             # another frame, another region shown
+    def counting(self):
+        """Counts the searches the observer really makes: the one function every lookup of a template ends in."""
+        import eabmobile.maa.node_perception as module
+        calls=[]; original,searched=module.matches,module.search
+        def hook(function):
+            def counted(*args,**kwargs): calls.append(len(calls)); return function(*args,**kwargs)
+            return counted
+        module.matches=hook(original); module.search=hook(searched)   # a small search, and a big one (which keeps its candidates too)
+        self.addCleanup(setattr,module,'matches',original); self.addCleanup(setattr,module,'search',searched)
+        return calls
+    def test_what_a_region_showed_is_remembered_by_its_pixels(self):
+        """v0.2.15. A search reads the pixels of its region and nothing else, so a region that shows what it showed
+        before gets the answer from before, on another frame too. One pixel different inside the region is a search;
+        one different outside it is not; a region that alternates between two showings is answered both ways."""
+        frame=screen('english_rest_menu_20261024'); calls=self.counting()
+        x,y,w,h=self.see.config['markers']['action_frame']['region']
+        first=self.see.all(frame,'action_frame'); self.assertTrue(first); self.assertEqual(len(calls),1)
+        self.assertEqual(self.see.all(frame.copy(),'action_frame'),first); self.assertEqual((len(calls),self.see.remembered),(1,1))
+        searched=len(calls); a=self.see.find(frame.copy(),'leave'); searched=len(calls); b=self.see.find(frame,'leave')
+        self.assertEqual(a,b); self.assertEqual(len(calls),searched); self.assertGreater(searched,1)   # a whole screen read once for the same pixels
+        outside=frame.copy(); outside[y-1 if y else y+h,x]^=1   # outside the region
+        remembered=self.see.remembered; self.assertEqual(self.see.all(outside,'action_frame'),first)
+        self.assertEqual((len(calls),self.see.remembered),(searched,remembered+1))
+        inside=frame.copy(); inside[y+h-1,x+w-1]^=1   # the region's last pixel
+        self.see.all(inside,'action_frame'); self.assertEqual((len(calls),self.see.remembered),(searched+1,remembered+1))
+        for _ in range(2):   # a screen that blinks between two states
+            self.see.all(frame.copy(),'action_frame'); self.see.all(inside.copy(),'action_frame')
+        self.assertEqual((len(calls),self.see.remembered),(searched+1,remembered+5))
+        first.append((0,0,1,1)); self.assertNotEqual(self.see.all(frame,'action_frame'),first)   # the caller's list is its own
+    def test_forbidden_items_are_looked_for_once_for_the_same_screen(self):
+        """The whole screen is searched for each forbidden icon at five scales: for the same pixels not again, and
+        for a pixel that changed only around it."""
+        frame=screen('english_shop_live_20261025'); calls=self.counting()
+        first=self.see.forbidden(frame); searches=len(calls); self.assertGreaterEqual(searches,18)
+        self.assertEqual(self.see.forbidden(frame.copy()),first); self.assertEqual(len(calls),searches)
+        maps=self.searched(); made=len(maps)
+        changed=frame.copy(); changed[0,0]^=1
+        self.assertEqual(self.see.forbidden(changed),first)
+        self.assertTrue(maps[made:]); self.assertTrue(all(w*h<.02*1280*720 for w,h in maps[made:]))   # around the pixel, not the screen
+        self.assertEqual(first,NodePerception().forbidden(changed))
+    def searched(self):
+        """The (width, height) of every score map made, by the observer and by the matching core it ends in."""
+        import eabmobile.maa.node_perception as module
+        from eabmobile.maa import matching
+        calls=[]
+        def hook(original):
+            def counted(sample,*args,**kwargs): calls.append((sample.shape[1],sample.shape[0])); return original(sample,*args,**kwargs)
+            return counted
+        module.score_map=hook(module.score_map); matching.score_map=hook(matching.score_map)
+        self.addCleanup(setattr,module,'score_map',module.score_map); self.addCleanup(setattr,matching,'score_map',matching.score_map)
+        return calls
+    def test_a_big_region_that_changed_a_little_is_looked_at_where_it_changed(self):
+        """v0.2.15. A search over a big region is not made again for a frame that differs from the one it was made on
+        in a small place: a window that does not touch the change shows what it showed, so the map is what it was
+        there and only the windows around the change are computed again. The answer is the one the whole search gives;
+        a big change is searched whole."""
+        blank=np.zeros((720,1280,3),np.uint8); icon=next(t for name,t in self.see.blocked if name=='dont_select_1')
+        self.assertEqual(self.see.forbidden(blank),[])
+        maps=self.searched(); th,tw=icon.shape[:2]
+        with_icon=blank.copy(); with_icon[300:300+th,600:600+tw]=icon
+        found=self.see.forbidden(with_icon)
+        self.assertEqual([name for name,_ in found],['dont_select_1'])
+        self.assertEqual(len(maps),15); self.assertTrue(all(w*h<.1*1280*720 for w,h in maps))   # around the icon, not the screen
+        self.assertEqual(self.see.forbidden(with_icon.copy()),found); self.assertEqual(len(maps),15)   # the same pixels again: nothing
+        moved=blank.copy(); moved[100:104,100:104]=7   # four pixels elsewhere: nothing found, there or anywhere
+        self.assertEqual(self.see.forbidden(moved),[]); self.assertEqual(len(maps),30)
+        self.assertTrue(all(w*h<.05*1280*720 for w,h in maps[15:]) and sum(w*h for w,h in maps[15:])<.4*1280*720)   # every window an icon could share with four pixels
+        elsewhere=screen('english_shop_live_20261025'); shown=self.see.forbidden(elsewhere); made=len(maps)
+        self.assertEqual(maps[30:made].count((1280,720)),15)   # another screen is searched whole
+        self.assertEqual(shown,NodePerception().forbidden(elsewhere))
+        self.assertEqual(found,NodePerception().forbidden(with_icon)); self.assertEqual(NodePerception().forbidden(moved),[])
+    def test_a_node_marker_is_looked_for_where_the_map_changed(self):
+        """The same for markers that are found (the map's arrows) and for a masked one: a blinking spot does not have
+        the map searched again, and the candidates are the whole search's."""
+        frame=frames('english_entry_20261024')['map']; fresh=NodePerception(); wanted=fresh.candidates(frame); self.assertTrue(wanted)
+        self.assertEqual(self.see.candidates(frame),wanted); maps=self.searched()
+        for spot in ((300,500),(301,501)):
+            blinking=frame.copy(); blinking[spot[1]:spot[1]+20,spot[0]:spot[0]+20]^=3
+            self.assertEqual(self.see.candidates(blinking),fresh.candidates(blinking))
+        self.assertTrue(maps); self.assertTrue(all(w*h<.1*1280*560 for w,h in maps),maps[:4])
+    def test_what_is_remembered_is_bounded(self):
+        """At most REMEMBERED_SEARCHES answers are kept, the oldest dropped first; a search that cannot hold its
+        template (a region outside the screen, or smaller) is nothing and is not remembered."""
+        import eabmobile.maa.node_perception as module
+        frame=screen('english_rest_menu_20261024'); real=module.matches
+        module.matches=lambda *args,**kwargs: []; self.addCleanup(setattr,module,'matches',real)
+        for i in range(module.REMEMBERED_SEARCHES+500): self.see.all(frame,'arrow',(i%1100,i%600,60,60))
+        self.assertEqual(len(self.see._seen),module.REMEMBERED_SEARCHES)
+        self.assertLessEqual(max(len(answers) for answers in self.see._seen.values()),module.REMEMBERED_SHOWINGS)
+        module.matches=real
+        self.assertEqual(self.see.all(frame,'arrow',(5000,5000,60,60)),[]); self.assertEqual(self.see.all(frame,'arrow',(0,0,5,5)),[])
+        size=len(self.see._seen); self.assertEqual(self.see.all(frame.copy(),'arrow',(5000,5000,60,60)),[]); self.assertEqual(len(self.see._seen),size)
     def test_candidates_must_pair_every_arrow_with_one_node(self):
         with self.assertRaises(RecognitionPending): self.see._pair_candidates([(500,400,20,20)],[])
 

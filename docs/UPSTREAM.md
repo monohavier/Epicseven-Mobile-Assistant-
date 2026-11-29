@@ -7,7 +7,7 @@
 | EAB | https://github.com/pelierze/EAB | `2dff89ccbf78ba8c9bb49fddc33f55f0a98cad85` (v1.7.8, 2026-11-16) | GPL-3.0-only |
 | MaaFwApp (호스트) | https://github.com/Aliothmoon/MaaFwApp | `1736e50deef562dc7bc0addf7c232a64897b55ac` (main, 2026-11-24) | AGPL-3.0 |
 | MaaFramework | https://github.com/MaaXYZ/MaaFramework | v5.16.1 (2026-11-13), 최신 안정 | LGPL-3.0 |
-| MaaAgentCoreAndroid | https://github.com/Aliothmoon/MaaAgentCoreAndroid | `3.13.15-maafw5.16.1` (CPython 3.13.15, NumPy 2.3.2) | 구성 요소별: PSF, LGPL-3.0, BSD-3-Clause |
+| MaaAgentCoreAndroid | https://github.com/Aliothmoon/MaaAgentCoreAndroid | `3.13.15-maafw5.16.1` (CPython 3.13.15, NumPy 2.3.2) | **자체 라이선스 명시 없음** — `LICENSE` 파일이 없고 README에는 구성 요소 목록만 있다(CPython PSF, MaaFramework LGPL-3.0, StrEnum MIT). 2026-11-29 확인 |
 | Shizuku | https://github.com/RikkaApps/Shizuku | v13.6.0 (2025-05-25) — 에뮬레이터 검증 때만 adb로 설치·실행. 호스트 APK가 `assets/shizuku.apk`로 따로 싣는다 | 저장소 고지 확인 필요 |
 | MaaCommonAssets (OCR 모델) | https://github.com/MaaXYZ/MaaCommonAssets | `dabcd4681ac990dc4361de26416d986abd80e4aa` (2026-07-02), `OCR/ppocr_v4` | MIT (저장소). 모델은 PaddleOCR PP-OCRv4, Apache-2.0 |
 | 한국어 OCR 인식 모델 | https://github.com/RapidAI/RapidOCR (v3.9.2) `onnx/PP-OCRv4/rec/korean_PP-OCRv4_rec_mobile.onnx`. EAB 고정 커밋의 `assets/ocr/`에서 받는다 | SHA-256 `ab151ba9…ad7426` (`OCR_KO_REC_*`) | Apache-2.0 (PaddleOCR 모델, RapidOCR). 고지 `LICENSE-PaddleOCR.txt`, `LICENSE-RapidOCR.txt` |
@@ -27,7 +27,7 @@
 - 호스트 APK는 MaaFwApp(AGPL-3.0)과 MaaFramework(LGPL-3.0)를 포함한다.
 - `resource-project/resource/model/ocr/`은 MaaFramework 내장 인식기가 쓰는 PP-OCRv4 모델이다. 기본 3개(영어·숫자)는 PaddleOCR(Apache-2.0) 모델을 MaaCommonAssets(MIT)가 ONNX 로 변환한 것이다. `ko/`는 로비의 상점 글자를 읽는 한국어 모델이다: 인식 모델은 EAB 와 같은 파일(RapidOCR 변환, Apache-2.0)이고 사전은 PaddleOCR 의 것이다. 고지는 같은 폴더의 `NOTICE.txt`, `LICENSE-PaddleOCR.txt`, `LICENSE-RapidOCR.txt`에 있고 APK에 함께 들어간다. URL과 SHA-256은 `upstream.lock`의 `OCR_*`, `OCR_KO_*`에 고정돼 있다.
 - 게임 화면에서 잘라낸 템플릿과 테스트 자료(`tests/maaengine/fixtures/friendship_sold_20261023.npz`, `penguin_english_shop_20261024.npz`, `penguin_listing_s080.npz`, `exploration/` 30장)의 재배포 권리는 별도로 확인해야 한다. 펭귄 2개는 EAB 저장소의 `tests/fixtures/penguin/english_shop_20261024.npz`와 그 80% 축소본이고, `exploration/`은 EAB의 `tests/fixtures/exploration` 28장과 raw 상점 화면 2장이다.
-- 배포 전에 결합 배포의 호환성, corresponding source 제공, 고지를 검토한다. 최종 통합 라이선스는 아직 확정하지 않았다.
+- **최종 통합 라이선스는 AGPL-3.0이다** (2026-11-29, v0.2.14): APK는 AGPL-3.0인 MaaFwApp의 2차 저작물이라 저장소 루트 `LICENSE`를 호스트의 AGPL-3.0 원문으로 두었고, README에 전체가 AGPL-3.0임을 적었다. EAB에서 파생한 부분은 GPL-3.0-only(`resource-project/LICENSE`) 그대로이며, AGPLv3 작업물에 포함될 수 있다(GPLv3 13절). MaaAgentBinary(프레임워크 배포물 안의 구성 요소)도 AGPL-3.0이다. 확인한 값: EAB `LICENSE`·README "GPL-3.0-only", GitHub 분류 GPL-3.0; MaaFramework(저장소가 `MaaXYZ/MaaFramework`로 옮겨짐) GitHub 분류·배지 LGPL-3.0; MaaFwApp `LICENSE`·README AGPL-3.0; MaaAssistantArknights 본체 AGPL-3.0(쓰지 않음); Shizuku Apache-2.0. MaaAgentCoreAndroid는 배포 전 만든이에게 재배포 조건을 확인하는 것이 좋겠다.
 
 ## 런처 아이콘과 앱 이름
 

@@ -3984,10 +3984,10 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
   "interface_version": 2,
   "name": "EABMobilePrototype",
   "label": "에픽세븐 어시스턴트",
-  "version": "v0.2.14",
+  "version": "v0.2.15",
   "license": "LICENSE",
   "welcome": [
-    "에픽세븐 어시스턴트 v0.2.14 — 게임 실행·비밀상점·펭귄런·차원탐사 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
+    "에픽세븐 어시스턴트 v0.2.15 — 게임 실행·비밀상점·펭귄런·차원탐사 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
     "[사용 방법]",
     "1. 홈 화면에서 Shizuku 권한을 허용합니다. 실행 모드는 백그라운드로 둡니다(백그라운드 모드 해상도는 720P로 고정돼 있습니다).",
     "2. 작업 탭의 스크립트 목록에서 \"게임 실행\"의 실행을 누릅니다. 미리보기에 게임이 뜨고, 타이틀 화면의 Tap 문구를 기다렸다가 눌러 로비까지 들어갑니다. 구성 만들기나 작업 추가는 필요 없습니다.",
@@ -10136,20 +10136,56 @@ def matches_fixed_mask(sample, template, mask, threshold, max_error):
     return float((actual * reference).sum()) / denominator >= threshold
 
 
-def peaks(scores, threshold, tw, th, limit=100):
-    """Yields (score, x, y) of the peaks at or above `threshold`, the highest first, as EAB's loops take them:
-    after one, the half-template window around it (rows y-th//2 .. y+th//2, columns x-tw//2 .. x+tw//2) is out
-    of the running; at most `limit`. Of equal scores the first in reading order is taken. `scores` is left as it
-    is. (EAB leaves the order of equal peaks to OpenCV's rounding, which differs from screen to screen.)"""
+def candidates(scores, threshold):
+    """(score, x, y) of every position of a score map at or above `threshold`, rounded as peaks are taken, the
+    highest first and of equal scores in reading order: all a taking of peaks needs of the map."""
     scores = np.round(scores, TIE)
-    for _ in range(limit):
-        index = int(np.argmax(scores))
-        score = float(scores.flat[index])
-        if score < threshold:
-            return
-        y, x = divmod(index, scores.shape[1])
+    ys, xs = np.nonzero(scores >= threshold)
+    order = np.lexsort((xs, ys, -scores[ys, xs]))
+    return [(float(scores[ys[i], xs[i]]), int(xs[i]), int(ys[i])) for i in order]
+
+
+def take_peaks(candidates, tw, th, limit=100):
+    """Yields (score, x, y) of the peaks among `candidates` (as `candidates` gives them), the highest first, as EAB's
+    loops take them: after one, the half-template window around it (rows y-th//2 .. y+th//2, columns x-tw//2 ..
+    x+tw//2) is out of the running; at most `limit`. Of equal scores the first in reading order is taken."""
+    taken = []
+    for score, x, y in candidates:
+        if any(abs(px - x) <= tw // 2 and abs(py - y) <= th // 2 for px, py in taken):
+            continue
+        taken.append((x, y))
         yield score, x, y
-        scores[max(0, y - th // 2):y + th // 2 + 1, max(0, x - tw // 2):x + tw // 2 + 1] = -1
+        if len(taken) >= limit:
+            return
+
+
+def peaks(scores, threshold, tw, th, limit=100):
+    """Yields (score, x, y) of the peaks at or above `threshold`, the highest first, as EAB's loops take them: after
+    one, the half-template window around it (rows y-th//2 .. y+th//2, columns x-tw//2 .. x+tw//2) is out of the
+    running; at most `limit`. Of equal scores the first in reading order is taken. `scores` is left as it is. (EAB
+    leaves the order of equal peaks to OpenCV's rounding, which differs from screen to screen.)"""
+    yield from take_peaks(candidates(scores, threshold), tw, th, limit)
+
+
+def search(screen, template, mask, region, threshold=.9, max_error=.055):
+    """EAB NodeObserver.matches, and with what it leaves of the map: (the boxes (x, y, tw, th) in `region` of
+    `screen` where `template` is found, the candidates (score, x, y) on the screen that the peaks were taken from, or
+    [] for a comparison in place). A box is a peak of the score map at or above the threshold whose colour error is
+    within max_error, the highest first. A masked template in a region of its own size is compared in place, without a
+    search. Outside the screen, or in a region smaller than the template: nothing."""
+    x, y, w, h = (int(value) for value in region)
+    th, tw = template.shape[:2]
+    if x < 0 or y < 0 or x + w > screen.shape[1] or y + h > screen.shape[0] or w < tw or h < th:
+        return [], []
+    sample = screen[y:y + h, x:x + w]
+    if mask is not None and (h, w) == (th, tw):
+        return ([(x, y, tw, th)] if matches_fixed_mask(sample, template, mask, threshold, max_error) else []), []
+    kept = candidates(score_map(sample, template, mask), threshold)
+    found = []
+    for _, mx, my in take_peaks(kept, tw, th):
+        if color_error(sample[my:my + th, mx:mx + tw], template, mask) <= max_error:
+            found.append((x + mx, y + my, tw, th))
+    return found, [(score, x + mx, y + my) for score, mx, my in kept]
 
 
 def matches(screen, template, mask, region, threshold=.9, max_error=.055):
@@ -10157,22 +10193,12 @@ def matches(screen, template, mask, region, threshold=.9, max_error=.055):
     of the score map at or above the threshold whose colour error is within max_error, the highest first. A masked
     template in a region of its own size is compared in place, without a search. Outside the screen, or in a
     region smaller than the template: nothing."""
-    x, y, w, h = (int(value) for value in region)
-    th, tw = template.shape[:2]
-    if x < 0 or y < 0 or x + w > screen.shape[1] or y + h > screen.shape[0] or w < tw or h < th:
-        return []
-    sample = screen[y:y + h, x:x + w]
-    if mask is not None and (h, w) == (th, tw):
-        return [(x, y, tw, th)] if matches_fixed_mask(sample, template, mask, threshold, max_error) else []
-    found = []
-    for _, mx, my in peaks(score_map(sample, template, mask), threshold, tw, th):
-        if color_error(sample[my:my + th, mx:mx + tw], template, mask) <= max_error:
-            found.append((x + mx, y + my, tw, th))
-    return found
+    return search(screen, template, mask, region, threshold, max_error)[0]
 
 
-def _region(screen, template, region):
-    """(x, y, sample) of a search region, or None when it leaves the screen or cannot hold the template."""
+def sample_of(screen, template, region):
+    """(x, y, sample) of a search region, or None when it leaves the screen or cannot hold the template: the only
+    pixels a search of it reads."""
     x, y, w, h = (int(value) for value in region)
     th, tw = template.shape[:2]
     if x < 0 or y < 0 or x + w > screen.shape[1] or y + h > screen.shape[0] or w < tw or h < th:
@@ -10184,7 +10210,7 @@ def find_unique(screen, template, mask, region, threshold=.9, max_error=.09):
     """EAB RecruitmentObserver._find_template for a generic marker: the best peak of `region` when its score reaches
     the threshold, its colour error is within max_error, and no second peak reaches the threshold (another hit
     would make the target ambiguous). Otherwise None."""
-    place = _region(screen, template, region)
+    place = sample_of(screen, template, region)
     if place is None:
         return None
     x, y, sample = place
@@ -10202,7 +10228,7 @@ def find_best(screen, template, mask, region, threshold=.9, leave_out=None):
     """EAB RecruitmentObserver._find_template for a role icon: the best peak of `region` if it reaches the
     threshold, whatever its colour (repeated icons are expected, and a background colour must not reject one).
     `leave_out` (x, y, w, h on the screen) is not searched: a window touching it is out of the running."""
-    place = _region(screen, template, region)
+    place = sample_of(screen, template, region)
     if place is None:
         return None
     x, y, sample = place
@@ -10226,7 +10252,7 @@ def find_best(screen, template, mask, region, threshold=.9, leave_out=None):
 def find_portrait(screen, looks, region, threshold=.9, max_error=.09):
     """EAB RecruitmentObserver._find_template for a portrait: every peak of every look of the hero (several owned
     copies are interchangeable), the one highest on the screen, and of those the left-most. None without a peak."""
-    place = _region(screen, looks[0], region)
+    place = sample_of(screen, looks[0], region)
     if place is None:
         return None
     x, y, sample = place
@@ -10376,6 +10402,37 @@ class Acceptance(unittest.TestCase):
         scores=np.full((12,16),-1.0); scores[9,9]=.95+1e-12; scores[2,9]=.95
         self.assertEqual([(v,x,y) for v,x,y in peaks(scores,.9,10,10)],[(.95,9,2),(.95,9,9)])
         self.assertEqual(scores[9,9],.95+1e-12)   # the caller's map is left as it was
+    def test_a_search_also_gives_its_candidates_and_the_peaks_taken_from_them(self):
+        """v0.2.15: what is kept of a search over a big region is its candidates too, the positions at or above the
+        threshold with their scores; the peaks taken from such a list are the peaks of the map, whatever the template,
+        the threshold and the limit. The map's peaks are taken here by the rule as it was first written, one maximum
+        of the map at a time."""
+        from eabmobile.maa.matching import candidates, search, take_peaks
+        def one_at_a_time(scores, threshold, tw, th, limit=100):
+            scores=np.round(scores,matching.TIE)
+            for _ in range(limit):
+                index=int(np.argmax(scores)); score=float(scores.flat[index])
+                if score<threshold: return
+                y,x=divmod(index,scores.shape[1]); yield score,x,y
+                scores[max(0,y-th//2):y+th//2+1,max(0,x-tw//2):x+tw//2+1]=-1
+        rng=np.random.default_rng(11)
+        for _ in range(30):
+            scores=rng.random((23,31))*.2
+            for _ in range(12):
+                y,x=rng.integers(0,23),rng.integers(0,31); scores[y,x]=rng.random()*.1+.9   # a few high ones
+            scores[5,7]=scores[9,20]=.95   # equal after rounding: reading order decides
+            for threshold in (.9,.95):
+                for tw,th in ((3,3),(7,5),(11,9)):
+                    for limit in (100,3):
+                        wanted=list(one_at_a_time(scores.copy(),threshold,tw,th,limit))
+                        self.assertEqual(list(peaks(scores,threshold,tw,th,limit)),wanted)
+                        self.assertEqual(list(take_peaks(candidates(scores,threshold),tw,th,limit)),wanted)
+            kept=candidates(scores,.9)
+            self.assertEqual(kept,sorted(kept,key=lambda c:(-c[0],c[2],c[1]))); self.assertTrue(all(v>=.9 for v,_,_ in kept))
+        template=self.screen[20:30,40:54].copy(); self.screen[60:70,90:104]=template
+        found,kept=search(self.screen,template,None,(0,0,160,120),.9,.055)
+        self.assertEqual(found,matches(self.screen,template,None,(0,0,160,120),.9,.055)); self.assertEqual(sorted((x,y) for _,x,y in kept),[(40,20),(90,60)])
+        self.assertEqual(search(self.screen,template,None,(0,0,160,121)),([],[]))
     def test_matches_on_a_fixed_masked_template(self):
         template=self.screen[20:30,40:54].copy(); mask=np.ones((10,14),bool); mask[:, :4]=False
         self.assertEqual(matches(self.screen,template,mask,(40,20,14,10)),[(40,20,14,10)])
@@ -10788,17 +10845,28 @@ def active_menu(screen, bounds, active, inactive):
 The rules are EAB's: a screen is classified by the first of its recognitions that holds; every control is looked up
 again where it is used, never taken from a remembered position; and a recognition that is not exactly one thing
 is nothing (an ambiguous screen authorizes no input). Nothing here sends input.
+
+Looking again is what made a reading slow (a map asks 160 searches, a battle 136, most of them the same
+question about the same still pixels as the look before). A search reads the pixels of its region and nothing else,
+so what it found is kept with a digest of those pixels: asked again about pixels that are the same, it answers
+what it answered then (v0.2.15). A position is never remembered, only an answer to pixels that are shown again.
+
+A region too big for that to happen often (a whole screen, where something is always moving) is not searched
+again whole either: a search over it keeps the positions that scored at or above its threshold, and for a frame
+that differs from the one it was made on in a small place, only the windows that could see the change are
+computed again, the rest standing as it was. What such a reading answers is what a whole search answers.
 """
 import hashlib
 import json
 import re
+from collections import OrderedDict
 from pathlib import Path
 
 import numpy as np
 
 from ..exploration.errors import RecognitionPending
 from . import cv
-from .matching import color_error, matches, peaks, resized, score_map
+from .matching import candidates, color_error, matches, resized, sample_of, score_map, search, take_peaks
 from .ocr import MaaOcr
 from .noncombat import active_menu, menu_outline, menu_stack
 
@@ -10808,6 +10876,13 @@ RECRUIT_LAYOUT = Path(__file__).resolve().parents[1] / 'exploration' / 'data' / 
 GOLD = ([10, 25, 150], [40, 255, 255])  # the hue, saturation and value of a selected row's outline
 KOREAN = 'ko'  # the OCR model folder that reads Korean (the one EAB reads everything with)
 ROLES = ('knight', 'warrior', 'thief', 'soul_weaver', 'ranger', 'mage', 'all')
+REMEMBERED_SEARCHES = 4096  # searches whose answers are kept, the least recently answered dropped first
+REMEMBERED_SHOWINGS = 4     # answers kept per search, one for each of the last things its region showed
+REVISED_AREA = 200_000      # a search over a region at least this big (pixels) that found nothing is revised, not made again
+REVISED_SHARE = 0.1         # ... when the pixels that changed, with the template's reach around them, are this share of it at most
+KEPT_FRAMES = 6             # the frames such answers were made on, kept to be compared with (about 16 MB)
+TEMPLATE_DIGESTS = 512      # templates whose digest is kept (with the template itself, while it is): the common ones are few
+KEPT_CANDIDATES = 1024      # a search keeps its candidates (where it scored at or above its threshold) up to this many
 
 DETAIL_STATES = {
     'detail_battle': 'battle_detail',
@@ -10836,6 +10911,12 @@ def _peak(scores):
     return float(scores.flat[index]), x, y
 
 
+def _fingerprint(pixels):
+    """What pixels show, to a search: 128 bits of their digest (two regions with the same one are the same region).
+    A region is a strided view of its frame, which the digest would read a pixel at a time: it is copied first."""
+    return hashlib.blake2b(np.ascontiguousarray(pixels), digest_size=16).digest()
+
+
 def _gold(screen, box):
     x1, y1, x2, y2 = box
     return cv.in_range(cv.bgr2hsv(screen[y1:y2, x1:x2]), *GOLD) > 0
@@ -10853,6 +10934,14 @@ class NodePerception:
         self.outline = menu_outline()
         self.ocr = ocr
         self._frame, self._found = None, {}  # the frame last read, and what each lookup found on it
+        self.remembered = 0   # lookups answered from what their region showed before
+        self._seen = OrderedDict()   # a search or a reading -> [(what its region showed, what it answered, the frame it was answered on), ...]
+        self._digests = {}   # the digest of each region's pixels on the frame being read: a region is digested once a frame
+        self._kept = OrderedDict()   # the last frames a big region's answer was made on (by identity), to revise against
+        self._changes = {}   # on the frame being read: where each kept frame differs from it, per region
+        self._scaled_pairs = {}   # a marker at each scale EAB searches it, made once: (name, scale) -> (BGR, mask)
+        self._scaled_pixels = {}   # a template's pixels at a scale, made once: (name, scale) -> BGR
+        self._template_digests = OrderedDict()   # a template's digest by its array, for as long as it is remembered
         self.hero_to_class = {
             'rhianna': 'thief', 'rhianna_luciella': 'thief', 'rose': 'knight', 'shadow_rose': 'knight',
             'adin': 'thief', 'savior_adin': 'thief', 'wukong': 'warrior', 'destina': 'soul_weaver',
@@ -10877,9 +10966,138 @@ class NodePerception:
         need nothing (the recognizer for template matching is accepted and left unused)."""
         self.ocr = MaaOcr(recognize_ocr)
 
-    @staticmethod
-    def _matches(screen, pair, region, threshold=.9, max_error=.055):
-        return matches(screen, pair[0], pair[1], region, threshold, max_error)
+    def _reading(self, screen):
+        """A new frame is being read: what the last one showed is not what this one shows (until its pixels say so)."""
+        if screen is not self._frame:
+            self._frame, self._found, self._digests, self._changes = screen, {}, {}, {}
+
+    def _shown(self, screen, region):
+        """The digest of a region's pixels on the frame being read; a region is digested once a frame."""
+        region = tuple(int(value) for value in region)
+        shown = self._digests.get(region)
+        if shown is None:
+            shown = self._digests[region] = _fingerprint(screen[region[1]:region[1] + region[3], region[0]:region[0] + region[2]])
+        return shown
+
+    def _answer(self, key, shown, search, revise=None, frame=None):
+        """`search()`, or what it answered the last time it was asked about pixels showing the same (`shown`). Kept
+        for the last few things were shown (a region that blinks between two states is answered both ways); of all the
+        searches, the least recently answered are dropped first. The answer is returned as it is kept.
+
+        `revise(old)`, for a search over a big region: the answer for a frame that is not the same but differs from
+        a kept one (`old`) in a small place, or None. Such an answer remembers the `frame` it was made on."""
+        shown_before = self._seen.get(key, [])
+        found = next((answer for answer in shown_before if answer[0] == shown), None)
+        if found is None and revise is not None:
+            for old in shown_before:   # what the region showed last is tried first
+                new = revise(old)
+                if new is not None:
+                    found = (shown, new)
+                    break
+        if found is None:
+            found = (shown, search())
+        else:
+            self.remembered += 1
+        if frame is not None:
+            found = (shown, found[1], frame)
+            self._keep(frame)
+        self._seen[key] = [found] + [answer for answer in shown_before if answer[0] != shown][:REMEMBERED_SHOWINGS - 1]
+        self._seen.move_to_end(key)
+        while len(self._seen) > REMEMBERED_SEARCHES:
+            self._seen.popitem(last=False)
+        return found[1]
+
+    def _keep(self, frame):
+        """One of the frames a big region's answers were made on: the oldest is let go, and with it every answer's hold
+        on it."""
+        self._kept[id(frame)] = frame
+        self._kept.move_to_end(id(frame))
+        while len(self._kept) > KEPT_FRAMES:
+            _, old = self._kept.popitem(last=False)
+            for key, answers in self._seen.items():
+                if any(len(answer) > 2 and answer[2] is old for answer in answers):
+                    self._seen[key] = [answer[:2] if len(answer) > 2 and answer[2] is old else answer for answer in answers]
+
+    def _changed(self, frame, screen, region):
+        """Where `frame` and `screen` differ inside `region`, as (x0, y0, x1, y1) on the screen; None when they do not."""
+        key = (id(frame), region)
+        if key not in self._changes:
+            x, y, w, h = region
+            differ = np.any(frame[y:y + h, x:x + w] != screen[y:y + h, x:x + w], axis=2)
+            rows, cols = np.flatnonzero(differ.any(axis=1)), np.flatnonzero(differ.any(axis=0))
+            self._changes[key] = (x + int(cols[0]), y + int(rows[0]), x + int(cols[-1]) + 1, y + int(rows[-1]) + 1) if len(rows) else None
+        return self._changes[key]
+
+    def _reviser(self, screen, template, mask, region, threshold, max_error):
+        """For a search over the big `region`, made on a kept frame: its answer for a `screen` that differs from that
+        frame in a small place. A window that does not touch what changed shows what it showed, so outside the windows
+        around the change the map is what it was and its candidates stand as they were kept; the windows around the
+        change are computed again. The peaks are taken from both together as the whole search takes them, and the
+        answer is the whole search's. More change than that is None, and the search is made whole."""
+        x, y, w, h = region
+        th, tw = template.shape[:2]
+        def revise(old):
+            if len(old) < 3:
+                return None   # the frame it was answered on is not kept any more
+            kept = old[1][1]
+            if len(kept) > KEPT_CANDIDATES:
+                return None
+            box = self._changed(old[2], screen, region)
+            if box is None:
+                return None
+            x0, y0 = max(x, box[0] - tw + 1), max(y, box[1] - th + 1)
+            x1, y1 = min(x + w, box[2] + tw - 1), min(y + h, box[3] + th - 1)
+            if (x1 - x0) * (y1 - y0) > REVISED_SHARE * w * h:
+                return None
+            outside = [(score, cx, cy) for score, cx, cy in kept
+                       if not (cx < box[2] and cx + tw > box[0] and cy < box[3] and cy + th > box[1])]
+            inside = [(score, x0 + mx, y0 + my) for score, mx, my in candidates(score_map(screen[y0:y1, x0:x1], template, mask), threshold)]
+            kept = sorted(outside + inside, key=lambda place: (-place[0], place[2], place[1]))
+            found = []
+            for _, mx, my in take_peaks(kept, tw, th):
+                if color_error(screen[my:my + th, mx:mx + tw], template, mask) <= max_error:
+                    found.append((mx, my, tw, th))
+            return found, kept
+        return revise
+
+    def _digest_of(self, template):
+        """A template's digest, made once for as long as the template is the array it is."""
+        made = self._template_digests.get(id(template))
+        if made is None or made[0] is not template:
+            made = self._template_digests[id(template)] = (template, _fingerprint(template.tobytes()))
+            while len(self._template_digests) > TEMPLATE_DIGESTS:
+                self._template_digests.popitem(last=False)
+        return made[1]
+
+    def _matches(self, screen, pair, region, threshold=.9, max_error=.055):
+        """The search, or what the same search found on a region that showed the same pixels (or nearly: see _reviser).
+        Kept per template, mask, region, threshold and colour error; a search that cannot hold its template is
+        nothing and is not kept."""
+        template, mask = pair
+        if sample_of(screen, template, region) is None:
+            return matches(screen, template, mask, region, threshold, max_error)
+        self._reading(screen)
+        region = tuple(int(value) for value in region)
+        key = ('search', self._digest_of(template), None if mask is None else self._digest_of(mask), region, threshold, max_error)
+        shown = self._shown(screen, region)
+        big = region[2] * region[3] >= REVISED_AREA   # what such a search found comes with what it left of the map
+        def whole():
+            if not big:
+                return list(matches(screen, template, mask, region, threshold, max_error))
+            return tuple(search(screen, template, mask, region, threshold, max_error))   # the boxes, and the candidates
+        value = self._answer(key, shown, whole, self._reviser(screen, template, mask, region, threshold, max_error) if big else None,
+                             screen if big else None)
+        return list(value[0] if big else value)
+
+    def _read(self, screen, what, region, reader):
+        """What `reader(sample)` reads in a region, which is not a template search (contours, a correlation at
+        another scale), or what it read the last time the region showed the same pixels: `reader` sees the sample and
+        nothing else. A list or a dict comes back as the caller's own."""
+        self._reading(screen)
+        region = tuple(int(value) for value in region)
+        x, y, w, h = region
+        value = self._answer(('read', what, region), self._shown(screen, region), lambda: reader(screen[y:y + h, x:x + w]))
+        return dict(value) if isinstance(value, dict) else list(value) if isinstance(value, list) else value
 
     def all(self, screen, name, region=None):
         """Every place the marker `name` is found in its region (or `region`), each as (x, y, w, h).
@@ -10888,8 +11106,7 @@ class NodePerception:
         distinct), so what a lookup found is remembered for as long as the same frame is read; a frame must not
         be changed while it is. The list returned is the caller's own."""
         key = (name, tuple(region) if region is not None else None)
-        if screen is not self._frame:
-            self._frame, self._found = screen, {}
+        self._reading(screen)
         found = self._found.get(key)
         if found is None:
             definition = self.config['markers'][name]
@@ -11172,17 +11389,18 @@ class NodePerception:
         # contributes to the scene's identification.
         definition = self.config['markers'][name]
         x, y, w, h = definition['region']
-        sample = screen[y:y + h, x:x + w]
         templates = [self.templates[name], self.templates['detail_rest']]
         if name == 'supply_menu_first':
             templates.append(self.templates['supply_first_disabled'])
             templates.append(self.templates['supply_menu_first_variant'])
         if name == 'rest_option_4':
             templates.append(self.templates['rest_option_4_active'])
-        for template in templates:
-            if float(score_map(sample, template[0], template[1], shape_only=True)[0, 0]) >= definition['threshold']:
-                return (x, y, w, h)
-        return None
+        def shown(sample):
+            for template in templates:
+                if float(score_map(sample, template[0], template[1], shape_only=True)[0, 0]) >= definition['threshold']:
+                    return (x, y, w, h)
+            return None
+        return self._read(screen, ('option', name), (x, y, w, h), shown)
 
     def supply_controls(self, screen):
         # The lower chest body remains visible with the lid open or closed.
@@ -11203,25 +11421,36 @@ class NodePerception:
     def _scaled(self, name, scale):
         """A template at another scale, as EAB searches it (cv2.resize). A resized mask stays binary: every
         value OpenCV's masked matching takes is a kept pixel."""
-        bgr, mask = self.templates[name]
-        if scale == 1:
-            return bgr, mask
-        return resized(bgr, scale), (resized(mask.astype(np.uint8) * 255, scale) > 0) if mask is not None else None
+        made = self._scaled_pairs.get((name, scale))
+        if made is None:
+            bgr, mask = self.templates[name]
+            made = (bgr, mask) if scale == 1 else (resized(bgr, scale),
+                                                 (resized(mask.astype(np.uint8) * 255, scale) > 0) if mask is not None else None)
+            self._scaled_pairs[(name, scale)] = made
+        return made
+
+    def _resized(self, name, scale):
+        """A template's pixels at a scale EAB searches it at, made once."""
+        made = self._scaled_pixels.get((name, scale))
+        if made is None:
+            made = self._scaled_pixels[(name, scale)] = resized(self.templates[name][0], scale)
+        return made
 
     def _ticket_icon(self, screen, name, region=None):
         definition = self.config['markers'][name]
         x, y, w, h = region or definition['region']
-        sample = screen[y:y + h, x:x + w]
-        best = None
-        for scale in definition['match_scales']:
-            template = resized(self.templates[name][0], scale)
-            th, tw = template.shape[:2]
-            if th > h or tw > w:
-                continue
-            score, mx, my = _peak(score_map(sample, template, shape_only=True))
-            if score >= definition['threshold'] and (best is None or score > best[0]):
-                best = score, (x + mx, y + my, tw, th)
-        return best[1] if best else None
+        def shown(sample):
+            best = None
+            for scale in definition['match_scales']:
+                template = self._resized(name, scale)
+                th, tw = template.shape[:2]
+                if th > h or tw > w:
+                    continue
+                score, mx, my = _peak(score_map(sample, template, shape_only=True))
+                if score >= definition['threshold'] and (best is None or score > best[0]):
+                    best = score, (x + mx, y + my, tw, th)
+            return best[1] if best else None
+        return self._read(screen, ('ticket', name), (x, y, w, h), shown)
 
     # ---- rewards and dialogs --------------------------------------------------------------------------------
     def battle_reward_controls(self, screen):
@@ -11365,16 +11594,21 @@ class NodePerception:
 
     # ---- rank menus and results ------------------------------------------------------------------------------
     def _rank_menu_rows(self, screen):
+        return self._read(screen, 'rank rows', (350, 75, 60, 395), self._rank_rows_shown)
+
+    def _rank_rows_shown(self, sample):
+        """The class icon of each of the four rows of a rank menu, by the icon strip at x 350..410 (rows 75, 180,
+        285, 390 of the screen)."""
         results = {}
         if not self.class_templates:
             return results
-        for row_index, y_start in enumerate((75, 180, 285, 390)):
-            search_area = screen[y_start:y_start + 80, 350:410]
+        for row_index, y_start in enumerate((0, 105, 210, 315)):
+            search_area = sample[y_start:y_start + 80]
             best_class, best_score, best_loc = None, 0, None
             for name, template in self.class_templates.items():
                 score, mx, my = _peak(score_map(search_area, template))
                 if score > best_score:
-                    best_score, best_class, best_loc = score, name, (350 + mx, y_start + my)
+                    best_score, best_class, best_loc = score, name, (350 + mx, 75 + y_start + my)
             if best_class and best_score >= 0.80:
                 if best_class in results:
                     return {}
@@ -11658,7 +11892,9 @@ class NodePerception:
             if shop_display:
                 searches.append((64 / max(template.shape[:2]), [380, 80, 780, 520]))
             for scale, region in searches:
-                scaled = resized(template, scale)
+                scaled = self._scaled_pixels.get(('forbidden', name, scale))
+                if scaled is None:
+                    scaled = self._scaled_pixels[('forbidden', name, scale)] = resized(template, scale)
                 for bounds in self._matches(screen, (scaled, None), region, .88, .18):
                     x, y, w, h = bounds
                     if not any(old_name == name and abs(ox + ow / 2 - x - w / 2) < max(w, ow) / 2
@@ -11737,7 +11973,9 @@ class NodePerception:
     def loot_consume_pluses(self, screen):
         """The centres of the empty-slot crosses of the loot-consume tray, left to right."""
         x, y, w, h = self.config['event_loot_consume_plus_region']
-        sample = screen[y:y + h, x:x + w]
+        return self._read(screen, 'loot pluses', (x, y, w, h), lambda sample: self._pluses_shown(sample, x, y, w, h))
+
+    def _pluses_shown(self, sample, x, y, w, h):
         if sample.shape[:2] != (h, w):
             return []
         hsv = cv.bgr2hsv(sample)
@@ -11777,7 +12015,9 @@ class NodePerception:
 
     def loot_consume_choices(self, screen):
         """The centres of the item tiles offered in the loot-consume popup."""
-        sub = screen[145:470, 650:1140]
+        return self._read(screen, 'loot choices', (650, 145, 490, 325), self._loot_choices_shown)
+
+    def _loot_choices_shown(self, sub):
         thresh = cv.adaptive_threshold(cv.bgr2gray(sub))
         centers = []
         for x, y, w, h in (box[:4] for box in cv.contour_boxes(thresh, 'tree')):
@@ -12388,7 +12628,100 @@ class Rules(unittest.TestCase):
         self.assertEqual(first,second); self.assertEqual(len(calls),1)
         first.append((0,0,1,1)); self.assertEqual(self.see.all(frame,'action_frame'),second); self.assertEqual(len(calls),1)
         self.assertEqual(self.see.all(frame,'action_frame',(0,0,100,100)),[]); self.assertEqual(len(calls),2)   # another region
-        self.assertEqual(self.see.all(frame.copy(),'action_frame'),second); self.assertEqual(len(calls),3)      # another frame
+        x,y,w,h=self.see.config['markers']['action_frame']['region']; other=frame.copy(); other[y,x]^=1
+        self.assertEqual(self.see.all(other,'action_frame'),second); self.assertEqual(len(calls),3)             # another frame, another region shown
+    def counting(self):
+        """Counts the searches the observer really makes: the one function every lookup of a template ends in."""
+        import eabmobile.maa.node_perception as module
+        calls=[]; original,searched=module.matches,module.search
+        def hook(function):
+            def counted(*args,**kwargs): calls.append(len(calls)); return function(*args,**kwargs)
+            return counted
+        module.matches=hook(original); module.search=hook(searched)   # a small search, and a big one (which keeps its candidates too)
+        self.addCleanup(setattr,module,'matches',original); self.addCleanup(setattr,module,'search',searched)
+        return calls
+    def test_what_a_region_showed_is_remembered_by_its_pixels(self):
+        """v0.2.15. A search reads the pixels of its region and nothing else, so a region that shows what it showed
+        before gets the answer from before, on another frame too. One pixel different inside the region is a search;
+        one different outside it is not; a region that alternates between two showings is answered both ways."""
+        frame=screen('english_rest_menu_20261024'); calls=self.counting()
+        x,y,w,h=self.see.config['markers']['action_frame']['region']
+        first=self.see.all(frame,'action_frame'); self.assertTrue(first); self.assertEqual(len(calls),1)
+        self.assertEqual(self.see.all(frame.copy(),'action_frame'),first); self.assertEqual((len(calls),self.see.remembered),(1,1))
+        searched=len(calls); a=self.see.find(frame.copy(),'leave'); searched=len(calls); b=self.see.find(frame,'leave')
+        self.assertEqual(a,b); self.assertEqual(len(calls),searched); self.assertGreater(searched,1)   # a whole screen read once for the same pixels
+        outside=frame.copy(); outside[y-1 if y else y+h,x]^=1   # outside the region
+        remembered=self.see.remembered; self.assertEqual(self.see.all(outside,'action_frame'),first)
+        self.assertEqual((len(calls),self.see.remembered),(searched,remembered+1))
+        inside=frame.copy(); inside[y+h-1,x+w-1]^=1   # the region's last pixel
+        self.see.all(inside,'action_frame'); self.assertEqual((len(calls),self.see.remembered),(searched+1,remembered+1))
+        for _ in range(2):   # a screen that blinks between two states
+            self.see.all(frame.copy(),'action_frame'); self.see.all(inside.copy(),'action_frame')
+        self.assertEqual((len(calls),self.see.remembered),(searched+1,remembered+5))
+        first.append((0,0,1,1)); self.assertNotEqual(self.see.all(frame,'action_frame'),first)   # the caller's list is its own
+    def test_forbidden_items_are_looked_for_once_for_the_same_screen(self):
+        """The whole screen is searched for each forbidden icon at five scales: for the same pixels not again, and
+        for a pixel that changed only around it."""
+        frame=screen('english_shop_live_20261025'); calls=self.counting()
+        first=self.see.forbidden(frame); searches=len(calls); self.assertGreaterEqual(searches,18)
+        self.assertEqual(self.see.forbidden(frame.copy()),first); self.assertEqual(len(calls),searches)
+        maps=self.searched(); made=len(maps)
+        changed=frame.copy(); changed[0,0]^=1
+        self.assertEqual(self.see.forbidden(changed),first)
+        self.assertTrue(maps[made:]); self.assertTrue(all(w*h<.02*1280*720 for w,h in maps[made:]))   # around the pixel, not the screen
+        self.assertEqual(first,NodePerception().forbidden(changed))
+    def searched(self):
+        """The (width, height) of every score map made, by the observer and by the matching core it ends in."""
+        import eabmobile.maa.node_perception as module
+        from eabmobile.maa import matching
+        calls=[]
+        def hook(original):
+            def counted(sample,*args,**kwargs): calls.append((sample.shape[1],sample.shape[0])); return original(sample,*args,**kwargs)
+            return counted
+        module.score_map=hook(module.score_map); matching.score_map=hook(matching.score_map)
+        self.addCleanup(setattr,module,'score_map',module.score_map); self.addCleanup(setattr,matching,'score_map',matching.score_map)
+        return calls
+    def test_a_big_region_that_changed_a_little_is_looked_at_where_it_changed(self):
+        """v0.2.15. A search over a big region is not made again for a frame that differs from the one it was made on
+        in a small place: a window that does not touch the change shows what it showed, so the map is what it was
+        there and only the windows around the change are computed again. The answer is the one the whole search gives;
+        a big change is searched whole."""
+        blank=np.zeros((720,1280,3),np.uint8); icon=next(t for name,t in self.see.blocked if name=='dont_select_1')
+        self.assertEqual(self.see.forbidden(blank),[])
+        maps=self.searched(); th,tw=icon.shape[:2]
+        with_icon=blank.copy(); with_icon[300:300+th,600:600+tw]=icon
+        found=self.see.forbidden(with_icon)
+        self.assertEqual([name for name,_ in found],['dont_select_1'])
+        self.assertEqual(len(maps),15); self.assertTrue(all(w*h<.1*1280*720 for w,h in maps))   # around the icon, not the screen
+        self.assertEqual(self.see.forbidden(with_icon.copy()),found); self.assertEqual(len(maps),15)   # the same pixels again: nothing
+        moved=blank.copy(); moved[100:104,100:104]=7   # four pixels elsewhere: nothing found, there or anywhere
+        self.assertEqual(self.see.forbidden(moved),[]); self.assertEqual(len(maps),30)
+        self.assertTrue(all(w*h<.05*1280*720 for w,h in maps[15:]) and sum(w*h for w,h in maps[15:])<.4*1280*720)   # every window an icon could share with four pixels
+        elsewhere=screen('english_shop_live_20261025'); shown=self.see.forbidden(elsewhere); made=len(maps)
+        self.assertEqual(maps[30:made].count((1280,720)),15)   # another screen is searched whole
+        self.assertEqual(shown,NodePerception().forbidden(elsewhere))
+        self.assertEqual(found,NodePerception().forbidden(with_icon)); self.assertEqual(NodePerception().forbidden(moved),[])
+    def test_a_node_marker_is_looked_for_where_the_map_changed(self):
+        """The same for markers that are found (the map's arrows) and for a masked one: a blinking spot does not have
+        the map searched again, and the candidates are the whole search's."""
+        frame=frames('english_entry_20261024')['map']; fresh=NodePerception(); wanted=fresh.candidates(frame); self.assertTrue(wanted)
+        self.assertEqual(self.see.candidates(frame),wanted); maps=self.searched()
+        for spot in ((300,500),(301,501)):
+            blinking=frame.copy(); blinking[spot[1]:spot[1]+20,spot[0]:spot[0]+20]^=3
+            self.assertEqual(self.see.candidates(blinking),fresh.candidates(blinking))
+        self.assertTrue(maps); self.assertTrue(all(w*h<.1*1280*560 for w,h in maps),maps[:4])
+    def test_what_is_remembered_is_bounded(self):
+        """At most REMEMBERED_SEARCHES answers are kept, the oldest dropped first; a search that cannot hold its
+        template (a region outside the screen, or smaller) is nothing and is not remembered."""
+        import eabmobile.maa.node_perception as module
+        frame=screen('english_rest_menu_20261024'); real=module.matches
+        module.matches=lambda *args,**kwargs: []; self.addCleanup(setattr,module,'matches',real)
+        for i in range(module.REMEMBERED_SEARCHES+500): self.see.all(frame,'arrow',(i%1100,i%600,60,60))
+        self.assertEqual(len(self.see._seen),module.REMEMBERED_SEARCHES)
+        self.assertLessEqual(max(len(answers) for answers in self.see._seen.values()),module.REMEMBERED_SHOWINGS)
+        module.matches=real
+        self.assertEqual(self.see.all(frame,'arrow',(5000,5000,60,60)),[]); self.assertEqual(self.see.all(frame,'arrow',(0,0,5,5)),[])
+        size=len(self.see._seen); self.assertEqual(self.see.all(frame.copy(),'arrow',(5000,5000,60,60)),[]); self.assertEqual(len(self.see._seen),size)
     def test_candidates_must_pair_every_arrow_with_one_node(self):
         with self.assertRaises(RecognitionPending): self.see._pair_candidates([(500,400,20,20)],[])
 
@@ -12532,13 +12865,19 @@ class FlowRunner(SessionRunner):
             self.journal.close_transaction(self._pending, TxStatus.REJECTED)
             self._pending = None
 
+    def _remembered(self) -> int:
+        """The observer's count of lookups it answered from what the region showed before (v0.2.15); 0 without one."""
+        count = getattr(self.perception, 'remembered', None)
+        return count if isinstance(count, int) else 0
+
     def account(self, reset: bool = False) -> str:
         """Where the time since the last reset went, as the log says it: the readings (and what judging them took,
         which is all that was not waited), the waits, the inputs, the wobbles. `reset` starts a fresh account."""
         now = self.clock.now()
         total, waited = now - self._from, self._waited
         phases = ', '.join(f'{phase} {times}' for phase, times in self.wobble_phases.items())
-        line = (f'{total:.1f}초 — 화면 읽기 {self._read}회(판단 {total - waited:.1f}초, 재사용 {self.reused}) · '
+        line = (f'{total:.1f}초 — 화면 읽기 {self._read}회(판단 {total - waited:.1f}초, 재사용 {self.reused}, '
+                f'기억 {self._remembered() - self._remembered_from}회) · '
                 f'대기 {waited:.1f}초 · 입력 {self.status.stats.clicks - self._clicks}회 · 흔들림 {self.wobbles}회'
                 + (f'({phases})' if phases else ''))
         if reset:
@@ -12549,6 +12888,7 @@ class FlowRunner(SessionRunner):
         self._from, self._waited, self._read = self.clock.now(), 0.0, 0
         self._clicks = self.status.stats.clicks
         self.wobbles, self.wobble_phases, self.reused = 0, {}, 0
+        self._remembered_from = self._remembered()
         self._reuse_worth = True
 
     def _capture_image(self):
@@ -17425,7 +17765,15 @@ class ReusingLooks(unittest.TestCase):
         runner.reused=3
         line=runner.account()
         self.assertTrue(line.endswith('흔들림 3회(탐사 화면 확인 2, 전투 시작 1)'),line)
-        self.assertIn('화면 읽기 0회(판단 0.0초, 재사용 3)',line)
+        self.assertIn('화면 읽기 0회(판단 0.0초, 재사용 3, 기억 0회)',line)
+    def test_the_node_line_counts_the_lookups_the_perception_answered_from_memory(self):
+        """v0.2.15: the observer remembers what a region showed; the line says how many of its answers since the
+        account opened came from that. An observer without the count (the recruitment's) says zero."""
+        runner,bot,device,clock=make(node=dict(NODE,poll_seconds=.5,timeout_seconds=30),step=0)
+        runner.account(reset=True); runner.perception.remembered=40
+        self.assertIn('재사용 0, 기억 40회',runner.account(reset=True))
+        runner.perception.remembered+=7
+        self.assertIn('화면 읽기 0회(판단 0.0초, 재사용 0, 기억 7회)',runner.account())
 
 
 @unittest.skipUnless(WHY is None,WHY)
@@ -17439,7 +17787,7 @@ class WhatTheLogSays(unittest.TestCase):
         runner.status.stats.nodes=1
         with self.assertLogs('eabmobile.exploration',level='INFO') as logged: bot._report_node()
         line=[line for line in logged.output if '노드 1 처리' in line]
-        self.assertEqual(len(line),1); self.assertRegex(line[0],r'노드 1 처리: [0-9.]+초 — 화면 읽기 2회\(판단 [0-9.]+초, 재사용 0\) · 대기 1\.5초 · 입력 2회 · 흔들림 1회$')
+        self.assertEqual(len(line),1); self.assertRegex(line[0],r'노드 1 처리: [0-9.]+초 — 화면 읽기 2회\(판단 [0-9.]+초, 재사용 0, 기억 0회\) · 대기 1\.5초 · 입력 2회 · 흔들림 1회$')
         with self.assertNoLogs('eabmobile.exploration',level='INFO'): bot._report_node()   # nothing until the next node is done
     def test_a_value_seen_once_and_lost_before_it_is_confirmed_is_a_wobble(self):
         runner,bot,device,clock=make(node=dict(NODE,poll_seconds=.5,timeout_seconds=30),step=0)
@@ -17696,6 +18044,58 @@ class Readme(unittest.TestCase):
         self.assertIn('탐사 시작 화면', README)
 
 
+class License(unittest.TestCase):
+    """The license check of 2026-11-29: EAB is GPL-3.0-only, MaaFramework LGPL-3.0, the host MaaFwApp AGPL-3.0. The
+    APK is built on the host, so the whole of it goes out under the host's license; the parts derived from EAB keep
+    EAB's, which AGPLv3 work may include."""
+
+    def test_the_whole_app_is_agpl_like_its_host_and_the_eab_parts_keep_their_license(self):
+        section = README[README.index('## 라이선스'):]
+        self.assertIn('AGPL-3.0', section)
+        self.assertIn('LGPL-3.0', section)
+        self.assertIn('GPL-3.0', section)   # the parts from EAB
+        self.assertIn('`resource-project/LICENSE`', section)
+        root = (ROOT / 'LICENSE').read_text(encoding='utf-8')
+        self.assertTrue(root.lstrip().startswith('GNU AFFERO GENERAL PUBLIC LICENSE'), root[:60])
+        self.assertIn('Version 3, 19 November 2007', root)
+        self.assertNotIn('GNU GENERAL PUBLIC LICENSE\n', root)   # not the plain GPL any more
+        eab = (ROOT / 'resource-project' / 'LICENSE').read_text(encoding='utf-8')
+        self.assertTrue(eab.lstrip().startswith('GNU GENERAL PUBLIC LICENSE'), eab[:60])
+
+
 if __name__ == '__main__':
     unittest.main()
 ```
+
+### Task 47: 라이선스 문서와 루트 LICENSE (v0.2.14, 설계 25의 "라이선스 확인" 행)
+
+사용자: "maa랑 eab둘다 gpl이야? 라이선스 확인만 한번해줘" → "넣어주면 될듯"
+
+**확인한 값.** EAB GPL-3.0-only, MaaFramework LGPL-3.0(저장소가 `MaaXYZ/MaaFramework`로 옮겨짐), 호스트 MaaFwApp AGPL-3.0, MAA 본체 AGPL-3.0(안 씀), Shizuku Apache-2.0, MaaAgentCoreAndroid는 `LICENSE` 없음. 둘 다 GPL은 아니다.
+
+**결정.** APK는 호스트의 2차 저작물이라 전체가 AGPL-3.0이어야 한다. 루트 `LICENSE`(EAB의 GPL v3 원문이었음)를 호스트의 AGPL-3.0 원문으로 바꾸고, README 라이선스 절에 전체가 AGPL-3.0이고 EAB에서 온 부분은 GPL-3.0-only(`resource-project/LICENSE`)이며 포함 가능하다는 것을 적었다. `docs/UPSTREAM.md`의 "최종 통합 라이선스는 아직 확정하지 않았다"를 확정으로, MaaAgentCoreAndroid 행에 "자체 라이선스 명시 없음"을, 명세서에 같은 내용을.
+
+**테스트 먼저.** `tests/test_readme.py`의 `License` 1개(라이선스 절에 AGPL·LGPL·GPL과 `resource-project/LICENSE` 언급, 루트 `LICENSE`가 AGPL v3 원문, `resource-project/LICENSE`는 GPL v3 원문) — 구현 전에 실패하는 것을 보였다.
+
+**확인.** 표준 라이브러리 529개(350개 실행) 통과.
+
+**Files:**
+- Modify: `README.md`, `LICENSE`, `docs/UPSTREAM.md`, `docs/SPECIFICATION.md`, `tests/test_readme.py`
+
+### Task 48: 차원탐사 읽기를 싸게 (v0.2.15, 설계 26)
+
+사용자: "차원탐사가 너무 느린 문제는 어떻게 해결해야될거같아?" → "읽기 싸게 만드는게 좋을거같은데?"
+
+**재기.** 데스크톱에서 화면 한 번 읽기 평균 175ms, 지도는 노드를 고를 때 화면 전체 탐색 15회(금지 아이콘 3종×5배율)가 더해져 1.08초. 노드마다 12~53번 읽는다.
+
+**버린 것.** MaaFramework TemplateMatch 거르개 — 33,320쌍에서 하나도 놓치지 않았지만 탐색 비용이 NumPy와 같았다(작업 안에서 3.29ms vs 3.39ms, 화면 전체 38ms). 화살표 주변만 찾기 — 봉우리 억제 규칙이 창 바깥까지 이어져 드물게 답이 달라질 수 있다. 낮은 해상도 거르기 — 엄밀한 상한이 없다. 탐색끼리 병렬 — 이미 채널 3스레드(496→428ms뿐).
+
+**결정.** 찾기는 자기 영역의 픽셀만 읽는다 → 같은 픽셀이면 답은 같다. (1) `NodePerception._matches`: 영역 픽셀의 BLAKE2b 지문(프레임마다 영역별로 한 번, 뷰는 연속 복사 뒤에)과 함께 답을 기억 — 찾기마다 최근 4가지 상태(`REMEMBERED_SHOWINGS`), 전체 4096개(LRU). 템플릿 지문은 배열 신원별로 한 번. (2) 20만 픽셀 이상(`REVISED_AREA`)은 찾기가 임계값 이상의 후보(위치·점수, 상한 1024개)도 남기고, 기억한 프레임(6장, `KEPT_FRAMES`)과 작은 곳에서 다르면 그곳에 닿을 수 있는 창만 다시 계산해 남긴 후보와 합쳐 봉우리 규칙을 적용 — 전체 탐색과 같은 답. 다시 볼 면적이 영역의 10 %(`REVISED_SHARE`)를 넘으면 전체 탐색. (3) 배율 템플릿은 한 번만 만든다. (4) 템플릿 없이 읽는 것(쟁반 윤곽·메뉴 선택지·랭크 행·티켓 아이콘)도 `_read`로 같은 방식. `matching`에는 `candidates`·`take_peaks`를 두고 `peaks`가 그 둘로, `search`가 `matches`와 후보를 함께 돌려준다. 노드 줄 로그에 `기억 N회`.
+
+**테스트 먼저.** `tests/test_exploration_perception.py` `Rules` 6개, `tests/test_flow_timing.py` 1개, `tests/test_matching.py` 1개 — 구현 전에 실패하는 것을 보았다(테스트의 기대치 오류는 다섯 번 고쳤다: 새 프레임은 새 버퍼, 깨끗한 관찰자의 전체 탐색, 국소 창은 템플릿의 약 2배 가로세로, 비교 기준 프레임이 2장이면 밀려남 → 6장).
+
+**확인.** 표준 라이브러리 536개(352개 실행) 통과, 실제 엔진 536개 전부 통과(257초). 데스크톱: 같은 픽셀 다시 읽기 226 → 6.4ms(지도 1066 → 13ms); 노드 재생 계산 시간 정지 화면 78~84 % 감소, 가운데 24×24가 깜빡여도 76~82 % 감소, 탭 같음. 에뮬레이터(arm64): 전투 노드 하나의 판단 52.7초(v0.2.14 코드 APK) → 10.5~11.7초, 단계 순서 같음(첫 탭은 `random.choice`라 실행마다 다름). 릴리스 APK v0.2.15 95,109,851바이트, 디버그 170,994,804바이트, APK 안 에이전트 44개 파일이 소스와 같음. 미검증: 실기기에서 화면이 얼마나 멈춰 있는가.
+
+**Files:**
+- Modify: `resource-project/agent/eabmobile/maa/matching.py`, `resource-project/agent/eabmobile/maa/node_perception.py`, `resource-project/agent/eabmobile/exploration/flow.py`, `resource-project/interface.json`, `README.md`, `tests/test_exploration_perception.py`, `tests/test_flow_timing.py`, `tests/test_matching.py`
+- Modify (docs): `docs/SPECIFICATION.md`, `docs/BUILD.md`, `docs/TEST_REPORT.md`, `docs/superpowers/specs/2026-11-27-m1-foundation-design.md`

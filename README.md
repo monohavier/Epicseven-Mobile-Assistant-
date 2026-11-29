@@ -5,7 +5,7 @@
 > [!WARNING]
 > 실제 재화를 소비합니다. 비밀상점은 하늘석과 골드를, 펭귄런은 스티그마를, 차원탐사는 파편을 씁니다. 게임 운영정책상 자동화는 계정 제재의 사유가 될 수 있습니다. 보호 기능 우회는 구현하지 않습니다.
 
-네 스크립트 모두 **실기기에서 테스트했습니다**(한국어 클라이언트). 현재 버전 v0.2.14.
+네 스크립트 모두 **실기기에서 테스트했습니다**(한국어 클라이언트). 현재 버전 v0.2.15.
 
 ## 기능
 
@@ -92,4 +92,10 @@ EAB_CHECKOUT=/path/to/EAB .venv/bin/python -m unittest discover -s tests -v   # 
 
 ## 라이선스
 
-EAB에서 파생한 로직과 템플릿은 GPL-3.0-only입니다 (`resource-project/LICENSE`). 호스트와 프레임워크의 라이선스와 고지 의무는 [`docs/UPSTREAM.md`](docs/UPSTREAM.md)를 보세요. 이 앱은 비공식 앱이며, 게임사와 EAB·MAA 개발자에게는 속하지 않습니다.
+**이 저장소와 APK 전체는 호스트 MaaFwApp의 라이선스를 따라 GNU AGPL v3.0 (AGPL-3.0)입니다.** 루트의 [`LICENSE`](LICENSE)가 그 원문입니다.
+
+- EAB에서 파생한 로직과 템플릿은 GPL-3.0-only입니다 ([`resource-project/LICENSE`](resource-project/LICENSE)). AGPLv3 작업물에 포함될 수 있는 라이선스입니다.
+- MaaFramework는 LGPL-3.0입니다.
+- 구성 요소별 라이선스와 고지는 [`docs/UPSTREAM.md`](docs/UPSTREAM.md)를 보세요.
+
+이 앱은 비공식 앱이며, 게임사와 EAB·MAA 개발자에게는 속하지 않습니다.
