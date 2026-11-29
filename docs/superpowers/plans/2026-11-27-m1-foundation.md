@@ -218,6 +218,11 @@ dist/
 .venv/
 .backup/
 .DS_Store
+# 서명 키는 저장소 밖(~/.cache/eab-mobile/keystore)에 두지만, 실수로 들어와도 커밋되지 않게
+*.jks
+*.keystore
+keystore/
+signing.properties
 ```
 
 - [x] **Step 3: 빌드 스크립트 전면 교체**
@@ -225,7 +230,8 @@ dist/
 <!-- file: scripts/build_android.sh -->
 ```bash
 #!/usr/bin/env bash
-# Build the MaaFwApp host at a pinned commit with this project's resource and Python agent, as a debug APK.
+# Build the MaaFwApp host at a pinned commit with this project's resource and Python agent: a debug APK by
+# default, a signed release APK with `--release` (R8 shrinking, the host's own release build type).
 # A successful build is not device validation (install, Shizuku, virtual display, capture/input). See docs/BUILD.md.
 set -euo pipefail
 
@@ -241,6 +247,15 @@ ABI="${ABI:-arm64-v8a}"
 
 die() { echo "ERROR: $*" >&2; exit 2; }
 info() { echo "==> $*"; }
+
+VARIANT=debug
+case "${1:-}" in
+  ''|--debug) VARIANT=debug ;;
+  --release) VARIANT=release ;;
+  *) die "usage: build_android.sh [--debug|--release]" ;;
+esac
+TASK="$VARIANT"
+[[ "$VARIANT" == release ]] && TASK=Release
 
 _ENV_COMMIT="${MAAFWAPP_COMMIT:-}"
 _ENV_TAG="${MAAFW_TAG:-}"
@@ -342,17 +357,19 @@ mkdir -p "$ROOT/dist"
   --core-manifest "$ROOT/agent-dist/$ABI/bundle/agent-core.json" --out "$ROOT/dist/downloads.txt"
 
 export PI_PROFILE="$ROOT/profiles/prototype.yaml"
-"$PYTHON" - "$ABI" "${NDK_VERSION:-}" <<'PY'
+VERSION_NAME="$("$PYTHON" -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"].lstrip("v"))' \
+  "$ROOT/resource-project/interface.json")"
+"$PYTHON" - "$ABI" "${NDK_VERSION:-}" "$VERSION_NAME" <<'PY'
 import re
 import sys
 from pathlib import Path
 
-abi, ndk = sys.argv[1], sys.argv[2]
+abi, ndk, version = sys.argv[1], sys.argv[2], sys.argv[3]
 props = Path('local.properties')
-drop = re.compile(r'^\s*(pi\.profile|build\.(debugAbi|releaseAbi|ndkVersion))\s*[=:]')
+drop = re.compile(r'^\s*(pi\.profile|build\.(debugAbi|releaseAbi|ndkVersion|versionName))\s*[=:]')
 lines = [line for line in props.read_text(encoding='utf-8').splitlines() if line.strip() and not drop.match(line)] \
     if props.exists() else []
-lines += [f'build.debugAbi={abi}', f'build.releaseAbi={abi}']
+lines += [f'build.debugAbi={abi}', f'build.releaseAbi={abi}', f'build.versionName={version}']
 if ndk:
     lines.append(f'build.ndkVersion={ndk}')
 props.write_text('\n'.join(lines) + '\n', encoding='utf-8')
@@ -382,6 +399,30 @@ trap restore_host EXIT
 cp -R "$ROOT/host-overlay/app/src/main/res/." app/src/main/res/
 cp -R "$ROOT/host-overlay/app/src/main/java/." app/src/main/java/
 
+# The release signing key (v0.2.14). It is made on first use, outside the project: inside it could be committed,
+# and whoever holds it could sign an update. Its password is random and kept beside it. A release installs only
+# over a build signed with this key (a debug build has the debug key and is uninstalled first); back the folder up.
+KEYSTORE_DIR="$BUILD_ROOT/keystore"
+KEYSTORE="$KEYSTORE_DIR/release.jks"
+SIGNING="$KEYSTORE_DIR/signing.properties"
+release_signing() {
+  if [[ ! -f "$KEYSTORE" ]]; then
+    info "making the release keystore in $KEYSTORE_DIR (keep it: every later release must be signed with it)"
+    local password
+    password="$("$PYTHON" -c 'import secrets; print(secrets.token_urlsafe(24))')"
+    mkdir -p "$KEYSTORE_DIR" && chmod 700 "$KEYSTORE_DIR"
+    "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$KEYSTORE" -storetype PKCS12 -alias eab-mobile \
+      -keyalg RSA -keysize 4096 -validity 10950 -storepass "$password" -keypass "$password" \
+      -dname "CN=Epic Seven Assistant" >/dev/null 2>&1 || die "could not make the release keystore"
+    chmod 600 "$KEYSTORE"
+    ( umask 077; printf 'KEYSTORE_PASSWORD=%s\nKEY_ALIAS=eab-mobile\nKEY_PASSWORD=%s\n' "$password" "$password" > "$SIGNING" )
+  fi
+  # shellcheck disable=SC1090
+  . "$SIGNING"
+  export KEYSTORE_PATH="$KEYSTORE" KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD
+}
+[[ "$VARIANT" == release ]] && release_signing
+
 # Incremental Kotlin and dex outputs go stale when the host sources change shape (patches applied or
 # reverted, host unit tests run unpatched): D8 then fails on an unrelated class. Forget them when the
 # source state differs from the last build.
@@ -397,17 +438,24 @@ fi
 # AGP packages a debug APK by updating the file in place, and the room of an entry it replaces (assets/pi.zip
 # changes with every change to the agent or the resources) stays in the file unused: a build grew by 38 MB that
 # way. Packaging into a file that does not exist yet keeps the APK as small as its contents (checked afterwards).
-rm -f app/build/outputs/apk/debug/*.apk
+rm -f "app/build/outputs/apk/$VARIANT"/*.apk
 
-info "Gradle assembleDebug (JDK $JAVA_MAJOR)"
-bash ./gradlew --console=plain :app:assembleDebug
+info "Gradle assemble$TASK (JDK $JAVA_MAJOR)"
+bash ./gradlew --console=plain ":app:assemble$TASK"
 
 shopt -s nullglob
-apks=("$HOST"/app/build/outputs/apk/debug/*.apk)
+apks=("$HOST"/app/build/outputs/apk/"$VARIANT"/*.apk)
 AAPT2="$(ls -d "$SDK"/build-tools/*/aapt2 | sort -V | tail -1)"
 # grep -q closes the pipe early and pipefail would turn that into a false failure; match a whole line instead.
 "$AAPT2" dump configurations "${apks[0]}" | grep -qx "ko" || die "Korean UI resources are missing from the APK"
-[[ ${#apks[@]} -eq 1 ]] || die "expected exactly one debug APK, found ${#apks[@]}"
+[[ ${#apks[@]} -eq 1 ]] || die "expected exactly one $VARIANT APK, found ${#apks[@]}"
+SIGNING_NOTE=""
+if [[ "$VARIANT" == release ]]; then
+  APKSIGNER="$(ls -d "$SDK"/build-tools/*/apksigner | sort -V | tail -1)"
+  CERT="$("$APKSIGNER" verify --print-certs "${apks[0]}" | awk '/certificate SHA-256 digest/ { print $NF; exit }')"
+  [[ -n "$CERT" ]] || die "the release APK is not signed"
+  SIGNING_NOTE="signing_cert_sha256=$CERT"
+fi
 "$PYTHON" "$ROOT/scripts/apk_waste.py" "${apks[0]}" || die "the APK carries unused space (see scripts/apk_waste.py)"
 cp "${apks[0]}" "$ROOT/dist/"
 APK_SHA="$("$PYTHON" -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "${apks[0]}")"
@@ -417,14 +465,23 @@ APK_SHA="$("$PYTHON" -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv
   echo "agent_core_tag=$CORE_TAG"
   cat "$ROOT/dist/downloads.txt"
   echo "abi=$ABI"
+  echo "variant=$VARIANT"
+  echo "version_name=$VERSION_NAME"
+  [[ -z "$SIGNING_NOTE" ]] || echo "$SIGNING_NOTE"
   echo "jdk=$JAVA_MAJOR"
   echo "ndk=$NDK_NOTE"
   echo "apk=$(basename "${apks[0]}")"
   echo "apk_sha256=$APK_SHA"
   echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } > "$ROOT/dist/build-versions.txt"
+cp "$ROOT/dist/build-versions.txt" "$ROOT/dist/build-versions-$VARIANT.txt"   # the latest of each kind, whatever was built after it
 cat "$ROOT/dist/build-versions.txt"
-echo "Debug APK in $ROOT/dist (Korean UI included). Device checks (install, Shizuku, virtual display, capture/input) are still required."
+if [[ "$VARIANT" == release ]]; then
+  echo "Release APK in $ROOT/dist (signed with $KEYSTORE). It installs over a build signed with the same key;"
+  echo "a debug build has another signature and is uninstalled first. Device checks are still required."
+else
+  echo "Debug APK in $ROOT/dist (Korean UI included). Device checks (install, Shizuku, virtual display, capture/input) are still required."
+fi
 echo "Install over the previous build with 'adb install -r'. Project resources are unpacked again whenever the"
 echo "packaged project changes (host patch: install marker = versionCode + PI archive CRC); settings are kept."
 ```
@@ -3927,15 +3984,15 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
   "interface_version": 2,
   "name": "EABMobilePrototype",
   "label": "에픽세븐 어시스턴트",
-  "version": "v0.2.12",
+  "version": "v0.2.14",
   "license": "LICENSE",
   "welcome": [
-    "에픽세븐 어시스턴트 v0.2.12 — 실험 단계입니다. 실제 기기에서의 동작은 아직 검증 중입니다.",
+    "에픽세븐 어시스턴트 v0.2.14 — 게임 실행·비밀상점·펭귄런·차원탐사 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
     "[사용 방법]",
-    "1. 홈 화면에서 Shizuku 권한을 허용합니다. 실행 모드는 백그라운드, 해상도는 720P로 둡니다.",
+    "1. 홈 화면에서 Shizuku 권한을 허용합니다. 실행 모드는 백그라운드로 둡니다(백그라운드 모드 해상도는 720P로 고정돼 있습니다).",
     "2. 작업 탭의 스크립트 목록에서 \"게임 실행\"의 실행을 누릅니다. 미리보기에 게임이 뜨고, 타이틀 화면의 Tap 문구를 기다렸다가 눌러 로비까지 들어갑니다. 구성 만들기나 작업 추가는 필요 없습니다.",
-    "3. 비밀상점은 게임이 타이틀, 로비, 상점, 글자가 사라진 로비 어디에 있든 화면의 글자를 읽어 비밀상점까지 들어간 뒤 시작합니다. 옵션은 구매 대상과 갱신 횟수뿐이고, 골드와 하늘석 잔액은 비밀상점 화면에서 자동으로 읽습니다. 펭귄런은 미리보기 안에서 상점의 펭귄 둥지 화면을 직접 열어 두세요.",
-    "4. 차원탐사는 게임이 타이틀, 로비, 전투 메뉴, 탐사 시작 화면 어디에 있든 앱이 화면의 글자를 읽어 차원탐사 화면까지 들어간 뒤 시작합니다. 영웅 4명을 영입하고(이미 영입했으면 건너뜀) 목표 완주 횟수만큼 탐사를 반복합니다. 난이도는 게임에 지금 설정된 것입니다.",
+    "3. 비밀상점은 게임이 타이틀, 로비, 상점, 글자가 사라진 로비 어디에 있든 화면의 글자를 읽어 비밀상점까지 들어간 뒤 시작합니다. 옵션은 갱신 횟수뿐이고, 골드와 하늘석 잔액은 비밀상점 화면에서 자동으로 읽습니다. 펭귄런은 미리보기 안에서 상점의 펭귄 둥지 화면을 직접 열어 두세요.",
+    "4. 차원탐사는 시작하기 전에 게임의 차원탐사 시작 화면(탐사 시작 버튼이 보이는 화면)을 미리보기에 직접 열어 두세요. 앱은 로비에서 들어가는 길을 누르지 않습니다. 탐사 시작 화면이 아니면 약 90초를 기다린 뒤 아무것도 누르지 않고 실패로 끝납니다. 영웅 4명을 영입하고(이미 영입했으면 건너뜀) 목표 완주 횟수만큼 탐사를 반복합니다. 난이도는 게임에 지금 설정된 것입니다.",
     "5. 실행할 스크립트의 옵션을 정한 뒤 실행을 누릅니다. 멈추려면 중지를 누릅니다.",
     "비밀상점 자동 구매는 하늘석과 골드를, 펭귄런은 스티그마를, 차원탐사는 상점에서 파편을 실제로 소비합니다. 먼저 옵션에서 구매 대상과 횟수를 정하세요."
   ],
@@ -3998,7 +4055,7 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
       "name": "Exploration",
       "label": "차원탐사",
       "entry": "ExplorationPrepare",
-      "description": "게임이 타이틀, 로비, 전투 메뉴, 탐사 시작 화면, 노드 지도 어디에 있든 화면의 글자를 읽어 차원탐사 화면까지 들어간 뒤 시작한다. 네 영웅을 영입하고(이미 영입했으면 건너뛰고) 노드를 골라 들어가며, 목표 완주 횟수만큼 반복한다. 상점에서 미래 투자를 살 때 파편을 소비한다. 지금 난이도 그대로 돈다.",
+      "description": "시작하기 전에 미리보기의 게임을 차원탐사 시작 화면까지 직접 열어 두세요. 탐사 시작 버튼이 보이는 화면입니다. 로비에서 들어가는 길은 누르지 않습니다. 탐사 시작 화면, 노드 지도, 진행 중인 노드 화면에서 시작할 수 있고, 그 밖의 화면이면 약 90초를 기다린 뒤 아무것도 누르지 않고 실패로 끝납니다. 네 영웅을 영입하고(이미 영입했으면 건너뛰고) 노드를 골라 들어가며, 목표 완주 횟수만큼 반복한다. 상점에서 미래 투자를 살 때 파편을 소비한다. 지금 난이도 그대로 돈다.",
       "option": [
         "ExplorationHeroKnight",
         "ExplorationHeroWarrior",
@@ -4051,7 +4108,7 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
     {
       "name": "ScriptExploration",
       "label": "차원탐사",
-      "description": "게임이 타이틀, 로비, 전투 메뉴, 탐사 화면 어디에 있든 차원탐사 화면까지 자동으로 들어간 뒤 실행된다. 상점에서 파편을 소비할 수 있다.",
+      "description": "시작하기 전에 차원탐사 시작 화면(탐사 시작 버튼이 보이는 화면)을 미리보기에 직접 열어 두세요. 로비에서 들어가는 길은 누르지 않습니다. 상점에서 파편을 소비할 수 있다.",
       "task": [
         {
           "name": "Exploration",
@@ -4678,7 +4735,7 @@ def main():
     from maa.agent.agent_server import AgentServer
     from maa.custom_action import CustomAction
     from maa.toolkit import Toolkit
-    from eabmobile.maa.action import EnterLobby, ExplorationNavigate, ExplorationSlice, GamePrepare, PenguinSlice, SecretShopSlice, ShopNavigate
+    from eabmobile.maa.action import EnterLobby, ExplorationSlice, GamePrepare, PenguinSlice, SecretShopSlice, ShopNavigate
     @AgentServer.custom_action('EabPrototypeSmoke')
     class Smoke(CustomAction):
         def run(self, context, argv):
@@ -4691,7 +4748,6 @@ def main():
     AgentServer.register_custom_action('ShopNavigate',ShopNavigate())
     AgentServer.register_custom_action('SecretShopSlice',SecretShopSlice())
     AgentServer.register_custom_action('PenguinSlice',PenguinSlice())
-    AgentServer.register_custom_action('ExplorationNavigate',ExplorationNavigate())
     AgentServer.register_custom_action('ExplorationSlice',ExplorationSlice())
     Toolkit.init_option('./')
     configure_logging()
@@ -5043,7 +5099,7 @@ from ..exploration.runner import ExplorationRunner
 from ..settings import ShopSettings
 from ..shop.runner import SecretShopRunner
 from .device import MaaDevice, RealClock
-from .entry import EnterLobby, ExplorationNavigate, ShopNavigate  # noqa: F401 - registered with the slices
+from .entry import EnterLobby, ShopNavigate  # noqa: F401 - registered with the slices
 from .perception import MaaShopPerception
 from .ocr import MaaOcr
 from .penguin_perception import MaaPenguinPerception
@@ -5294,12 +5350,10 @@ class Resources(unittest.TestCase):
     def test_exploration_pipeline_prepares_launches_then_loops_into_itself(self):
         nodes=pipeline_nodes()
         self.assertEqual((nodes['ExplorationPrepare']['action'],nodes['ExplorationPrepare']['custom_action'],nodes['ExplorationPrepare']['next']),('Custom','GamePrepare',['ExplorationLaunch']))
-        # The way in is read (the title prompt, the lobby's battle entry, the battle menu's entry for the exploration):
-        # EAB has the player open the start screen. The walk comes before the slice, which still waits for the
-        # exploration's screen as it always does, and it is not the lobby entry (the walk starts from any screen).
-        self.assertEqual((nodes['ExplorationLaunch']['action'],nodes['ExplorationLaunch']['package'],nodes['ExplorationLaunch']['next']),('StartApp','com.stove.epic7.google',['ExplorationNavigate']))
-        navigate=nodes['ExplorationNavigate']
-        self.assertEqual((navigate['recognition'],navigate['action'],navigate['custom_action'],navigate['next']),('DirectHit','Custom','ExplorationNavigate',['ExplorationBegin']))
+        # The way in is not walked (v0.2.13): the lobby's road to the exploration proved more winding than modelled,
+        # and EAB has the player open the start screen. The slice waits for an exploration screen as it always does.
+        self.assertEqual((nodes['ExplorationLaunch']['action'],nodes['ExplorationLaunch']['package'],nodes['ExplorationLaunch']['next']),('StartApp','com.stove.epic7.google',['ExplorationBegin']))
+        self.assertNotIn('ExplorationNavigate',nodes)
         self.assertFalse(any(node.get('custom_action')=='EnterLobby' for node in nodes.values() if 'ExplorationBegin' in (node.get('next') or [])))
         begin=nodes['ExplorationBegin']
         self.assertEqual((begin['recognition'],begin['action'],begin['custom_action'],begin['next'],begin['timeout']),('DirectHit','Custom','ExplorationSlice',['ExplorationBegin'],-1))
@@ -5370,7 +5424,7 @@ class Resources(unittest.TestCase):
         names=sorted({node['custom_action'] for node in pipeline_nodes().values() if node.get('action')=='Custom'})
         source=(R/'agent'/'main.py').read_text(encoding='utf-8')
         for name in names: self.assertIn(f"'{name}'",source)
-        self.assertEqual(names,['EabPrototypeSmoke','EnterLobby','ExplorationNavigate','ExplorationSlice','GamePrepare','PenguinSlice','SecretShopSlice','ShopNavigate'])
+        self.assertEqual(names,['EabPrototypeSmoke','EnterLobby','ExplorationSlice','GamePrepare','PenguinSlice','SecretShopSlice','ShopNavigate'])
     def test_tasks_read_as_steps_in_korean(self):
         pi=load(R/'interface.json'); by_name={task['name']:task for task in pi['task']}
         self.assertEqual(by_name['LaunchProbe']['entry'],'GameLaunchPrepare'); self.assertEqual(by_name['SecretShop']['entry'],'SecretShopPrepare')
@@ -5378,9 +5432,19 @@ class Resources(unittest.TestCase):
         self.assertEqual((by_name['PenguinRun']['entry'],by_name['PenguinRun']['label']),('PenguinPrepare','펭귄런'))
         self.assertIn('스티그마',by_name['PenguinRun']['description'])
         self.assertTrue(any('스크립트 목록' in line for line in pi['welcome']))
+        # v0.2.14: the user has tested every script on a real device; the first line says so and no longer calls the build experimental.
+        self.assertIn('실기기',pi['welcome'][0]); self.assertNotIn('검증 중',pi['welcome'][0]); self.assertNotIn('실험 단계',pi['welcome'][0])
         # The steps must say what the app does by itself now: tapping "Tap" into the lobby, walking into the secret shop.
         self.assertTrue(any('Tap' in line and '로비' in line for line in pi['welcome']))
         self.assertIn('로비',by_name['SecretShop']['description'])
+        # The exploration (v0.2.13) is started on its own start screen, as in EAB: its description says so and
+        # promises no way in from the lobby, in the task, in the preset and in the welcome's step for it.
+        preset={entry['name']:entry for entry in pi['preset']}['ScriptExploration']
+        step=[line for line in pi['welcome'] if '차원탐사' in line and '영웅' in line]
+        self.assertEqual(len(step),1,pi['welcome'])
+        for text in (by_name['Exploration']['description'],preset['description'],step[0]):
+            self.assertIn('탐사 시작',text); self.assertNotIn('전투 메뉴',text)
+            self.assertIn('직접',text)   # the player opens it
         # The app is called what the user asked for, on the launcher and on the home screen alike.
         self.assertEqual(pi['label'],'에픽세븐 어시스턴트')
         profile=(ROOT/'profiles'/'prototype.yaml').read_text(encoding='utf-8')
@@ -8544,7 +8608,7 @@ if __name__=='__main__': unittest.main()
 
 <!-- file: resource-project/agent/eabmobile/entry.py -->
 ```python
-"""Which line of text to tap to get from the title screen into the lobby and on to the secret shop or the exploration.
+"""Which line of text to tap to get from the title screen into the lobby and on to the secret shop.
 
 Standard library only. `lines` are (text, box) pairs as an OCR gives them, box = (x, y, w, h).
 The Korean and the English game are both named: EAB runs on either.
@@ -8557,11 +8621,6 @@ SECRET_SHOP_NAME = '비밀상점'  # "비밀 상점" and "비밀상점" are the 
 SECRET_SHOP_WORD = r'\bsecretshop\b'
 SHOP_NAME = '상점'
 SHOP_WORD = r'\bshop\b'
-BATTLE_NAME = '전투'  # the lobby's battle entry is a line of its own
-BATTLE_WORD = r'battle'
-EXPLORATION_NAME = '차원탐사'  # the battle menu's entry for the exploration
-EXPLORATION_WORD = r'dimension\w*explo'  # "Dimensional Exploration", also written without the space
-EXPLORATION_START = '탐사시작'  # the start button of the exploration's own screen, which is titled "차원탐사" as well
 Point = Tuple[int, int]
 
 
@@ -8640,51 +8699,17 @@ def readable(readings: Sequence) -> bool:
     screen reads as a single '하'). A line is text when it has two letters or digits at least (the lobby's shortest
     labels are "영웅", "전투", "상점") read with some confidence."""
     return any(score >= MIN_TEXT_SCORE and len(_LETTER.findall(text)) >= 2 for text, score in readings)
-
-
-def battle_point(lines: Sequence) -> Optional[Point]:
-    """The centre of the first line that is the battle entry and nothing else: the lobby's menu."""
-    return _first(lines, lambda text: _own_line(text, BATTLE_NAME, BATTLE_WORD))
-
-
-def exploration_point(lines: Sequence) -> Optional[Point]:
-    """The centre of the first line naming the exploration: the battle menu's entry for it."""
-    return _first(lines, lambda text: _names(text, EXPLORATION_NAME, EXPLORATION_WORD))
-
-
-def shows_exploration_start(lines: Sequence) -> bool:
-    """The exploration's own start screen is on: it shows its start button (and is titled "차원탐사" as well)."""
-    return any(EXPLORATION_START in _squashed(text) for text, _ in lines)
-
-
-def exploration_next_tap(lines: Sequence) -> Optional[Tuple[str, Point]]:
-    """What to tap next on the way to the exploration, and what it is called.
-
-    The battle menu's entry for it, else the lobby's battle entry, else the title prompt. The prompt comes last,
-    and only when no entry is visible. Nothing on the exploration's own start screen, whose title is the same
-    word as the menu's entry. None when the screen names none of them; then nothing is tapped.
-    """
-    if shows_exploration_start(lines):
-        return None
-    for what, find in (('차원탐사', exploration_point), ('전투', battle_point)):
-        point = find(lines)
-        if point is not None:
-            return what, point
-    point = title_point(lines)
-    return ('Tap 문구', point) if point is not None else None
 ```
 <!-- file: resource-project/agent/eabmobile/maa/entry.py -->
 ```python
-"""Getting into the game and on to the secret shop or the exploration by reading what is on screen: the title
-screen's "Tap" prompt, the lobby's entries, the shop's tab for the secret shop, the battle menu's entry for the
-exploration. Nothing is tapped unless its text was read. What was read and what was tapped goes to the log once
-per screen, so that the app's own log tells the story.
+"""Getting into the game and on to the secret shop by reading what is on screen: the title screen's "Tap" prompt,
+the lobby's entries, the shop's tab for the secret shop. Nothing is tapped unless its text was read. What was
+read and what was tapped goes to the log once per screen, so that the app's own log tells the story.
 
 EnterLobby follows the launch of the game: it waits for the prompt, taps it, and returns once the lobby shows.
-ShopNavigate runs before the secret shop's own slice and walks from wherever the game is into the secret shop;
-ExplorationNavigate does the same for the exploration, asking every screen first whether it is one of the
-exploration's own. The slice that follows checks for its screen as it always does, so a walk that did not get
-there ends the run there.
+ShopNavigate runs before the secret shop's own slice and walks from wherever the game is into the secret shop.
+The exploration is not walked into (v0.2.13: the lobby's road to it proved more winding than modelled; as in EAB,
+the player opens its start screen, and the slice waits for a screen of the exploration's own as it always did).
 """
 import logging
 import time
@@ -8692,16 +8717,12 @@ import time
 from maa.custom_action import CustomAction
 from maa.pipeline import JActionType, JDoNothing, JRecognitionType
 
-from ..entry import exploration_next_tap, in_lobby, next_tap, readable, title_point
+from ..entry import in_lobby, next_tap, readable, title_point
 from ..errors import StopRequested
 from ..report import failure
-from ..exploration.progression import exploration_screen
-from ..exploration.settings import ExplorationSettings
 from .device import MaaDevice
-from .node_perception import NodePerception
 from .ocr import MaaOcr
 from .perception import MaaShopPerception
-from .recruitment_perception import RecruitmentPerception
 
 logger = logging.getLogger('eabmobile.entry')
 
@@ -8890,27 +8911,6 @@ class ShopNavigate(_Entry):
     def _wait_out(self) -> bool:
         return self._walk(lambda frame: self._see.find_button(frame, 'refresh') is not None, next_tap,
                           '비밀 상점 화면입니다.', '비밀 상점으로 가는 길을')
-
-
-class ExplorationNavigate(_Entry):
-    """Before the exploration's slice: walks from wherever the game is (the title prompt, the lobby, the battle
-    menu) into the exploration and returns once a screen of the exploration's own is in view. Every screen is
-    asked first whether it is one of those, by the observers the run itself uses, and only then is a word read:
-    the exploration's start screen is titled "차원탐사", the word the walk taps on the battle menu, so nothing may
-    be tapped there. A screen that leads nowhere gives up at the timeout; the slice that follows then waits for
-    the exploration as it always does."""
-
-    script = '차원탐사 진입'
-    timeout = 120.0  # every look also classifies the screen (seconds on a phone), so the walk takes longer than the shop's
-
-    def _bind(self, context, recognize) -> None:
-        super()._bind(context, recognize)
-        self._see = NodePerception(ocr=self._ocr)
-        self._party = RecruitmentPerception(hero_ids=ExplorationSettings().heroes())  # one hero of each class is all the entry asks
-
-    def _wait_out(self) -> bool:
-        return self._walk(lambda frame: exploration_screen(self._see, self._party, frame.image) is not None,
-                          exploration_next_tap, '차원탐사 화면입니다.', '차원탐사로 가는 길을')
 ```
 <!-- file: resource-project/resource/pipeline/probe.json -->
 ```json
@@ -8922,21 +8922,18 @@ class ExplorationNavigate(_Entry):
 ```
 <!-- file: tests/test_entry.py -->
 ```python
-"""Which line of text to tap to get from the title screen into the lobby and on to the secret shop or the exploration. Pure
-rules; the reading itself is MaaFramework's OCR (tests/maaengine/test_entry.py). `lines` are (text, box) pairs, box = (x, y, w, h)."""
+"""Which line of text to tap to get from the title screen into the lobby and on to the secret shop. Pure rules;
+the reading itself is MaaFramework's OCR (tests/maaengine/test_entry.py). `lines` are (text, box) pairs, box = (x, y, w, h).
+(The exploration had four rules of its own from v0.2.1 to v0.2.12, for the way in from the lobby; they went with that way.)"""
 import sys, unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'resource-project'/'agent'))
-from eabmobile.entry import (battle_point, exploration_next_tap, exploration_point, in_lobby, next_tap, readable,
-                            secret_shop_point, shows_exploration_start, shop_point, title_point)
+from eabmobile.entry import in_lobby, next_tap, readable, secret_shop_point, shop_point, title_point
 
 TITLE=[('Epic Seven',(500,100,280,60)),('Tap to start',(540,470,200,40))]
 LOBBY=[('영웅',(300,640,60,30)),('상점',(960,640,60,30))]
 DIRECT=[('비밀 상점',(900,640,130,30)),('영웅',(300,640,60,30))]  # a lobby with an entry of its own for the secret shop
 TABS=[('상점',(100,60,60,30)),('비밀 상점',(300,60,130,30))]       # the shop's tab row
-BATTLE_LOBBY=[('영웅',(300,640,60,30)),('전투',(600,640,60,30)),('상점',(960,640,60,30))]  # the lobby's menu with its battle entry
-BATTLE_MENU=[('모험',(300,200,60,30)),('차원 탐사',(900,200,130,30))]                      # the battle menu's entry for the exploration
-START=[('차원탐사',(540,40,130,30)),('탐사 시작',(940,620,120,40))]                        # the exploration's own start screen (EAB entry_after_defeat_live)
 
 class Points(unittest.TestCase):
     def test_the_title_prompt_is_the_first_line_containing_tap_in_any_case(self):
@@ -8972,22 +8969,6 @@ class NextTap(unittest.TestCase):
         self.assertIsNone(next_tap([]))
         self.assertIsNone(next_tap([('게임 시작',(300,300,100,30))]))
 
-class ExplorationPoints(unittest.TestCase):
-    def test_the_battle_entry_is_a_line_of_its_own(self):
-        self.assertEqual(battle_point(BATTLE_LOBBY),(630,655))
-        self.assertEqual(battle_point([('Battle',(0,0,10,10))]),(5,5))  # the English screen
-        # A longer text that begins with the same word is not the lobby's entry
-        self.assertIsNone(battle_point([('전투력 12,345',(0,0,10,10))]))
-        self.assertIsNone(battle_point(BATTLE_MENU)); self.assertIsNone(battle_point(TITLE)); self.assertIsNone(battle_point([]))
-    def test_the_exploration_is_found_with_or_without_the_space_in_its_name(self):
-        self.assertEqual(exploration_point(BATTLE_MENU),(965,215))
-        self.assertEqual(exploration_point([('차원탐사',(0,0,10,10))]),(5,5))
-        self.assertEqual(exploration_point([('Dimensional Exploration',(0,0,10,10))]),(5,5))
-        self.assertIsNone(exploration_point(BATTLE_LOBBY)); self.assertIsNone(exploration_point(TABS))
-    def test_the_exploration_s_own_start_button_is_known(self):
-        self.assertTrue(shows_exploration_start(START))
-        self.assertFalse(shows_exploration_start(BATTLE_MENU)); self.assertFalse(shows_exploration_start([]))
-
 class Readable(unittest.TestCase):
     """`readings` are (text, score) as a reader gives them. The lobby hides its labels after a while: only the picture
     is left, and a reader makes up a mark or a letter on it (a noisy test screen reads as a single '하')."""
@@ -9000,23 +8981,6 @@ class Readable(unittest.TestCase):
         self.assertFalse(readable([('하',0.45)]))   # one letter made up on the picture
         self.assertFalse(readable([('하',0.95)]))   # one letter, however sure: the lobby's shortest label has two
         self.assertFalse(readable([('상점',0.35)]))  # two letters read without confidence
-
-class ExplorationNextTap(unittest.TestCase):
-    """What to tap next on the way to the exploration: the battle menu's entry for it, then the lobby's battle entry,
-    then the title prompt; nothing on the exploration's own start screen, which is titled "차원탐사" as well."""
-    def test_each_screen_names_its_next_step(self):
-        self.assertEqual(exploration_next_tap(TITLE),('Tap 문구',(640,490)))
-        self.assertEqual(exploration_next_tap(BATTLE_LOBBY),('전투',(630,655)))
-        self.assertEqual(exploration_next_tap(BATTLE_MENU),('차원탐사',(965,215)))
-    def test_the_menu_s_entry_comes_before_the_lobby_s_battle_entry(self):
-        self.assertEqual(exploration_next_tap(BATTLE_LOBBY+BATTLE_MENU),('차원탐사',(965,215)))
-    def test_a_menu_text_that_says_tap_is_not_the_title_prompt(self):
-        self.assertEqual(exploration_next_tap(BATTLE_MENU+[('Tap to start',(540,470,200,40))]),('차원탐사',(965,215)))
-    def test_the_exploration_s_own_start_screen_is_left_alone(self):
-        self.assertIsNone(exploration_next_tap(START))
-    def test_nothing_is_tapped_on_a_screen_that_names_none_of_them(self):
-        self.assertIsNone(exploration_next_tap([]))
-        self.assertIsNone(exploration_next_tap([('모험',(300,200,60,30))]))
 
 if __name__=='__main__': unittest.main()
 ```
@@ -12758,8 +12722,7 @@ class PartyRecruitment:
     @staticmethod
     def entry_of(see, screen):
         """done, start with its box, the theme card, or cards (resume only from a verified card screen: an
-        occupied slot is never replaced). A function of the observer alone, so that the walk into the exploration
-        (maa/entry.py) can ask it without a runner."""
+        occupied slot is never replaced). A function of the observer alone."""
         if see.completed(screen):
             return ('done',)
         button = see.find(screen, 'start')
@@ -13821,9 +13784,9 @@ def exploration_screen(see, party, frame):
     """Where in the exploration a screen is when nothing has been done yet: ('nodes', kind) for a screen the node
     observer names (the start screen too), ('resume_node', kind) for a noncombat node that its symbols and button
     layout vouch for, ('recruitment',) for a screen of the recruitment's own; None away from the exploration.
-    `see` is the node observer, `party` the recruitment observer. One definition for the run's first look
-    (ExplorationRunner._stages) and for the walk in (maa/entry.py), so that the walk never taps inside the
-    exploration: its start screen is titled "차원탐사", the same word as the menu's entry for it."""
+    `see` is the node observer, `party` the recruitment observer. The run's first look (ExplorationRunner._stages).
+    (From v0.2.1 to v0.2.12 the walk in from the lobby asked the same question first, so that it never tapped
+    inside the exploration.)"""
     kind = see.classify(frame)
     if kind:
         return ('nodes', kind)
@@ -15325,6 +15288,7 @@ from ..errors import EabError, Reason
 from ..journal import Journal
 from ..machine import RunState, RunStatus
 from ..ports import Clock, Device
+from .errors import RecognitionTimeout
 from .flow import SLICE_SECONDS, FlowRunner
 from .layout import node_layout, recruitment_layout
 from .progression import NodeProgression, exploration_screen
@@ -15402,8 +15366,13 @@ class ExplorationRunner(FlowRunner):
         if state == 'exploration_entry':
             state = None
         if state is None and self.recruit.entry(screen) is None:
-            entry = yield from self.nodes._wait('현재 탐사 화면 안정화 대기',
-                                                lambda frame: exploration_screen(see, self.recruit.see, frame))
+            try:
+                entry = yield from self.nodes._wait('현재 탐사 화면 안정화 대기',
+                                                    lambda frame: exploration_screen(see, self.recruit.see, frame))
+            except RecognitionTimeout as exc:
+                # v0.2.13: nothing walks into the exploration any more, so this is where a run started elsewhere ends.
+                raise EabError(Reason.ERR_RECOGNITION,
+                               '탐사 시작 화면이 아닙니다. 차원탐사 시작 화면("탐사 시작" 버튼이 보이는 화면)을 미리보기에 열어 둔 뒤 실행해 주세요.') from exc
             state = entry[1] if entry[0] == 'nodes' else None
             if entry[0] == 'resume_node':
                 # A node the bot was in when the run was interrupted: its symbols and button layout vouch for it.
@@ -15846,6 +15815,19 @@ class Rounds(unittest.TestCase):
         self.runner.recruit.run.assert_called_once_with()
         self.assertEqual(self.device.taps,[(25,40)])   # the centre of the Enter box (10, 20, 30, 40)
         self.runner.nodes.run.assert_called_once_with()
+    def test_started_off_the_exploration_s_screens_nothing_is_tapped_and_the_run_says_what_to_open(self):
+        """v0.2.13: the way in from the lobby is gone (its road proved more winding than modelled); as in EAB, the
+        player opens the start screen. On any other screen the run waits for an exploration screen as it always did,
+        taps nothing, and ends with a message that names the screen to open."""
+        runner,bot,device,clock=make(); see,party=runner.perception,runner.recruit_perception
+        see.classify.return_value=None; see.noncombat_kind.return_value=None
+        party.heroes=[]; party.completed.return_value=False; party.find.return_value=None
+        party.theme.observe.return_value=SimpleNamespace(state='unknown',bounds=None)
+        runner.status.state=RunState.RUNNING
+        with self.assertRaises(EabError) as raised: run_flow(runner._run())
+        self.assertEqual(raised.exception.reason,Reason.ERR_RECOGNITION)
+        self.assertIn('탐사 시작 화면',str(raised.exception))
+        self.assertEqual(device.taps,[])   # (a swipe would raise in this device)
     def test_nothing_is_entered_after_a_failed_recruitment(self):
         see=self.runner.perception
         see.classify.return_value=None
@@ -16429,14 +16411,6 @@ if __name__=='__main__': unittest.main()
     "package": "com.stove.epic7.google",
     "post_delay": 2000,
     "next": [
-      "ExplorationNavigate"
-    ]
-  },
-  "ExplorationNavigate": {
-    "recognition": "DirectHit",
-    "action": "Custom",
-    "custom_action": "ExplorationNavigate",
-    "next": [
       "ExplorationBegin"
     ]
   },
@@ -16671,12 +16645,13 @@ if __name__=='__main__': unittest.main()
 
 <!-- file: tests/maaengine/test_exploration_entry.py -->
 ```python
-"""Getting into the exploration by reading the screen, on the real engine: the shipped OCR models and node observer,
-ExplorationNavigate, and the exploration run that follows. The screens before the exploration are text drawn with
-the system fonts (the title screen, the lobby with its battle entry, the battle menu with its entry for the
-exploration); the exploration's own screens are EAB's real captures (EAB_CHECKOUT), its start screen included: that
-one is titled "차원탐사", the word the walk taps on the battle menu, and must be left alone."""
-import json, os, sys, tempfile, time, unittest
+"""The exploration begins only on a screen of its own, on the real engine (v0.2.13). The way in from the lobby — the
+title prompt, the lobby's battle entry, the battle menu's entry — was read from v0.2.1 to v0.2.12; its road proved
+more winding than modelled, and EAB has the player open the start screen. Started anywhere else, the run waits for an
+exploration screen as it always did, taps nothing, and ends with a message that names the screen to open. The
+exploration's own screens are EAB's real captures (EAB_CHECKOUT), its start screen with the four classes recruited
+included."""
+import os, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[2]
@@ -16685,225 +16660,69 @@ CHECKOUT=os.environ.get('EAB_CHECKOUT')
 try:
     import numpy as np
     from PIL import Image
-    from harness import DATA, TEXT_FONTS, Engine, ScriptedShop, background, frame_of, text_screen
-    from eabmobile.maa.action import ExplorationNavigate, ExplorationSlice, GamePrepare
-    from eabmobile.maa.node_perception import NodePerception
-    from eabmobile.maa.ocr import MaaOcr
-    WHY=None if DATA.exists() else 'run tools/convert_templates.py first'
+    from harness import Engine, background, text_screen
+    from eabmobile.exploration import runner as runner_module
+    from eabmobile.exploration.layout import node_layout
+    from eabmobile.maa.action import ExplorationSlice, GamePrepare
+    from eabmobile.maa.exploration_perception import NodePerception
+    WHY=None
 except ImportError as exc:
     np=None; WHY=str(exc)
-WHY=WHY or next((f'{path} is missing' for path in TEXT_FONTS if not Path(path).is_file()),None)
 if WHY is None and not (CHECKOUT and (Path(CHECKOUT)/'images/chaos/node_progression/raw').is_dir()):
     WHY='set EAB_CHECKOUT to a checkout of pelierze/EAB (its screens are the replay)'
 if WHY is None:
-    from test_exploration_slice import bgr, centre, host  # noqa: E402 - the exploration tests' shared helpers
-RAW=Path(CHECKOUT)/'images/chaos/node_progression/raw' if CHECKOUT and WHY is None else None
+    from test_exploration_slice import bgr, centre, host   # noqa: E402 - the exploration tests' shared helpers
 
 
-def squashed(text):
-    return ''.join(text.split())
+def capture(relative):
+    """An EAB screen under images/chaos/, as BGR."""
+    with Image.open(Path(CHECKOUT)/'images'/'chaos'/f'{relative}.png') as image:
+        return np.ascontiguousarray(np.asarray(image.convert('RGB'))[...,::-1])
 
 
-# Posted with the walk alone: the node's own next (the exploration's slice) would otherwise run on, and wait
-# its three times thirty seconds for the exploration on every screen that is not one.
-WALK_ONLY=[{'ExplorationBegin':{'action':'DoNothing','next':[]}}]
+def quick_to_give_up():
+    """The node layout with the wait for an exploration screen cut from three times thirty seconds to one short look."""
+    return dict(node_layout(),timeout_seconds=0.3,recognition_attempts=1)
 
 
-class ScriptedBattleEntry:
-    """The screens before the exploration, each a few lines of text: the title screen, the lobby with its battle
-    entry, the battle menu with its entry for the exploration. A tap on a line's box moves on the way the game
-    does; from the exploration on, `pages` (EAB captures) are shown, one tap after another. `menu` replaces the
-    battle menu's lines; `stuck` keeps the screen it is on whatever is tapped."""
-
-    SCREENS={'title': [('Epic Seven',500,120),('Tap to start',540,470)],
-             'lobby': [('영웅',300,640),('전투',630,640),('상점',960,640)],
-             'battle': [('모험',300,200),('어비스',300,300),('차원탐사',900,200)],
-             'lobby_idle': [],   # the lobby after a while: its labels are hidden and only the picture is left
-             'blank': []}
-
-    def __init__(self,device,first='lobby',pages=(),prompt_taps=1,menu=None,stuck=False):
-        lines=dict(self.SCREENS)
-        if menu is not None: lines['battle']=menu
-        self.lines=lines
-        self.state=first; self.prompt_taps_left=prompt_taps; self.stuck=stuck
-        self.pages=list(pages) or [np.zeros((720,1280,3),dtype='uint8')]
-        self.page=0
-        self.screens={name:text_screen(rows,seed=90+index) for index,(name,rows) in enumerate(lines.items())}
-        device.shop=self
-
-    def line(self,screen,text):
-        """The box of one line on one of the screens."""
-        index=[row[0] for row in self.lines[screen]].index(text)
-        return self.screens[screen][1][index]
-
-    def render(self):
-        if self.state=='exploration': return self.pages[min(self.page,len(self.pages)-1)].copy()
-        return self.screens[self.state][0].copy()
-
-    def on_input(self,event):
-        if event[0]!='click': return
-        if self.state=='exploration':
-            self.page=min(self.page+1,len(self.pages)-1)
-            return
-        if self.stuck: return
-        if self.state=='lobby_idle':   # any tap brings the labels back
-            self.state='lobby'
-            return
-        point=event[1:3]
-        hit={row[0]:ScriptedShop.hit(point,box) for row,box in zip(self.lines[self.state],self.screens[self.state][1])}
-        if self.state=='title' and hit.get('Tap to start'):
-            if self.prompt_taps_left>1: self.prompt_taps_left-=1
-            else: self.state='lobby'
-        elif self.state=='lobby' and hit.get('전투'):
-            self.state='battle'
-        elif self.state=='battle' and any(hit[text] for text in hit if '차원' in text):
-            self.state='exploration'
-
-
-@unittest.skipUnless(np is not None and WHY is None,WHY or '.venv with maafw and numpy required')
+@unittest.skipUnless(np is not None and WHY is None,WHY or '.venv with numpy required')
 class ExplorationEntryTests(unittest.TestCase):
     def setUp(self):
-        self.tmp=tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup); self.root=Path(self.tmp.name)
-        # The exploration's own screens, as EAB captured them: the start screen, the node map, the shop, the summary.
-        self.start,self.map,self.shop,self.summary,self.after=(bgr(name) for name in (
-            'entry_after_defeat_live','boss_map_live','shop/shop_full','expedition_clear_summary_live','entry_after_defeat_live'))
-        self.engine=Engine(self.start); self.world=self.engine.device
+        self.tmp=tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup); root=Path(self.tmp.name)
+        self.engine=Engine(background())
         self.engine.resource.register_custom_action('GamePrepare',GamePrepare())
-        self.engine.resource.register_custom_action('ExplorationNavigate',ExplorationNavigate())
-        self.engine.resource.register_custom_action('ExplorationSlice',ExplorationSlice(data_dir=self.root,log_path=self.root/'eabmobile.log'))
-        self.journal=self.root/'config'/'eabmobile'/'journal.jsonl'
-        # The walk reads the screen, classifies it and taps the same text again after three; faster here.
-        for name,value in (('interval',0.25),('retap',0.5)):
-            patcher=patch.object(ExplorationNavigate,name,value); patcher.start(); self.addCleanup(patcher.stop)
-    def ocr(self):
-        return MaaOcr(lambda kind,param,image: self.engine.tasker.post_recognition(kind,param,image).wait().get().nodes[0].recognition)
-    def walk(self,first='lobby',pages=None,**options):
-        """The screens before the exploration, then `pages` (the start screen unless told otherwise)."""
-        world=ScriptedBattleEntry(self.world,first=first,pages=pages if pages is not None else [self.start],**options)
-        self.world.inputs=[]  # what a walk taps is counted from here
-        return world
-    def finished(self,job): job.wait(); return job.get()
-    def navigate(self):
-        return self.finished(self.engine.tasker.post_task('ExplorationNavigate',WALK_ONLY))
-    def finishes(self):
-        records=[json.loads(line) for line in self.journal.read_text(encoding='utf-8').splitlines()] if self.journal.exists() else []
-        return [(record['result']['state'],record['result']['reason']) for record in records if record.get('event')=='finish']
+        self.engine.resource.register_custom_action('ExplorationSlice',ExplorationSlice(data_dir=root,log_path=root/'eabmobile.log'))
+        self.log=root/'eabmobile.log'; self.device=self.engine.device
 
-    def test_the_korean_model_reads_the_lobby_s_battle_entry_and_the_menu_s_exploration_entry(self):
-        ocr=self.ocr(); world=self.walk()
-        for screen,expected in (('lobby',['영웅','전투','상점']),('battle',['모험','어비스','차원탐사'])):
-            image,boxes=world.screens[screen]
-            lines=ocr.lines(frame_of(image).image,model='ko')
-            self.assertEqual(sorted(squashed(line.text) for line in lines),sorted(expected),screen)
-            self.assertTrue(all(line.score>=0.9 for line in lines),[(line.text,line.score) for line in lines])
-            for line,box in zip(lines,boxes):
-                self.assertTrue(ScriptedShop.hit(line.center,box),(screen,line.text,line.box,box))  # a tap on the line's centre lands on it
+    def show(self,frames):
+        """The screens in order, one tap each (the last one stays)."""
+        self.frames=list(frames); self.index=0; self.device.frame=self.frames[0]
+        def on_input(event):
+            if event[0]=='click' and self.index<len(self.frames)-1:
+                self.index+=1; self.device.frame=self.frames[self.index]
+        self.device.on_input=on_input
 
-    def test_from_the_title_three_taps_on_read_text_and_then_the_exploration_s_own_screen(self):
-        world=self.walk('title')
-        self.assertTrue(self.navigate().status.succeeded)
-        self.assertEqual(world.state,'exploration')
-        clicks=self.world.clicks()
-        self.assertEqual(len(clicks),3,clicks)
-        for click,(screen,text) in zip(clicks,[('title','Tap to start'),('lobby','전투'),('battle','차원탐사')]):
-            self.assertTrue(ScriptedShop.hit(click,world.line(screen,text)),(click,screen,text))
+    def test_started_on_a_lobby_screen_nothing_is_tapped_and_the_run_says_what_to_open(self):
+        """The lobby with its battle entry, the screen the walk used to tap its way out of: nothing is tapped now."""
+        self.show([text_screen([('영웅',300,640),('전투',630,640),('상점',960,640)])[0]])
+        with patch.object(runner_module,'node_layout',quick_to_give_up):
+            detail=self.engine.run('ExplorationBegin',host('1'))
+        self.assertFalse(detail.status.succeeded,detail.status)
+        self.assertEqual(self.device.clicks(),[])
+        self.assertIn('[EAB] FAILED ERR_RECOGNITION',self.log.read_text(encoding='utf-8'))
+        self.assertIn('탐사 시작 화면',self.log.read_text(encoding='utf-8'))
 
-    def test_from_the_lobby_two_taps_and_from_the_battle_menu_one(self):
-        for first,count in (('lobby',2),('battle',1)):
-            with self.subTest(first=first):
-                world=self.walk(first)
-                self.assertTrue(self.navigate().status.succeeded)
-                self.assertEqual(world.state,'exploration'); self.assertEqual(len(self.world.clicks()),count,self.world.clicks())
-
-    def test_the_menu_s_entry_is_found_with_a_space_in_its_name_too(self):
-        world=self.walk('battle',menu=[('모험',300,200),('차원 탐사',900,200)])
-        self.assertTrue(self.navigate().status.succeeded)
-        self.assertEqual(world.state,'exploration'); self.assertEqual(len(self.world.clicks()),1)
-        self.assertTrue(ScriptedShop.hit(self.world.clicks()[0],world.line('battle','차원 탐사')))
-
-    def test_nothing_is_tapped_on_a_screen_of_the_exploration_s_own_however_it_is_titled(self):
-        """The start screen reads "차원탐사" (its title) and "탐사 시작": the walk must not take the title for the menu's entry."""
-        for name,page in (('start screen',self.start),('node map',self.map),('shop',self.shop),('summary',self.summary)):
-            with self.subTest(screen=name):
-                self.walk('exploration',pages=[page])
-                with self.assertLogs('eabmobile.entry',level='INFO') as captured:
-                    self.assertTrue(self.navigate().status.succeeded)
-                self.assertEqual(self.world.clicks(),[])
-                self.assertIn('차원탐사 화면입니다','\n'.join(captured.output))
-        # What the real start screen reads, so that the title is not taken on trust
-        self.assertIn('차원탐사',[squashed(line.text) for line in self.ocr().lines(self.start,model='ko')])
-
-    def test_the_walk_taps_the_same_text_again_while_the_screen_stays_and_at_most_three_times(self):
-        world=self.walk('lobby',stuck=True)
-        with patch.object(ExplorationNavigate,'timeout',5.0):
-            start=time.monotonic(); self.assertTrue(self.navigate().status.succeeded)
-        self.assertLess(time.monotonic()-start,20.0)
-        clicks=self.world.clicks()
-        self.assertEqual(len(clicks),3,clicks)
-        self.assertTrue(all(ScriptedShop.hit(click,world.line('lobby','전투')) for click in clicks),clicks)
-
-    def test_the_idle_lobby_is_woken_with_one_tap_in_the_middle_and_then_the_walk_goes_on(self):
-        """The lobby hides its labels after a while and shows only the picture; a tap brings them back."""
-        world=self.walk('lobby_idle')
-        with self.assertLogs('eabmobile.entry',level='INFO') as captured:
-            self.assertTrue(self.navigate().status.succeeded)
-        self.assertEqual(world.state,'exploration')
-        clicks=self.world.clicks()
-        self.assertEqual(clicks[0],(640,360),clicks)
-        for click,(screen,text) in zip(clicks[1:],[('lobby','전투'),('battle','차원탐사')]):
-            self.assertTrue(ScriptedShop.hit(click,world.line(screen,text)),(click,screen,text))
-        self.assertEqual(len(clicks),3,clicks)
-        self.assertIn('글자',( '\n'.join(captured.output)))
-    def test_the_idle_lobby_is_woken_at_most_three_times(self):
-        self.walk('lobby_idle',stuck=True)   # the labels never come back
-        with patch.object(ExplorationNavigate,'timeout',4.0):
-            self.assertTrue(self.navigate().status.succeeded)
-        self.assertEqual(self.world.clicks(),[(640,360)]*3,self.world.clicks())
-    def test_a_screen_with_text_that_leads_nowhere_gives_up_at_the_timeout_without_a_tap(self):
-        """A wake-up tap is for a screen without a single word; a menu whose entry for the exploration is missing
-        has text, and is left alone. Getting in is not what breaks a run: the slice that follows decides."""
-        world=self.walk('battle',menu=[('모험',300,200),('어비스',300,300)])
-        with patch.object(ExplorationNavigate,'timeout',1.0), self.assertLogs('eabmobile.entry',level='WARNING') as captured:
-            detail=self.navigate()
+    def test_started_on_the_start_screen_with_a_complete_party_the_run_enters_and_the_round_clears(self):
+        """EAB's start screen with the four classes recruited ("full_party"): nothing is recruited, the enter button
+        is tapped and the run goes on; a summary with three bosses is closed and the round is cleared (the one target)."""
+        start,summary,entry=capture('hero_selection/raw/full_party'),bgr('expedition_clear_summary_live'),bgr('entry_after_defeat_live')
+        self.show([start,summary,entry])   # closing the summary shows the exploration's entry screen again
+        detail=self.engine.run('ExplorationLaunch',host('1'))
         self.assertTrue(detail.status.succeeded,detail.status)
-        self.assertEqual(self.world.inputs,[]); self.assertEqual(world.state,'battle')
-        self.assertIn('1초 동안 차원탐사로 가는 길을 찾지 못했습니다','\n'.join(captured.output))
-    def test_a_screen_without_any_text_is_woken_and_then_the_walk_gives_up(self):
-        """The lobby's labels may be hidden (a picture without a word): the screen is tapped in the middle, at the
-        most three times; when nothing comes of it the walk gives up like on any other screen."""
-        self.walk('blank')
-        with patch.object(ExplorationNavigate,'timeout',5.0), self.assertLogs('eabmobile.entry',level='WARNING') as captured:
-            self.assertTrue(self.navigate().status.succeeded)
-        self.assertEqual(self.world.clicks(),[(640,360)]*3,self.world.clicks())
-        self.assertIn('5초 동안 차원탐사로 가는 길을 찾지 못했습니다','\n'.join(captured.output))
-
-    def test_the_whole_run_from_the_title_ends_target_reached(self):
-        """Three taps on read text, then exactly the run a summary that is already open gets."""
-        world=self.walk('title',pages=[self.summary,self.after])
-        detail=self.finished(self.engine.tasker.post_task('ExplorationLaunch',host('1')))
-        self.assertTrue(detail.status.succeeded,detail.status)
-        close=NodePerception().find(self.summary,'summary_close')
-        clicks=self.world.clicks()
-        self.assertEqual(len(clicks),4,clicks)
-        for click,(screen,text) in zip(clicks[:3],[('title','Tap to start'),('lobby','전투'),('battle','차원탐사')]):
-            self.assertTrue(ScriptedShop.hit(click,world.line(screen,text)),(click,screen,text))
-        self.assertEqual(clicks[3],centre(close))
-        self.assertEqual(self.finishes(),[('COMPLETED','TARGET_REACHED')])
-
-    def test_stop_during_the_walk_ends_the_task_and_nothing_is_sent_afterwards(self):
-        self.walk('title',prompt_taps=99)   # the prompt is tapped and stays: the lobby never comes
-        job=self.engine.tasker.post_task('ExplorationNavigate',WALK_ONLY)
-        for _ in range(4000):
-            if len(self.world.clicks())>=1: break
-            time.sleep(0.005)
-        requested=time.monotonic(); self.engine.tasker.post_stop().wait(); job.wait()
-        settled=time.monotonic(); sent=len(self.world.inputs); time.sleep(0.5)
-        self.assertEqual(len(self.world.inputs),sent)
-        self.assertLess(settled-requested,3.0)
-        self.assertFalse(self.engine.tasker.running)
-        self.assertTrue(all(ScriptedShop.hit(click,self.world.shop.line('title','Tap to start')) for click in self.world.clicks()))
-
-if __name__=='__main__': unittest.main()
+        enter=NodePerception().find(start,'enter'); close=NodePerception().find(summary,'summary_close')
+        self.assertEqual(self.device.clicks(),[centre(enter),centre(close)])
+        self.assertEqual(self.device.start_app_intents,['com.stove.epic7.google'])   # the game is brought to the front; where it is, is the player's
+        self.assertIn('[EAB] COMPLETED TARGET_REACHED',self.log.read_text(encoding='utf-8'))
 ```
 
 ### Task 32: 로비의 대기 상태, 잔액 자동 인식, 비밀상점 속도 (v0.2.2, 설계 18절)
@@ -17738,3 +17557,145 @@ if __name__=='__main__': unittest.main()
 **Files:**
 - Create: `host-overlay/patches/0004-eab-ui-no-reinstall.patch`
 - Modify: `tests/test_host_patches.py`, `resource-project/interface.json`
+
+### Task 45: 차원탐사, 로비에서 들어가는 길을 걷어내고 시작 화면에서 시작 (v0.2.13, 설계 24)
+
+사용자: "차원탐사는 설명을 바꾸고 로비에서 진입하는 기능 없앨려고해.. (경로가 알고보니 더복잡해서 . 설명을 탐사 시작이 보이는 상태에서 시작하도록 잘적어두면될듯?)"
+
+**결정 (설계 24).** 31작업(v0.2.1)의 `ExplorationNavigate`를 없앤다. 원본 EAB도 이 화면을 사용자가 직접 연다. 실행부의 첫 확인(탐사 시작 화면·노드 지도·진행 중인 노드 화면이면 바로 시작)은 그대로 두고, 그 밖의 화면이면 3×30초 뒤 열어 둘 화면을 말하며 끝난다. 설명(작업·프리셋·환영 메시지)을 "탐사 시작 화면을 직접 열어 두세요"로 바꾼다.
+
+**파일.**
+- `resource-project/resource/pipeline/exploration.json`: `ExplorationNavigate` 노드를 지우고 `ExplorationLaunch` → `ExplorationBegin`.
+- `eabmobile/maa/entry.py`: `ExplorationNavigate`와 그 임포트, 모듈 문서. `maa/action.py`·`agent/main.py`: 등록.
+- `eabmobile/entry.py`: 규칙 4개(`battle_point`·`exploration_point`·`shows_exploration_start`·`exploration_next_tap`)와 상수 5개.
+- `exploration/runner.py`: 첫 확인이 시간 초과하면 `탐사 시작 화면이 아닙니다. …`로. `exploration/progression.py`·`recruitment.py`: 문서.
+- `resource-project/interface.json` v0.2.13: 설명 세 곳, 환영 메시지의 옛 문구 둘.
+- 테스트: `tests/test_entry.py`(진입 규칙 8개 지움), `tests/test_resources.py`(3개 고침), `tests/test_node_flow.py`(1개 더), `tests/maaengine/test_exploration_entry.py`(새로 씀, 2개).
+
+**테스트 먼저.** 자원 3개·흐름 1개·엔진 2개가 구현 전에 실패하는 것을 보았다. 실행 중 찾은 것: EAB의 `entry_after_defeat_live.png`는 영웅이 다 갖춰지지 않은 시작 화면 → 테스트에는 `full_party.png`.
+
+**확인.** 표준 라이브러리 518개(339개 실행), 실제 엔진 518개 전부 통과. 에뮬레이터: 로비에서 105초 동안 누르기 0회, 1분 38초 만에 새 메시지로 실패; 정산 화면에서 `[차원탐사, 완료, 11초]`. APK v0.2.13 171.0MB. 미검증: 실기기에서 `StartApp`이 떠 있는 탐사 시작 화면을 그대로 두는지.
+
+**문서.** `README.md`, `docs/SPECIFICATION.md`(v0.2.13 항목, FR-03 시작 화면), `docs/BUILD.md`(스크립트 표, "차원탐사는 탐사 시작 화면에서 시작한다", 사용 방법 7), `docs/TEST_REPORT.md`, 설계 24.
+
+**Files:**
+- Modify: `resource-project/resource/pipeline/exploration.json`, `resource-project/agent/eabmobile/maa/entry.py`, `resource-project/agent/eabmobile/maa/action.py`, `resource-project/agent/main.py`, `resource-project/agent/eabmobile/entry.py`, `resource-project/agent/eabmobile/exploration/runner.py`, `resource-project/agent/eabmobile/exploration/progression.py`, `resource-project/agent/eabmobile/exploration/recruitment.py`, `resource-project/interface.json`, `tests/test_entry.py`, `tests/test_resources.py`, `tests/test_node_flow.py`, `tests/maaengine/test_exploration_entry.py`
+
+### Task 46: 릴리스 빌드와 README (v0.2.14, 설계 25)
+
+사용자: "릴리즈 빌드도 해주고 리드미 이제 정리하자. 설명에 실기기 써도 된다고 써놨도 될거같아 내가 테스트 다했으니까 그리고 리드미에다가 설치법은 1. Shizuku 설치 2. Install with Option으로 apk 설치한다고도 적어놓으면 될거 같고 최소한 EAB와 MAA 사용했으니까 깃허브 링크도 해주자"
+
+**결정 (설계 25).** 호스트가 이미 갖고 있는 `assembleRelease`(R8, keep 검사)와 키스토어 환경변수 서명을 쓴다. 서명 키는 첫 `--release`에서 `~/.cache/eab-mobile/keystore/`에 자동으로 만들고 프로젝트 밖에 두며(커밋될 수 없게 `.gitignore`에도 적음) 암호는 무작위다. 디버그 키로 서명해 덮어쓰는 쪽은 버렸다(디버그 키는 기계마다 다르고 비밀이 아니다). 앱 버전 표기는 `interface.json`의 버전. 환영 문구와 README에 "실기기에서 테스트했습니다"라고 적는다.
+
+**파일.**
+- `scripts/build_android.sh`: `--release`(기본 debug) → `assemble$TASK`, `release_signing`(키스토어·`signing.properties` 생성, 환경변수로 전달), `build.versionName`, 기록에 `variant`·`version_name`·`signing_cert_sha256`, 종류별 `build-versions-<variant>.txt`.
+- `resource-project/interface.json` v0.2.14: 환영 첫 줄.
+- `.gitignore`: 서명 재료.
+- `README.md`: GitHub용으로 다시 씀(설치 1. Shizuku 2. Install with Option, 함께 쓰는 오픈소스 링크).
+- `tests/test_build_script.py`(새 파일, 6개), `tests/test_readme.py`(새 파일, 5개), `tests/test_resources.py`(환영 문구).
+
+**테스트 먼저.** 열한 개가 구현 전에 실패하는 것을 보였다.
+
+**확인.** 표준 라이브러리 528개(349개 실행), 실제 엔진 전부 통과. 릴리스 APK 90.7MB(2분 16초): 서명 v2, `versionName=0.2.14`, 디버그 아님, 에이전트·인터페이스·파이프라인이 소스와 같음. 에뮬레이터: 디버그 위에는 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, 삭제 후 설치 → Shizuku 권한 → Ready → "게임 실행" 완료 4초, 차원탐사 완료 10초, 홈 버전 0.2.14. 디버그 빌드도 다시 빌드해 확인. 미검증: 실기기의 릴리스 빌드.
+
+**문서.** `README.md`, `docs/SPECIFICATION.md`(v0.2.14 항목), `docs/BUILD.md`(빌드 결과 표, "릴리스 빌드", 설치), `docs/TEST_REPORT.md`, 설계 25.
+
+**Files:**
+- Create: `tests/test_build_script.py`, `tests/test_readme.py`
+- Modify: `scripts/build_android.sh`, `resource-project/interface.json`, `.gitignore`, `tests/test_resources.py`
+
+<!-- file: tests/test_build_script.py -->
+```python
+"""scripts/build_android.sh builds a debug APK by default and a signed release APK with `--release` (v0.2.14).
+The release keystore is made on first use outside the project — in the build root next to the host checkout —
+with a random password, so that it can never be committed; the app shows this project's version, not the host's.
+Text checks on the script (the build itself is docs/BUILD.md and docs/TEST_REPORT.md)."""
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = (ROOT / 'scripts' / 'build_android.sh').read_text(encoding='utf-8')
+
+
+class ReleaseBuild(unittest.TestCase):
+    def test_the_first_argument_chooses_the_variant_and_debug_is_the_default(self):
+        self.assertIn('--release)', SCRIPT)
+        self.assertIn('VARIANT=debug', SCRIPT)
+        self.assertIn('":app:assemble$TASK"', SCRIPT)
+
+    def test_the_release_keystore_is_made_on_first_use_outside_the_project(self):
+        """Inside the project it could be committed, and whoever holds it could sign an update."""
+        self.assertIn('KEYSTORE_DIR="$BUILD_ROOT/keystore"', SCRIPT)
+        self.assertIn('keytool', SCRIPT)
+        self.assertIn('-genkeypair', SCRIPT)
+        self.assertIn('secrets.token_urlsafe', SCRIPT)   # the password is nobody's to guess or reuse
+        self.assertNotIn('$ROOT/keystore', SCRIPT)
+
+    def test_the_release_is_signed_through_the_host_s_own_signing_settings(self):
+        for name in ('KEYSTORE_PATH', 'KEYSTORE_PASSWORD', 'KEY_ALIAS', 'KEY_PASSWORD'):
+            self.assertIn(name, SCRIPT)
+
+    def test_the_app_shows_this_project_s_version(self):
+        self.assertIn('build.versionName=', SCRIPT)   # the host reads it from local.properties
+        self.assertIn('interface.json', SCRIPT)
+
+    def test_the_build_record_names_the_variant_and_the_signing_certificate(self):
+        self.assertIn('variant=$VARIANT', SCRIPT)
+        self.assertIn('signing_cert_sha256=', SCRIPT)
+        self.assertIn('version_name=$VERSION_NAME', SCRIPT)
+        self.assertIn('build-versions-$VARIANT.txt', SCRIPT)   # one record per kind: a debug build after a release must not erase the release's
+
+
+if __name__ == '__main__':
+    unittest.main()
+```
+<!-- file: tests/test_readme.py -->
+```python
+"""README.md is what a visitor to the GitHub repository reads first (v0.2.14): what the app is and that it spends
+real money, how to install it in the two steps the user named, where to start each script, how to build, and the
+projects it stands on, linked. It no longer calls the real device untested: the user has tested every script there."""
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+README = (ROOT / 'README.md').read_text(encoding='utf-8')
+
+
+class Readme(unittest.TestCase):
+    def lines(self):
+        return [line for line in README.splitlines()]
+
+    def test_installation_is_shizuku_first_then_the_apk_with_install_with_option(self):
+        lines = self.lines()
+        first = [i for i, line in enumerate(lines) if line.startswith('1.') and 'Shizuku' in line]
+        second = [i for i, line in enumerate(lines) if line.startswith('2.') and 'Install with Option' in line]
+        self.assertEqual((len(first), len(second)), (1, 1), (first, second))
+        self.assertLess(first[0], second[0])
+        self.assertTrue(any('https://github.com/RikkaApps/Shizuku' in line for line in lines))
+
+    def test_it_says_the_scripts_were_tested_on_a_real_device_and_no_longer_the_opposite(self):
+        self.assertIn('실기기', README)
+        for stale in ('아직 실기기에서 검증하지 않았', '실험 단계입니다', '실제 기기에서의 동작은 아직 검증 중'):
+            self.assertNotIn(stale, README)
+
+    def test_the_projects_it_stands_on_are_linked(self):
+        for url in ('https://github.com/pelierze/EAB',
+                    'https://github.com/MaaAssistantArknights/MaaFramework',
+                    'https://github.com/Aliothmoon/MaaFwApp'):
+            self.assertIn(url, README)
+
+    def test_it_names_both_apks_and_the_release_build(self):
+        self.assertIn('app-release.apk', README)
+        self.assertIn('app-debug.apk', README)
+        self.assertIn('build_android.sh --release', README)
+
+    def test_every_script_says_where_it_must_be_started(self):
+        """The secret shop walks in by itself; the penguin run and the exploration are started on screens the
+        player opens (v0.2.13: the exploration's start screen)."""
+        self.assertIn('펭귄 둥지', README)
+        self.assertIn('탐사 시작 화면', README)
+
+
+if __name__ == '__main__':
+    unittest.main()
+```

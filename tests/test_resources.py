@@ -131,6 +131,8 @@ class Resources(unittest.TestCase):
         self.assertEqual((by_name['PenguinRun']['entry'],by_name['PenguinRun']['label']),('PenguinPrepare','펭귄런'))
         self.assertIn('스티그마',by_name['PenguinRun']['description'])
         self.assertTrue(any('스크립트 목록' in line for line in pi['welcome']))
+        # v0.2.14: the user has tested every script on a real device; the first line says so and no longer calls the build experimental.
+        self.assertIn('실기기',pi['welcome'][0]); self.assertNotIn('검증 중',pi['welcome'][0]); self.assertNotIn('실험 단계',pi['welcome'][0])
         # The steps must say what the app does by itself now: tapping "Tap" into the lobby, walking into the secret shop.
         self.assertTrue(any('Tap' in line and '로비' in line for line in pi['welcome']))
         self.assertIn('로비',by_name['SecretShop']['description'])

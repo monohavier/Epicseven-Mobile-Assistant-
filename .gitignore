@@ -6,3 +6,8 @@ dist/
 .venv/
 .backup/
 .DS_Store
+# 서명 키는 저장소 밖(~/.cache/eab-mobile/keystore)에 두지만, 실수로 들어와도 커밋되지 않게
+*.jks
+*.keystore
+keystore/
+signing.properties

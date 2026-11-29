@@ -1,82 +1,95 @@
-# EAB Mobile Prototype · v0.2.12
+# 에픽세븐 어시스턴트 · Epicseven Mobile Assistant
 
-에픽세븐 EAB의 Android 포팅 프로젝트입니다. **APK에는 실제 재화를 소비하는 비밀상점 자동화와 펭귄런(실험), 차원탐사가 들어 있습니다.** 아직 실기기에서 검증하지 않았으므로 최소 지출로 한 번만 시험하세요. 보호 기능 우회는 구현하지 않습니다.
+에픽세븐(Epic Seven) 자동화 봇 [EAB](https://github.com/pelierze/EAB)를 안드로이드 앱으로 옮긴 비공식 앱입니다. [MaaFwApp](https://github.com/Aliothmoon/MaaFwApp)를 바탕으로 [MaaFramework](https://github.com/MaaAssistantArknights/MaaFramework)로 돌아가고, 게임은 폰 화면이 아니라 앱 안의 **가상 화면(미리보기)**에 뜹니다. 스크립트마다 실행 버튼이 하나씩 있고, 구성 만들기는 필요 없습니다.
+
+> [!WARNING]
+> 실제 재화를 소비합니다. 비밀상점은 하늘석과 골드를, 펭귄런은 스티그마를, 차원탐사는 파편을 씁니다. 게임 운영정책상 자동화는 계정 제재의 사유가 될 수 있습니다. 보호 기능 우회는 구현하지 않습니다.
+
+네 스크립트 모두 **실기기에서 테스트했습니다**(한국어 클라이언트). 현재 버전 v0.2.14.
+
+## 기능
+
+| 스크립트 | 하는 일 | 시작하기 전에 | 옵션 |
+|---|---|---|---|
+| **게임 실행** | 미리보기에 게임을 띄우고, 타이틀 화면의 **Tap** 문구를 눌러 로비까지 들어간다 | — | 없음 |
+| **비밀상점 자동 구매** | 게임이 타이틀·로비·상점 어디에 있든 화면의 글자를 읽어 비밀상점까지 들어간 뒤, 원하는 상품을 사고 목록을 갱신한다 | — | 갱신 횟수, 무료 갱신만 |
+| **펭귄런** | 상점의 펭귄 둥지에서 펭귄 알을 최대 수량(50)씩 산다 | 미리보기에서 **펭귄 둥지 탭**을 직접 연다 | 구매 횟수 |
+| **차원탐사** | 영웅 4명을 영입하고(이미 영입했으면 건너뛴다) 노드를 골라 들어가며, 목표 완주 횟수만큼 반복한다 | 미리보기에서 **차원탐사 시작 화면**(탐사 시작 버튼이 보이는 화면)을 직접 연다 | 직업별 영웅·랭크업 우선순위 등 11개 |
+
+- 비밀상점의 골드·하늘석 한도는 따로 정하지 않습니다. 앱이 비밀상점 화면 위쪽의 잔액을 읽어 그 안에서만 씁니다.
+- 차원탐사는 로비에서 들어가는 길을 누르지 않습니다. 탐사 시작 화면이 아니면 약 90초를 기다린 뒤 아무것도 누르지 않고 실패로 끝납니다.
+- 앱은 **홈·작업·설정** 세 탭이며 한국어입니다. 예약 탭, 업데이트, 백업 같은 쓰지 않는 화면은 뺐습니다.
+
+## 요구 사항
+
+- Android 10 이상, arm64 기기 (백그라운드 모드가 가상 디스플레이를 씁니다)
+- [Shizuku](https://github.com/RikkaApps/Shizuku)
+- 화면 해상도는 1280×720로 고정돼 있습니다 (인식이 그 크기로 됩니다). 폰 화면 자체는 어떤 해상도든 됩니다.
+
+## 설치
+
+1. [Shizuku](https://github.com/RikkaApps/Shizuku)를 설치하고 실행합니다. 무선 디버깅으로 직접 시작하거나, 컴퓨터에 연결해 시작할 수 있습니다 ([Shizuku 사용 방법](https://github.com/RikkaApps/Shizuku/wiki)).
+2. **Install with Option**으로 APK를 설치합니다. APK는 [Releases](https://github.com/monohavier/Epicseven-Mobile-Assistant-/releases)의 `app-release.apk`입니다.
+
+처음 실행하면 홈 탭에서 Shizuku 권한을 허용합니다. 실행 모드는 **백그라운드 모드**로 둡니다. 언어는 설정 탭에서 고르며, 시스템 언어가 한국어면 기본이 한국어입니다.
 
 ## 사용 방법
 
-앱 UI는 한국어다(시스템 언어가 한국어일 때). 자세한 것은 `docs/BUILD.md`의 "사용 방법".
+작업 탭에서 스크립트 행의 **옵션**을 정한 뒤 행의 **실행**을 누릅니다. 멈추려면 **중지**를 누릅니다. 다른 스크립트가 실행 중일 때는 그 스크립트의 중지만 누를 수 있습니다.
 
-1. Shizuku 권한 허용, 실행 모드는 백그라운드, 해상도는 720P.
-2. 작업 탭의 스크립트 목록에서 **게임 실행**의 실행 버튼. 게임은 앱 안 **미리보기**에 뜨고, 타이틀 화면의 **Tap** 문구를 앱이 눌러 **로비**까지 들어간다.
-3. **비밀상점 자동 구매**의 실행 버튼. 게임이 타이틀·로비·상점 어디에 있든 앱이 화면의 글자를 읽어 **비밀상점까지 들어간 뒤** 산다. 로비에 잠시 두면 글자가 사라지는데, 그런 화면에서는 가운데를 한 번 눌러 글자를 되살린다(v0.2.2). 펭귄런은 미리보기에서 상점의 **펭귄 둥지 탭**을 직접 연 뒤 실행한다.
-4. **차원탐사**의 실행 버튼. 게임이 타이틀·로비·전투 메뉴·탐사 화면 어디에 있든 앱이 화면의 글자를 읽어 **전투 → 차원탐사까지 들어간 뒤** 시작한다(v0.2.1). 네 영웅을 영입하고(이미 영입했으면 건너뛴다) 노드를 골라 들어가며, 목표 완주 횟수만큼 반복한다. 난이도는 게임에 지금 설정된 것을 쓴다.
-5. 멈추려면 중지.
+- **게임 실행**을 먼저 누르면 미리보기에 게임이 뜨고 로비까지 들어갑니다.
+- 펭귄런과 차원탐사는 위 표의 "시작하기 전에"대로 미리보기에서 직접 화면을 연 뒤 실행합니다.
+- 실패로 끝나면 작업 탭의 **로그** 버튼으로 이유를 볼 수 있습니다. 무엇을 소비하는 스크립트는 결과를 확인하지 못하면 다시 누르지 않고 멈춥니다.
+- 로비에 잠시 두면 글자가 사라지고 그림만 남습니다. 비밀상점 진입 중에는 앱이 화면 가운데를 한 번 눌러 글자를 되살립니다.
 
-스크립트마다 버튼이 따로 있어서 구성 만들기나 작업 추가는 필요 없습니다.
+자세한 설명과 스크린샷은 [`docs/BUILD.md`](docs/BUILD.md)의 "사용 방법"에 있습니다.
 
-앱은 **홈·작업·설정** 세 탭입니다(v0.2.4). 예약 탭, 작업 추가·구성 선택 단추, 작업 행의 이름 바꾸기·복제·제거·순서 바꾸기, 홈의 업데이트(소스·MirrorChyan CDK·채널·확인), 설정의 업데이트·백업 및 복원은 화면에서 뺐고, 시작할 때 업데이트 확인도 하지 않습니다.
+## 업데이트
 
-옵션을 먼저 정합니다. 비밀상점은 행의 **옵션** 버튼에서 구매 대상(체크박스)과 갱신 횟수, 무료 갱신만을 정합니다. 하늘석 상한·골드 상한·구매 확인 횟수는 없습니다(v0.2.2). 골드와 하늘석 잔액은 앱이 비밀상점 화면 위쪽에서 읽어 그 안에서만 쓰고, 못 읽으면 사지 않고 멈춘다. 펭귄런은 같은 자리에서 구매 횟수(기본 10)를 정합니다. 펭귄런은 스티그마를 소비합니다. 차원탐사는 같은 자리에서 직업별 영웅(기사·전사·정령사·도적)과 직업별 랭크업 우선순위(1~4순위·제외), 코스트 초과 시 대체 영웅 자동 영입, 미래 투자만 구매, 목표 완주 횟수(기본 1)를 정한다(원본 EAB의 옵션 그대로). 차원탐사는 상점에서 미래 투자를 살 때 파편을 소비한다.
+같은 서명 키로 만든 릴리스끼리는 그냥 덮어설치됩니다(옵션과 설정은 유지). 디버그 빌드에서 릴리스로 옮길 때는 서명이 달라 먼저 삭제해야 합니다.
 
-## 구성
+## 직접 빌드
+
+JDK 17, Android SDK(platform·build-tools·NDK·CMake), Python 3.12 이상(또는 3.11.4 이상)이 필요합니다. 준비는 [`docs/BUILD.md`](docs/BUILD.md)를 보세요.
+
+```bash
+bash scripts/build_android.sh              # dist/app-debug.apk (디버그 서명)
+bash scripts/build_android.sh --release    # dist/app-release.apk (R8 축소, 릴리스 서명)
+```
+
+릴리스 서명 키는 첫 `--release` 빌드 때 `~/.cache/eab-mobile/keystore/`에 자동으로 만들어집니다. 프로젝트 폴더 밖에 두는 이유는 커밀될 수 없게 하기 위해서이며, **이 키를 잃으면 덮어설치되는 업데이트를 만들 수 없으니 백업해 두세요.** 다른 컴퓨터에서 같은 키로 빌드하려면 그 폴더의 `release.jks`와 `signing.properties`를 옮기면 됩니다.
+
+### 테스트
+
+```bash
+python3 -m unittest discover -s tests -v          # 표준 라이브러리만
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+EAB_CHECKOUT=/path/to/EAB .venv/bin/python -m unittest discover -s tests -v   # 실제 MaaFramework 엔진 포함
+```
+
+차원탐사 재생 시험은 [pelierze/EAB](https://github.com/pelierze/EAB) 체크아웃의 실제 화면이 필요합니다(`EAB_CHECKOUT` 없이는 건너뜁니다).
+
+## 프로젝트 구성
 
 | 위치 | 내용 |
 |---|---|
-| `resource-project/agent/eabmobile/` | 프로덕션 코드. 기기 무관 코어(상태머신·거래 저널·한도·세션 기반·상점·펭귄 러너·차원탐사 모집·노드 진행·이벤트 흐름)와 MaaFramework 어댑터(진입, OCR, NumPy 매칭, 화면 분류) |
-| `resource-project/resource/` | PI 파이프라인, EAB에서 변환한 상점·펭귄·차원탐사 템플릿과 배치, MaaFramework OCR 모델(PP-OCRv4 영어·한국어) |
-| `resource-project/interface.json` | Project Interface V2 작업·옵션 |
-| `resource-project/agent/engine.py`, `demo/` | 기존 모의 시뮬레이터와 브라우저 데모 (Android UI와 별개) |
-| `scripts/build_android.sh`, `upstream.lock` | 고정 버전 APK 빌드 |
-| `host-overlay/` | 호스트 앱 UI의 한국어 번역, 언어 메뉴·스크립트 패널 패치, 런처 아이콘 (빌드 때 호스트에 적용했다가 원복) |
-| `tools/` | 템플릿 변환, 런처 아이콘 생성, OpenCV 대조, 계획 추출 |
+| `resource-project/agent/eabmobile/` | 자동화 본체 (Python). 상점·펭귄런·차원탐사 러너와 MaaFramework 어댑터 |
+| `resource-project/resource/` | 파이프라인, EAB에서 변환한 템플릿, OCR 모델(PP-OCRv4 한국어·영어) |
+| `resource-project/interface.json` | 작업·옵션 정의 (Project Interface V2) |
+| `host-overlay/` | 호스트 앱의 한국어 번역, 화면 패치, 런처 아이콘, 스크립트 패널 |
+| `scripts/build_android.sh` | APK 빌드 (고정 버전의 호스트·프레임워크 위에 얹음) |
+| `tests/`, `tools/` | 테스트, 템플릿 변환·아이콘 생성 도구 |
+| `docs/` | 명세, 빌드·설치, 검증 결과, 설계와 구현 계획 |
 
-## 테스트
+## 함께 쓰는 오픈소스
 
-```bash
-python3 -m unittest discover -s tests -v          # 표준 라이브러리만: 535개 중 346개 실행 (실제 엔진 테스트는 건너뜀)
+- [EAB](https://github.com/pelierze/EAB) — 자동화 로직과 템플릿의 원본 (Epic Seven Assistant Bot)
+- [MaaFramework](https://github.com/MaaAssistantArknights/MaaFramework) — 이미지 인식·입력 제어 프레임워크 (MAA)
+- [MaaFwApp](https://github.com/Aliothmoon/MaaFwApp) — 안드로이드 호스트 앱
+- [MaaAgentCoreAndroid](https://github.com/Aliothmoon/MaaAgentCoreAndroid) — 안드로이드용 Python 에이전트 런타임
+- [Shizuku](https://github.com/RikkaApps/Shizuku) — 권한 있는 프로세스 실행
+- [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) — PP-OCRv4 글자 인식 모델
 
-python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
-EAB_CHECKOUT=/path/to/EAB .venv/bin/python -m unittest discover -s tests -v   # 실제 MaaFramework 엔진 포함: 535개 전부
-# 차원탐사 재생 시험은 pelierze/EAB 체크아웃의 실제 화면이 필요하다 (EAB_CHECKOUT 없이는 건너뜀)
-```
+## 라이선스
 
-## 모의 데모
-
-Python 3.10 이상, 외부 패키지 불필요.
-
-```bash
-python3 demo/server.py
-```
-
-브라우저에서 http://127.0.0.1:8765 접속. 루프백에서만 수신하고 실제 게임과 연동하지 않습니다.
-
-## Android APK
-
-JDK 17, Android SDK, Python 3.12 이상(또는 3.11.4 이상)이 필요합니다. 준비와 설치 방법은 `docs/BUILD.md`.
-
-```bash
-export JAVA_HOME=/opt/homebrew/opt/openjdk@17
-export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
-bash scripts/build_android.sh
-adb install -r dist/app-debug.apk
-```
-
-빌드 결과와 버전은 `dist/`에 기록됩니다. v0.1.5부터는 이전 빌드 위에 `adb install -r`로 덮어설치할 수 있습니다(설정은 유지, 바뀐 리소스만 다시 풀림).
-
-APK는 `dist/app-debug.apk`(v0.2.12, 171.0MB). 검증 범위와 미검증 항목은 `docs/TEST_REPORT.md`.
-
-## 문서
-
-- `docs/SPECIFICATION.md`: 개발 명세서 v1.2
-- `docs/EAB_INVENTORY.md`: EAB 원본 감사 (기능·의존성·알고리즘)
-- `docs/BUILD.md`: 빌드, 설치, 실기기 체크리스트
-- `docs/TEST_REPORT.md`: 검증 결과와 미검증 항목
-- `docs/REVIEW.md`: 명세 v1.0 → v1.1 리뷰 기록
-- `docs/UPSTREAM.md`: 참조 저장소와 라이선스
-- `docs/EAB_EXPLORATION_AUDIT.md`: EAB 차원탐사 읽기 전용 감사
-- `docs/superpowers/specs/2026-11-27-m1-foundation-design.md`: 설계 (1~14절 기반·비밀상점·펭귄런, 15절 차원탐사, 16절 v0.1.6)
-- `docs/superpowers/plans/2026-11-27-m1-foundation.md`: 구현 계획 (코드 포함)
-
-## 라이선스와 운영정책
-
-EAB에서 파생한 로직과 템플릿은 GPL-3.0-only입니다 (`resource-project/LICENSE`). 호스트와 프레임워크의 라이선스와 고지 의무는 `docs/UPSTREAM.md`를 참조하세요. 개인 계정 및 게임 재화를 사용한 자동화는 운영정책상 제재 또는 손실 위험이 있습니다.
+EAB에서 파생한 로직과 템플릿은 GPL-3.0-only입니다 (`resource-project/LICENSE`). 호스트와 프레임워크의 라이선스와 고지 의무는 [`docs/UPSTREAM.md`](docs/UPSTREAM.md)를 보세요. 이 앱은 비공식 앱이며, 게임사와 EAB·MAA 개발자에게는 속하지 않습니다.

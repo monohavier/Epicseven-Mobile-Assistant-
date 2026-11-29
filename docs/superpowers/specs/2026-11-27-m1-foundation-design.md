@@ -1001,3 +1001,33 @@ v0.1.4까지는 빌드를 올릴 때마다 "기존 앱을 먼저 삭제"라고 �
 | 리소스 다시 풀기 | 넷째 패치 `0004-eab-ui-no-reinstall.patch`(2줄): `SettingsScreen.kt`의 `PiSection(onIntent)` 호출과 `SettingSearch.kt`의 항목. 섹션에는 그 한 줄만 있었다. 리소스는 아카이브 CRC가 바뀌면 저절로 다시 풀린다(v0.1.5) |
 | 검증 | `tests/test_flow_timing.py` 8개 더(바로 뒤의 확인, 이어지는 확인, 입력 뒤, 잠 뒤, 판정 불일치, 판정 불가, 느린 판정, 로그 줄), 실제 엔진 재생 1개(같은 입력, 더 적은 읽기), 패치 테스트 3개 더(넷째 패치·네 개 순서 적용). 에뮬레이터: 설정 맨 아래까지 "프로젝트 리소스" 없음 |
 | 미검증 | 실기기의 재사용 수(느린 판정으로 0일 수 있다: 로그의 `재사용`이 알려준다)와 흔들림의 단계 |
+
+## 24. 차원탐사: 로비에서 들어가는 길을 걷어내다 (v0.2.13)
+
+사용자: "차원탐사는 설명을 바꾸고 로비에서 진입하는 기능 없앨려고해.. (경로가 알고보니 더복잡해서 . 설명을 탐사 시작이 보이는 상태에서 시작하도록 잘적어두면될듯?)"
+
+| | 내용 |
+|---|---|
+| 배경 | 17절(v0.2.1)에서 로비의 "전투" → 전투 메뉴의 "차원탐사"를 화면의 글자로 읽어 들어가는 `ExplorationNavigate`를 두었다. 사용자가 실제 게임에서 보니 그 길이 모델보다 복잡하다. 원본 EAB는 이 화면을 사용자가 직접 연다 |
+| 후보 | A. 진입을 옵션으로 두고 기본은 끈다: 원본 EAB에 없는 옵션이고(옵션은 원본과 같게 둔다는 원칙), 길이 복잡하면 켰을 때 틀리는 것은 마찬가지 → 버림. **B. (택) 걷어내고 설명으로 한다**: 노드·액션·등록·규칙을 지우고, 작업·프리셋 설명과 환영 메시지에 "탐사 시작 화면을 직접 열어 두세요"라고 쓴다. 실패 때의 메시지도 같은 말을 하게 한다 |
+| 지운 것 | `pipeline/exploration.json`의 `ExplorationNavigate` 노드(`ExplorationLaunch` → `ExplorationBegin`), `maa/entry.py`의 `ExplorationNavigate`, `maa/action.py`·`agent/main.py`의 등록, 순수 규칙 `battle_point`·`exploration_point`·`shows_exploration_start`·`exploration_next_tap`과 상수 다섯. 테스트: 순수 규칙 8개, 실제 엔진 진입 12개 → 새 엔진 테스트 2개 |
+| 남은 것 | 실행부의 첫 확인(탐사 시작 화면·노드 지도·진행 중인 노드 화면이면 바로 시작)은 v0.2.0 그대로. `exploration_screen`은 실행부만 쓴다. 탐사 중이던 노드에서 멈춘 실행을 이어 가는 길도 그대로 |
+| 메시지 | 탐사 화면이 아닌 채로 3×30초가 지나면 `탐사 시작 화면이 아닙니다. 차원탐사 시작 화면("탐사 시작" 버튼이 보이는 화면)을 미리보기에 열어 둔 뒤 실행해 주세요.`(`ERR_RECOGNITION`). 전엔 "현재 탐사 화면 안정화 대기 (3/3): 대기 시간 초과. 화면 또는 대상 영웅을 확인해 주세요."였다 |
+| 설명 | 작업 설명·프리셋 설명·환영 메시지 4번: 시작 전에 탐사 시작 화면을 직접 열어 두고, 로비에서 들어가는 길은 누르지 않으며, 그 밖의 화면이면 약 90초 뒤 아무것도 누르지 않고 실패로 끝난다. 환영 메시지의 옛 문구 둘(해상도를 720P로 두라 — v0.2.10부터 고정, 비밀상점 옵션에 "구매 대상" — v0.2.2부터 갱신 횟수만)도 고쳤다 |
+| 검증 | 순수 규칙(진입 규칙 없음), 자원(파이프라인에 노드 없음·등록 목록·설명 세 곳에 "탐사 시작"과 "직접"이 있고 "전투 메뉴"이 없음), 흐름(탐사 화면 아님 → 입력 0, 열어 둘 화면을 말하며 끝남), 실제 엔진(로비 글자 화면 → 입력 0·메시지; EAB의 영입 완료 시작 화면 `full_party.png` → 입장 → 정산 닫기 → `COMPLETED TARGET_REACHED`). 에뮬레이터: 가짜 게임이 로비 → 105초 동안 StubTap 0회, 1분 38초 만에 새 메시지로 실패; 정산 화면 → 닫기 1회, `[차원탐사, 완료, 11초]` |
+| 미검증 | 실기기에서 "게임이 이미 탐사 시작 화면에 떠 있는 상태에서 실행"할 때 `StartApp`이 화면을 그대로 두는지(에뮬레이터의 가짜 게임은 StartApp에 첫 화면으로 되돌아가는 습성이 있어 이 경로는 데스크톱 실제 엔진으로만 봤다) |
+
+## 25. 릴리스 빌드와 README (v0.2.14)
+
+사용자: "릴리즈 빌드도 해주고 리드미 이제 정리하자. 설명에 실기기 써도 된다고 써놔도 될거같아 내가 테스트 다했으니까 그리고 리드미에다가 설치법은 1. Shizuku 설치 2. Install with Option으로 apk 설치한다고도 적어놓으면 될거 같고 최소한 EAB와 MAA 사용했으니까 깃허브 링크도 해주자"
+
+| | 내용 |
+|---|---|
+| 상황 | 프로젝트가 git 저장소가 됐다(초기 커밋, GitHub 원격 `monohavier/Epicseven-Mobile-Assistant-`). 커밋·푸시는 요청받지 않아 하지 않는다. 지금까지 `dist/app-debug.apk`만 있었다 |
+| 호스트에 있는 것 | `AndroidApplicationConventionPlugin`: `assembleRelease`는 R8(`proguard-android-optimize` + keep 규칙 검사 `verifyReleaseR8Keeps`)이고, 키스토어를 환경변수 `KEYSTORE_PATH`·`KEYSTORE_PASSWORD`·`KEY_ALIAS`·`KEY_PASSWORD`로 주면 `signingConfigs.release`로 서명한다. 버전 이름은 `build.versionName`(`local.properties`)으로 고정할 수 있다(없으면 호스트의 git describe → `0.2.3-alpha.113`) |
+| 후보 | A. 릴리스를 디버그 키로 서명해 지금 설치된 디버그 빌드 위에 바로 덮어쓴다: 디버그 키는 기계마다 다르고 비밀이 아니어 배포 빌드의 키로 쓰면 안 된다 → 버림. **B. (택)** 전용 키를 첫 릴리스 빌드 때 만들어 프로젝트 밖에 두고, 디버그에서 릴리스로 갈 때 한 번 삭제 후 설치한다 |
+| 구현 | `scripts/build_android.sh`: 첫 인자 `--release`(기본 debug) → `assemble$TASK`. 키스토어 `~/.cache/eab-mobile/keystore/release.jks`(PKCS12, RSA 4096, 10950일 유효), 암호는 `secrets.token_urlsafe(24)`, `signing.properties`(0600)에 두고 gradle에 환경변수로 넘긴다. `build.versionName`은 `interface.json`의 버전에서 `v`를 뗀 것. `build-versions.txt`에 `variant`·`version_name`·`signing_cert_sha256`(`apksigner verify --print-certs`)를 더하고 종류별로 `build-versions-<variant>.txt`도 남긴다(디버그를 나중에 빌드해도 릴리스 기록이 지워지지 않게). `.gitignore`에 `*.jks`·`*.keystore`·`keystore/`·`signing.properties` |
+| 안내 문구 | `interface.json` 환영 첫 줄: "실험 단계입니다. 실제 기기에서의 동작은 아직 검증 중입니다" → "게임 실행·비밀상점·펭귄런·차원탐사 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요." |
+| README | GitHub용으로 다시 씀: 소개·경고·기능 표(스크립트마다 "시작하기 전에")·요구 사항·설치(1. Shizuku, 2. Install with Option으로 APK)·사용 방법·업데이트(서명)·직접 빌드(디버그·릴리스, 키 백업)·테스트·구성·함께 쓰는 오픈소스(EAB·MaaFramework·MaaFwApp·MaaAgentCoreAndroid·Shizuku·PaddleOCR 링크)·라이선스. "Install with Option"은 사용자의 말을 그대로 썼다(무엇을 가리키는지는 묻지 않았다) |
+| 검증 | 테스트 먼저: `tests/test_build_script.py` 6개, `tests/test_readme.py` 5개, `tests/test_resources.py`의 환영 문구 — 열한 개가 구현 전에 실패하는 것을 보았다. 빌드: 릴리스 2분 16초, 90.7MB(디버그 171.0MB — DEX 84 → 7MB), 서명 v2, `versionName=0.2.14`, `application-debuggable` 없음, R8 keep 검사 통과, 에이전트·인터페이스·파이프라인이 소스와 같음. 에뮬레이터: 디버그 위에 릴리스 설치는 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, 삭제 후 설치 성공, Shizuku 권한 허용 → 서비스 Ready, "게임 실행" `[Completed, 4s]`(가상 화면 1280×720), 차원탐사 정산 화면 `[Completed, 10s]`, 홈 버전 0.2.14. 디버그 빌드도 바뀐 스크립트로 다시 빌드해 확인 |
+| 미검증 | 실기기의 릴리스 빌드(지금까지 실기기 테스트는 디버그 빌드). "Install with Option"으로의 설치. GitHub Releases에 올리는 일(사용자 몫: `dist/app-release.apk`를 릴리스 자산으로) |

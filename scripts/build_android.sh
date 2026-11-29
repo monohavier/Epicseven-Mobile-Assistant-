@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build the MaaFwApp host at a pinned commit with this project's resource and Python agent, as a debug APK.
+# Build the MaaFwApp host at a pinned commit with this project's resource and Python agent: a debug APK by
+# default, a signed release APK with `--release` (R8 shrinking, the host's own release build type).
 # A successful build is not device validation (install, Shizuku, virtual display, capture/input). See docs/BUILD.md.
 set -euo pipefail
 
@@ -15,6 +16,15 @@ ABI="${ABI:-arm64-v8a}"
 
 die() { echo "ERROR: $*" >&2; exit 2; }
 info() { echo "==> $*"; }
+
+VARIANT=debug
+case "${1:-}" in
+  ''|--debug) VARIANT=debug ;;
+  --release) VARIANT=release ;;
+  *) die "usage: build_android.sh [--debug|--release]" ;;
+esac
+TASK="$VARIANT"
+[[ "$VARIANT" == release ]] && TASK=Release
 
 _ENV_COMMIT="${MAAFWAPP_COMMIT:-}"
 _ENV_TAG="${MAAFW_TAG:-}"
@@ -116,17 +126,19 @@ mkdir -p "$ROOT/dist"
   --core-manifest "$ROOT/agent-dist/$ABI/bundle/agent-core.json" --out "$ROOT/dist/downloads.txt"
 
 export PI_PROFILE="$ROOT/profiles/prototype.yaml"
-"$PYTHON" - "$ABI" "${NDK_VERSION:-}" <<'PY'
+VERSION_NAME="$("$PYTHON" -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"].lstrip("v"))' \
+  "$ROOT/resource-project/interface.json")"
+"$PYTHON" - "$ABI" "${NDK_VERSION:-}" "$VERSION_NAME" <<'PY'
 import re
 import sys
 from pathlib import Path
 
-abi, ndk = sys.argv[1], sys.argv[2]
+abi, ndk, version = sys.argv[1], sys.argv[2], sys.argv[3]
 props = Path('local.properties')
-drop = re.compile(r'^\s*(pi\.profile|build\.(debugAbi|releaseAbi|ndkVersion))\s*[=:]')
+drop = re.compile(r'^\s*(pi\.profile|build\.(debugAbi|releaseAbi|ndkVersion|versionName))\s*[=:]')
 lines = [line for line in props.read_text(encoding='utf-8').splitlines() if line.strip() and not drop.match(line)] \
     if props.exists() else []
-lines += [f'build.debugAbi={abi}', f'build.releaseAbi={abi}']
+lines += [f'build.debugAbi={abi}', f'build.releaseAbi={abi}', f'build.versionName={version}']
 if ndk:
     lines.append(f'build.ndkVersion={ndk}')
 props.write_text('\n'.join(lines) + '\n', encoding='utf-8')
@@ -156,6 +168,30 @@ trap restore_host EXIT
 cp -R "$ROOT/host-overlay/app/src/main/res/." app/src/main/res/
 cp -R "$ROOT/host-overlay/app/src/main/java/." app/src/main/java/
 
+# The release signing key (v0.2.14). It is made on first use, outside the project: inside it could be committed,
+# and whoever holds it could sign an update. Its password is random and kept beside it. A release installs only
+# over a build signed with this key (a debug build has the debug key and is uninstalled first); back the folder up.
+KEYSTORE_DIR="$BUILD_ROOT/keystore"
+KEYSTORE="$KEYSTORE_DIR/release.jks"
+SIGNING="$KEYSTORE_DIR/signing.properties"
+release_signing() {
+  if [[ ! -f "$KEYSTORE" ]]; then
+    info "making the release keystore in $KEYSTORE_DIR (keep it: every later release must be signed with it)"
+    local password
+    password="$("$PYTHON" -c 'import secrets; print(secrets.token_urlsafe(24))')"
+    mkdir -p "$KEYSTORE_DIR" && chmod 700 "$KEYSTORE_DIR"
+    "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$KEYSTORE" -storetype PKCS12 -alias eab-mobile \
+      -keyalg RSA -keysize 4096 -validity 10950 -storepass "$password" -keypass "$password" \
+      -dname "CN=Epic Seven Assistant" >/dev/null 2>&1 || die "could not make the release keystore"
+    chmod 600 "$KEYSTORE"
+    ( umask 077; printf 'KEYSTORE_PASSWORD=%s\nKEY_ALIAS=eab-mobile\nKEY_PASSWORD=%s\n' "$password" "$password" > "$SIGNING" )
+  fi
+  # shellcheck disable=SC1090
+  . "$SIGNING"
+  export KEYSTORE_PATH="$KEYSTORE" KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD
+}
+[[ "$VARIANT" == release ]] && release_signing
+
 # Incremental Kotlin and dex outputs go stale when the host sources change shape (patches applied or
 # reverted, host unit tests run unpatched): D8 then fails on an unrelated class. Forget them when the
 # source state differs from the last build.
@@ -171,17 +207,24 @@ fi
 # AGP packages a debug APK by updating the file in place, and the room of an entry it replaces (assets/pi.zip
 # changes with every change to the agent or the resources) stays in the file unused: a build grew by 38 MB that
 # way. Packaging into a file that does not exist yet keeps the APK as small as its contents (checked afterwards).
-rm -f app/build/outputs/apk/debug/*.apk
+rm -f "app/build/outputs/apk/$VARIANT"/*.apk
 
-info "Gradle assembleDebug (JDK $JAVA_MAJOR)"
-bash ./gradlew --console=plain :app:assembleDebug
+info "Gradle assemble$TASK (JDK $JAVA_MAJOR)"
+bash ./gradlew --console=plain ":app:assemble$TASK"
 
 shopt -s nullglob
-apks=("$HOST"/app/build/outputs/apk/debug/*.apk)
+apks=("$HOST"/app/build/outputs/apk/"$VARIANT"/*.apk)
 AAPT2="$(ls -d "$SDK"/build-tools/*/aapt2 | sort -V | tail -1)"
 # grep -q closes the pipe early and pipefail would turn that into a false failure; match a whole line instead.
 "$AAPT2" dump configurations "${apks[0]}" | grep -qx "ko" || die "Korean UI resources are missing from the APK"
-[[ ${#apks[@]} -eq 1 ]] || die "expected exactly one debug APK, found ${#apks[@]}"
+[[ ${#apks[@]} -eq 1 ]] || die "expected exactly one $VARIANT APK, found ${#apks[@]}"
+SIGNING_NOTE=""
+if [[ "$VARIANT" == release ]]; then
+  APKSIGNER="$(ls -d "$SDK"/build-tools/*/apksigner | sort -V | tail -1)"
+  CERT="$("$APKSIGNER" verify --print-certs "${apks[0]}" | awk '/certificate SHA-256 digest/ { print $NF; exit }')"
+  [[ -n "$CERT" ]] || die "the release APK is not signed"
+  SIGNING_NOTE="signing_cert_sha256=$CERT"
+fi
 "$PYTHON" "$ROOT/scripts/apk_waste.py" "${apks[0]}" || die "the APK carries unused space (see scripts/apk_waste.py)"
 cp "${apks[0]}" "$ROOT/dist/"
 APK_SHA="$("$PYTHON" -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "${apks[0]}")"
@@ -191,13 +234,22 @@ APK_SHA="$("$PYTHON" -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv
   echo "agent_core_tag=$CORE_TAG"
   cat "$ROOT/dist/downloads.txt"
   echo "abi=$ABI"
+  echo "variant=$VARIANT"
+  echo "version_name=$VERSION_NAME"
+  [[ -z "$SIGNING_NOTE" ]] || echo "$SIGNING_NOTE"
   echo "jdk=$JAVA_MAJOR"
   echo "ndk=$NDK_NOTE"
   echo "apk=$(basename "${apks[0]}")"
   echo "apk_sha256=$APK_SHA"
   echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } > "$ROOT/dist/build-versions.txt"
+cp "$ROOT/dist/build-versions.txt" "$ROOT/dist/build-versions-$VARIANT.txt"   # the latest of each kind, whatever was built after it
 cat "$ROOT/dist/build-versions.txt"
-echo "Debug APK in $ROOT/dist (Korean UI included). Device checks (install, Shizuku, virtual display, capture/input) are still required."
+if [[ "$VARIANT" == release ]]; then
+  echo "Release APK in $ROOT/dist (signed with $KEYSTORE). It installs over a build signed with the same key;"
+  echo "a debug build has another signature and is uninstalled first. Device checks are still required."
+else
+  echo "Debug APK in $ROOT/dist (Korean UI included). Device checks (install, Shizuku, virtual display, capture/input) are still required."
+fi
 echo "Install over the previous build with 'adb install -r'. Project resources are unpacked again whenever the"
 echo "packaged project changes (host patch: install marker = versionCode + PI archive CRC); settings are kept."
