@@ -44,12 +44,14 @@ class ReplayOver(BaseException):
 class Replay:
     """EAB's replays: a list of frames, each tap moves to the next one. `play` runs one flow to its end or until
     the frames run out. Taps are recorded as the boxes the bot tapped, and `transactions` reads the journal."""
+    matcher = None   # a NativeMatcher when a test plays the replays through MaaFramework's own matcher (test_native_engine)
+
     def __init__(self, frames, buy=True, max_nodes=None, boss_count=None, **overrides):
         """`overrides` change the node layout for this replay, as EAB's tests do before a replay."""
         self.frames=frames; self.index=0; self.taps=[]; self.max_nodes=max_nodes
         self.engine=Engine(background())
         ocr=MaaOcr(lambda kind,param,image: self.engine.tasker.post_recognition(kind,param,image).wait().get().nodes[0].recognition)
-        self.see=NodePerception(ocr=ocr)
+        self.see=NodePerception(ocr=ocr,matcher=type(self).matcher)
         if boss_count is not None:
             self.see.summary_boss_count=lambda screen: boss_count
         self.party=RecruitmentPerception(hero_ids=['shadow_rose','wukong','destina','jenua'])

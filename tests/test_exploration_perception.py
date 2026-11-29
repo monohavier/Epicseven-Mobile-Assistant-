@@ -284,6 +284,31 @@ class Rules(unittest.TestCase):
         module.matches=real
         self.assertEqual(self.see.all(frame,'arrow',(5000,5000,60,60)),[]); self.assertEqual(self.see.all(frame,'arrow',(0,0,5,5)),[])
         size=len(self.see._seen); self.assertEqual(self.see.all(frame.copy(),'arrow',(5000,5000,60,60)),[]); self.assertEqual(len(self.see._seen),size)
+    def test_the_framework_s_matcher_answers_the_searches_when_there_is_one(self):
+        """v0.2.16. With a matcher (MaaFramework's on a phone; a stand-in here) every search is asked of it first, and
+        what the observer reads is what the NumPy core reads. A matcher that cannot answer leaves the search to NumPy."""
+        from eabmobile.maa import matching
+        from eabmobile.maa.native import NativeMatcher
+        asked=[]
+        def stand_in(frame, template, mask, rect, threshold):
+            asked.append(tuple(rect))
+            x, y, w, h = rect
+            scores = matching.ncc_map(frame[y:y + h, x:x + w], template, mask) if mask is not None else matching.score_map(frame[y:y + h, x:x + w], template)
+            return [(float(scores[r, c]), x + c, y + r) for r, c in zip(*np.nonzero(scores >= 0.1))]
+        with np.load(FIXTURES/'english_battle_loot_20261024.npz',allow_pickle=False) as data: frames_={key:data[key] for key in data.files}
+        for key in frames_:
+            plain=NodePerception().classify(frames_[key])
+            asked.clear(); asked_matcher=NativeMatcher(ask=stand_in)
+            self.assertEqual(NodePerception(matcher=asked_matcher).classify(frames_[key]),plain,key)
+            self.assertTrue(asked,key)
+            class Cannot(NativeMatcher):
+                def search(self,*args,**kwargs): return None
+            self.assertEqual(NodePerception(matcher=Cannot()).classify(frames_[key]),plain,key)
+        rest=screen('english_rest_menu_20261024')
+        self.assertEqual(NodePerception(matcher=NativeMatcher(ask=stand_in)).rest_controls(rest),NodePerception().rest_controls(rest))
+        map_=frames('english_entry_20261024')['map']; asked.clear()
+        self.assertEqual(NodePerception(matcher=NativeMatcher(ask=stand_in)).candidates(map_),NodePerception().candidates(map_))
+        self.assertTrue(any(w*h>100000 for x,y,w,h in asked))   # the map's big regions are asked of it too, not revised with NumPy
     def test_candidates_must_pair_every_arrow_with_one_node(self):
         with self.assertRaises(RecognitionPending): self.see._pair_candidates([(500,400,20,20)],[])
 

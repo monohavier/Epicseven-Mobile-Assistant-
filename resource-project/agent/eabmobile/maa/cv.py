@@ -4,6 +4,9 @@ Each function follows OpenCV 4.8.1's reference arithmetic, so EAB's thresholds c
 HSV and the linear resize are bit-for-bit the same; the rest agree with OpenCV on EAB's real captures
 (docs/TEST_REPORT.md).
 """
+import struct
+import zlib
+
 import numpy as np
 
 # cvtColor(BGR2GRAY): BT.601 weights scaled by 2^15 (they sum to 32768), rounded with +2^14.
@@ -320,3 +323,29 @@ def correlate(image, template):
     spectrum = np.fft.rfft2(template, size)
     full = np.fft.irfft2(flipped * spectrum, size)
     return full[th - 1:height, tw - 1:width][::-1, ::-1]
+
+
+def imencode_png(image):
+    """An 8-bit BGR image as the bytes of a PNG file (RGB, one filter byte a row, no interlace): what MaaFramework reads
+    for a template. The pixels come back exactly; only the arrangement is MaaFramework's (BGR is PNG's RGB reversed)."""
+    image = np.asarray(image, np.uint8)
+    height, width, channels = image.shape
+    rows = np.empty((height, 1 + width * channels), np.uint8)
+    rows[:, 0] = 0   # the filter of every row: none
+    rows[:, 1:] = np.ascontiguousarray(image[..., ::-1]).reshape(height, width * channels)
+
+    def chunk(tag, body):
+        return struct.pack('>I', len(body)) + tag + body + struct.pack('>I', zlib.crc32(tag + body) & 0xffffffff)
+
+    header = struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)   # 8 bits, colour type 2 (RGB)
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', header) + chunk(b'IDAT', zlib.compress(rows.tobytes(), 6)) + chunk(b'IEND', b'')
+
+
+def with_green_mask(image, mask):
+    """(`image` with every excluded pixel pure green, whether a kept pixel is pure green too). MaaFramework's green_mask
+    takes exactly the pure-green pixels of a template as excluded; a kept pixel of that colour would be excluded too,
+    and the caller must not ask the framework for such a template."""
+    keep = np.asarray(mask, bool)
+    masked = np.array(image, copy=True)
+    masked[~keep] = (0, 255, 0)
+    return masked, bool(np.all(masked[keep] == (0, 255, 0), axis=-1).any()) if keep.any() else False

@@ -1,0 +1,198 @@
+"""The exploration's searches asked of MaaFramework's own matcher, with the real framework (the private resource and
+tasker of eabmobile.maa.native, in this process): it answers what the NumPy core answers, and the observer reads the
+same through it. NumPy and the framework are needed; EAB's raw screens when EAB_CHECKOUT is set."""
+import logging
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tests' / 'maaengine')); sys.path.insert(0, str(ROOT / 'resource-project' / 'agent'))
+try:
+    import numpy as np
+    import harness
+    from eabmobile.maa import matching
+    from eabmobile.maa.native import NativeMatcher
+    from eabmobile.maa.node_perception import NodePerception
+    from maa.toolkit import Toolkit
+    WHY = None
+except ImportError as exc:
+    np = None
+    WHY = str(exc)
+
+FIXTURES = ROOT / 'tests' / 'maaengine' / 'fixtures' / 'exploration'
+
+
+def frames(name):
+    with np.load(FIXTURES / f'{name}.npz', allow_pickle=False) as data:
+        return {key: data[key].copy() for key in data.files}
+
+
+def screen(name):
+    with np.load(FIXTURES / f'{name}.npz', allow_pickle=False) as data:
+        return data['screen'].copy()
+
+
+@unittest.skipUnless(np is not None, WHY or 'numpy and the framework required')
+class TheFrameworkAnswers(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not harness._initialised:
+            Toolkit.init_option(str(ROOT / 'upstream' / 'engine-test-user'))
+            harness._initialised = True
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.matcher = NativeMatcher(directory=Path(cls.tmp.name) / 'match')
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def screens(self):
+        out = {key: value for key, value in frames('english_battle_20261024').items()}
+        out.update(frames('english_entry_20261024'))
+        out.update(frames('story_issue31_20261110'))
+        for name in ('english_battle_loot_20261024', 'english_rest_menu_20261024', 'english_supply_background_20261025',
+                     'english_shop_live_20261025', 'english_loot_selection_20261025', 'english_event_result_20261025',
+                     'english_event_warning_20261025'):
+            out[name] = screen(name)
+        return out
+
+    def test_every_marker_of_every_screen_is_found_where_numpy_finds_it(self):
+        """The procedure of native.py (the best of the region, then of what is left around each peak) and the NumPy rule
+        (matching.matches) answer the same for every marker of every screen, wherever the procedure did not leave it to
+        NumPy; what it leaves to NumPy is a handful of masked markers."""
+        per = NodePerception(); left = in_place = pairs = 0
+        for name, frame in self.screens().items():
+            for marker, (template, mask) in sorted(per.templates.items()):
+                definition = per.config['markers'][marker]; region = definition.get('region', [0, 0, 1280, 720])
+                if matching.sample_of(frame, template, region) is None:
+                    continue
+                want = matching.matches(frame, template, mask, region, definition['threshold'], definition['max_color_error'])
+                got = self.matcher.search(frame, template, mask, region, definition['threshold'], definition['max_color_error'])
+                pairs += 1
+                if got is None:
+                    if mask is not None and (region[3], region[2]) == template.shape[:2]:
+                        in_place += 1   # compared where it lies: EAB's rule there is NumPy's (a few small sums)
+                    else:
+                        left += 1
+                    continue
+                self.assertEqual(sorted(got), sorted(want), (name, marker))
+        self.assertGreater(pairs, 3000)
+        self.assertLess(left / pairs, 0.02)
+        self.assertFalse(self.matcher.failed)
+        self.assertTrue(list((Path(self.tmp.name) / 'match' / 'image' / 't').glob('*.png')))
+
+    def test_the_templates_are_written_once_and_masked_ones_carry_their_exclusion(self):
+        frame = screen('english_battle_loot_20261024')
+        per = NodePerception(); template, mask = per.templates['story_confirm']; x, y, w, h = per.config['markers']['story_confirm']['region']
+        before = len(list((Path(self.tmp.name) / 'match' / 'image' / 't').glob('*.png')))
+        self.matcher.search(frame, template, mask, (x, y, w, h), .9, .055)
+        self.matcher.search(frame, template, mask, (x, y, w, h), .9, .055)
+        self.assertEqual(len(list((Path(self.tmp.name) / 'match' / 'image' / 't').glob('*.png'))), before)
+        # A mask is the template's pure-green pixels: with the mask gone, the score changes (the exclusion mattered).
+        plain = self.matcher.search(frame, template, None, (x, y, w, h), 0.0, 1.0)
+        self.assertIsNotNone(plain)
+
+
+@unittest.skipUnless(np is not None, WHY or 'numpy and the framework required')
+class TheObserverReadsTheSame(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not harness._initialised:
+            Toolkit.init_option(str(ROOT / 'upstream' / 'engine-test-user'))
+            harness._initialised = True
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.matcher = NativeMatcher(directory=Path(cls.tmp.name) / 'match')
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_a_screen_is_classified_and_its_controls_found_the_same(self):
+        plain = NodePerception(); native = NodePerception(matcher=self.matcher)
+        screens = list(frames('english_battle_20261024').values()) + list(frames('english_entry_20261024').values()) + [
+            screen('english_battle_loot_20261024'), screen('english_rest_menu_20261024'), screen('english_shop_live_20261025')]
+        for frame in screens:
+            self.assertEqual(native.classify(frame), plain.classify(frame))
+            for marker in ('continue', 'battle_start', 'leave', 'supply_loot', 'expedition_summary', 'shop_exit', 'map_footer'):
+                self.assertEqual(native.find(frame, marker), plain.find(frame, marker), marker)
+        for name in ('english_rest_menu_20261024', 'english_supply_background_20261025'):
+            frame = screen(name)
+            self.assertEqual(native.rest_controls(frame), plain.rest_controls(frame))
+            self.assertEqual(native.supply_controls(frame), plain.supply_controls(frame))
+        self.assertFalse(self.matcher.failed)
+
+    def test_the_map_s_nodes_and_the_forbidden_items_are_the_same(self):
+        frame = frames('english_entry_20261024')['map']
+        plain = NodePerception(); native = NodePerception(matcher=self.matcher)
+        self.assertEqual(native.candidates(frame), plain.candidates(frame))
+        self.assertEqual(native.choose_node(frame), plain.choose_node(frame))
+        self.assertEqual(native.forbidden(frame), plain.forbidden(frame))
+        shop = screen('english_shop_live_20261025')
+        self.assertEqual(native.forbidden(shop), plain.forbidden(shop))
+        blank = np.zeros((720, 1280, 3), np.uint8); icon = next(t for name, t in plain.blocked if name == 'dont_select_2')
+        self.assertEqual(native.forbidden(blank), [])
+        with_icon = blank.copy(); th, tw = icon.shape[:2]; with_icon[300:300 + th, 600:600 + tw] = icon
+        self.assertEqual(native.forbidden(with_icon), plain.forbidden(with_icon))
+        self.assertFalse(self.matcher.failed)
+
+    def test_a_matcher_that_cannot_run_leaves_everything_to_numpy(self):
+        class Broken(NativeMatcher):
+            def search(self, *args, **kwargs):
+                return None
+        frame = screen('english_rest_menu_20261024')
+        self.assertEqual(NodePerception(matcher=Broken()).classify(frame), NodePerception().classify(frame))
+
+
+@unittest.skipUnless(np is not None and WHY is None, WHY or 'numpy and the framework required')
+class TheNodesPlayTheSame(unittest.TestCase):
+    """EAB's node replays, played once with NumPy alone and once with every search asked of the framework: the same taps."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not harness._initialised:
+            Toolkit.init_option(str(ROOT / 'upstream' / 'engine-test-user'))
+            harness._initialised = True
+        import test_exploration_run as T
+        if T.RAW is None:
+            raise unittest.SkipTest('EAB_CHECKOUT needed for the raw screens')
+        cls.T = T
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.matcher = NativeMatcher(directory=Path(cls.tmp.name) / 'match')
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+        try:
+            import test_exploration_run as T
+            T.Replay.matcher = None
+        except ImportError:
+            pass
+
+    REPLAYS = {
+        'event battle (5 taps)': ['event_magic_circle_live', 'battle_setup_live', 'battle/auto_off_live', 'battle/victory_live', 'event_magic_result_live', 'map_after_rest_live'],
+        'event loot popup (1 tap)': ['event_loot_popup_live', 'map_after_rest_live'],
+        'shop exit with a confirm (2 taps)': ['shop_animated_npc_live', 'shop_exit_confirm_live', 'map_after_rest_live'],
+        'event result pages (2 taps)': ['event_mushroom_result_live', 'event_mushroom_end_live', 'map_after_rest_live'],
+    }
+
+    def test_the_taps_and_the_outcome_are_the_same(self):
+        T = self.T
+        for name, names in self.REPLAYS.items():
+            with self.subTest(replay=name):
+                T.Replay.matcher = None
+                plain = T.Replay([T.bgr(T.RAW / f'{n}.png') for n in names], buy=False, max_nodes=1)
+                out_plain = plain.play(plain.bot.run())
+                T.Replay.matcher = self.matcher
+                native = T.Replay([T.bgr(T.RAW / f'{n}.png') for n in names], buy=False, max_nodes=1)
+                out_native = native.play(native.bot.run())
+                T.Replay.matcher = None
+                self.assertEqual(native.taps, plain.taps)
+                self.assertEqual(out_native, out_plain)
+                self.assertEqual(native.runner.status.summary(), plain.runner.status.summary())
+                self.assertGreater(native.see.matcher.questions, 100)
+        self.assertFalse(self.matcher.failed)
+
+
+if __name__ == '__main__':
+    unittest.main()

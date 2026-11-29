@@ -2,7 +2,7 @@
 EAB's real screens with the real observer and OCR (EAB_CHECKOUT). EAB test_chaos_clear_repeat.py: a summary with
 three bosses that is closed and followed by the entry screen is a cleared round; the port's session of one target
 clear then ends TARGET_REACHED. The tests start at the slice's own node: the walk in is test_exploration_entry.py's."""
-import json, os, sys, tempfile, time, unittest
+import json, logging, os, sys, tempfile, time, unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'tests'/'maaengine')); sys.path.insert(0,str(ROOT/'resource-project'/'agent'))
@@ -46,6 +46,8 @@ def centre(box):
 class ExplorationSliceTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup); root=Path(self.tmp.name)
+        # The slice asks MaaFramework's own matcher for its searches where it can (v0.2.16): its folder is this test's.
+        self.match=root/'match'; os.environ['EAB_MATCH_DIR']=str(self.match); self.addCleanup(os.environ.pop,'EAB_MATCH_DIR',None)
         self.summary,self.entry=bgr('expedition_clear_summary_live'),bgr('entry_after_defeat_live')
         self.engine=Engine(self.summary); self.shop=self.engine.device
         self.engine.resource.register_custom_action('GamePrepare',GamePrepare())
@@ -77,6 +79,14 @@ class ExplorationSliceTests(unittest.TestCase):
                          result['stats']['outcome'],result['stats']['nodes']),( 'COMPLETED','TARGET_REACHED',1,3,'victory',0))
         self.assertEqual(result['detail'],'')
         self.assertIn('[EAB] COMPLETED TARGET_REACHED',self.log.read_text(encoding='utf-8'))
+    def test_the_slice_asks_the_framework_s_matcher_for_its_searches(self):
+        """v0.2.16. In the agent the node observer's searches go to MaaFramework's matcher, in the agent's own process: a
+        private resource under the working folder takes the templates as PNG the first time they are asked for."""
+        with self.assertLogs('eabmobile',level='INFO') as logged:
+            detail=self.engine.run('ExplorationBegin',host('1'))
+            self.assertTrue(detail.status.succeeded,detail.status)
+        self.assertTrue(any('MaaFramework 매처를 프로세스 안에서 씁니다' in line for line in logged.output),logged.output[:3])
+        self.assertTrue(list((self.match/'image'/'t').glob('*.png')))
     def test_the_options_travel_to_the_session(self):
         patches=host('3',ExplorationOptHeroKnight='ras',ExplorationOptHeroThief='jenua',ExplorationOptRankWarrior=4,
                      ExplorationOptRankSoulWeaver='exclude',ExplorationOptFallback=False,ExplorationOptBuyInvestment=False)

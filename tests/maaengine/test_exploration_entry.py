@@ -42,6 +42,7 @@ def quick_to_give_up():
 class ExplorationEntryTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup); root=Path(self.tmp.name)
+        os.environ['EAB_MATCH_DIR']=str(root/'match'); self.addCleanup(os.environ.pop,'EAB_MATCH_DIR',None)   # the matcher's folder is this test's
         self.engine=Engine(background())
         self.engine.resource.register_custom_action('GamePrepare',GamePrepare())
         self.engine.resource.register_custom_action('ExplorationSlice',ExplorationSlice(data_dir=root,log_path=root/'eabmobile.log'))

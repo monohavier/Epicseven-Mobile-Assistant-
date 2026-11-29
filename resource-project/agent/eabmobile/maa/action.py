@@ -24,6 +24,7 @@ from .entry import EnterLobby, ShopNavigate  # noqa: F401 - registered with the 
 from .perception import MaaShopPerception
 from .ocr import MaaOcr
 from .penguin_perception import MaaPenguinPerception
+from .native import native_matcher
 from .node_perception import NodePerception
 from .recruitment_perception import RecruitmentPerception
 
@@ -190,8 +191,9 @@ class ExplorationSlice(ScriptSlice):
     def _start(self, context, argv):
         settings = load_exploration_settings(context, argv.custom_action_param)
         self._device = MaaDevice(context.tasker.controller, lambda: context.tasker.stopping)
-        # The node observer reads templates with NumPy and needs no context; its OCR reader follows each call's context.
-        self._perception = NodePerception(ocr=MaaOcr())
+        # The node observer's searches go to MaaFramework's own matcher where the device can run it, and to NumPy for
+        # what it cannot answer; its OCR reader follows each call's context.
+        self._perception = NodePerception(ocr=MaaOcr(), matcher=native_matcher())
         party = RecruitmentPerception(hero_ids=settings.heroes())
         self._runner = ExplorationRunner(settings, self._device, self._perception, party, self._journal(), RealClock())
 

@@ -13,6 +13,9 @@ A region too big for that to happen often (a whole screen, where something is al
 again whole either: a search over it keeps the positions that scored at or above its threshold, and for a frame
 that differs from the one it was made on in a small place, only the windows that could see the change are
 computed again, the rest standing as it was. What such a reading answers is what a whole search answers.
+
+On a phone even one whole search in NumPy is slow, so where there is a matcher (MaaFramework's own, native.py) a
+search is asked of it first, and NumPy decides only what it cannot answer. What is answered is the same either way.
 """
 import hashlib
 import json
@@ -84,13 +87,14 @@ class NodePerception:
     """EAB's NodeObserver. `ocr` is a reader with `line(image) -> (text, score) or None` (one line, recognition
     only) for the three numbers EAB reads; without one no number is read."""
 
-    def __init__(self, data=DATA, layout=NODE_LAYOUT, recruit_layout=RECRUIT_LAYOUT, ocr=None):
+    def __init__(self, data=DATA, layout=NODE_LAYOUT, recruit_layout=RECRUIT_LAYOUT, ocr=None, matcher=None):
         self.config = json.loads(Path(layout).read_text(encoding='utf-8'))
         self.templates = load_templates(data, 'n_')
         self.blocked = [(name, pair[0]) for name, pair in sorted(load_templates(data, 'blocked_').items())]
         self.class_templates = {name: pair[0] for name, pair in sorted(load_templates(data, 'class_').items())}
         self.outline = menu_outline()
         self.ocr = ocr
+        self.matcher = matcher   # a NativeMatcher: every search is asked of it first (None: NumPy alone)
         self._frame, self._found = None, {}  # the frame last read, and what each lookup found on it
         self.remembered = 0   # lookups answered from what their region showed before
         self._seen = OrderedDict()   # a search or a reading -> [(what its region showed, what it answered, the frame it was answered on), ...]
@@ -238,8 +242,12 @@ class NodePerception:
         region = tuple(int(value) for value in region)
         key = ('search', self._digest_of(template), None if mask is None else self._digest_of(mask), region, threshold, max_error)
         shown = self._shown(screen, region)
-        big = region[2] * region[3] >= REVISED_AREA   # what such a search found comes with what it left of the map
+        big = self.matcher is None and region[2] * region[3] >= REVISED_AREA   # with a matcher a big region is cheap to ask again
         def whole():
+            if self.matcher is not None:
+                asked = self.matcher.search(screen, template, mask, region, threshold, max_error)
+                if asked is not None:
+                    return list(asked)
             if not big:
                 return list(matches(screen, template, mask, region, threshold, max_error))
             return tuple(search(screen, template, mask, region, threshold, max_error))   # the boxes, and the candidates
