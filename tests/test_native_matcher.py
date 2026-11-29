@@ -7,7 +7,7 @@ sys.path.insert(0, str(ROOT / 'resource-project' / 'agent'))
 try:
     import numpy as np
     from eabmobile.maa import cv, matching
-    from eabmobile.maa.native import NATIVE, NUMPY, NativeMatcher, cpu_implementer, decides
+    from eabmobile.maa.native import CANNOT, NATIVE, NUMPY, NativeMatcher, cpu_implementer, decides
     WHY = None
 except ImportError as exc:
     np = None
@@ -29,16 +29,23 @@ class StandIn:
     def __init__(self, maps=None):
         self.calls = 0
         self.maps = maps   # (template, rect) -> map of the rectangle, when the screen is not a screen
+        self._maps = {}   # (frame, template, mask) -> the shape map of the whole screen, each made once
 
     def ask(self, frame, template, mask, rect, threshold):
         self.calls += 1
         x, y, w, h = rect
+        th, tw = template.shape[:2]
         if self.maps is not None:
             scores = self.maps(template, rect)
         else:
-            sample = frame[y:y + h, x:x + w]
-            scores = matching.ncc_map(sample, template, mask) if mask is not None else matching.score_map(sample, template)
-            # the framework scores the shape under a mask; EAB's score is the lesser of that and the colour term
+            key = (id(frame), id(template), id(mask))
+            cached = self._maps.get(key)
+            if cached is None or cached[0] is not frame or cached[1] is not template:   # the arrays are held, so an id is not reused
+                # the framework scores the shape under a mask; EAB's score is the lesser of that and the colour term.
+                # A position's score is the same whatever rectangle it is asked in.
+                cached = self._maps[key] = (frame, template, matching.ncc_map(frame, template, mask) if mask is not None
+                                            else matching.score_map(frame, template))
+            scores = cached[2][y:y + h - th + 1, x:x + w - tw + 1]
         th, tw = template.shape[:2]
         raw = [(float(scores[r, c]), x + c, y + r) for r, c in zip(*np.nonzero(scores >= 0.1))]
         raw.sort(key=lambda place: -place[0])
@@ -145,6 +152,116 @@ class TheRule(unittest.TestCase):
     def test_a_masked_template_in_a_region_of_its_own_size_is_left_to_numpy(self):
         template = self.template.copy(); mask = np.ones(template.shape[:2], bool); mask[:, :60] = False
         self.assertIsNone(matcher_with(StandIn()).search(self.frame, template, mask, (500, 630, 212, 54), .9, .09))
+
+
+@unittest.skipUnless(np is not None, WHY or 'numpy required')
+class TheRecruitmentRules(unittest.TestCase):
+    """What the recruitment observer asks (matching.find_unique, find_best, find_portrait and the best score of a
+    whole screen for the theme card), answered the same through the matcher."""
+
+    def setUp(self):
+        self.frame = screen()
+        self.template = self.frame[600:660, 500:640].copy()   # a 140x60 patch
+        self.frame[600:660, 500:640] = 0
+        self.matcher = matcher_with(StandIn())
+        self.whole = (0, 0, 1280, 720)
+
+    def put(self, frame, x, y, patch=None):
+        patch = self.template if patch is None else patch
+        frame[y:y + patch.shape[0], x:x + patch.shape[1]] = patch
+
+    def test_unique_is_one_clean_copy_and_no_second(self):
+        frame = self.frame.copy(); self.put(frame, 300, 300)
+        self.assertEqual(self.matcher.unique(frame, self.template, None, self.whole, .9, .09), (300, 300, 140, 60))
+        self.assertEqual(matching.find_unique(frame, self.template, None, self.whole, .9, .09), (300, 300, 140, 60))
+        frame = frame.copy(); self.put(frame, 700, 300)   # the stand-in keeps a frame's map while the frame is the same object
+        self.assertIsNone(self.matcher.unique(frame, self.template, None, self.whole, .9, .09))
+        self.assertIsNone(matching.find_unique(frame, self.template, None, self.whole, .9, .09))
+        dark = self.frame.copy(); self.put(dark, 300, 300, (self.template.astype(np.int16) - 60).clip(0, 255).astype(np.uint8))
+        self.assertIsNone(self.matcher.unique(dark, self.template, None, self.whole, .9, .09))
+        self.assertIsNone(matching.find_unique(dark, self.template, None, self.whole, .9, .09))
+        self.assertEqual(self.matcher.unique(self.frame.copy(), self.template, None, self.whole, .9, .09), None)
+
+    def test_unique_costs_the_region_once_and_then_only_the_band_around_the_peak(self):
+        """The framework's own list holds every position at or above the threshold that is not under its suppression
+        (a fifth of the area): two there are two for EAB at once. A second peak it hid can only be in the band between
+        its suppression and EAB's box around the first, so that band alone is asked, in four narrow pieces."""
+        frame = self.frame.copy(); self.put(frame, 300, 300)
+        stand = StandIn(); areas = []
+        def sized(frame_, template_, mask_, rect, threshold_):
+            areas.append(rect[2] * rect[3])
+            return stand.ask(frame_, template_, mask_, rect, threshold_)
+        self.matcher = NativeMatcher(directory=None, ask=sized)
+        self.assertEqual(self.matcher.unique(frame, self.template, None, self.whole, .9, .09), (300, 300, 140, 60))
+        self.assertEqual(len(areas), 5)
+        self.assertLess(areas[0], 1280 * 720 + 1)
+        self.assertTrue(all(area < 0.05 * 1280 * 720 for area in areas[1:]), areas)
+        # A second peak 0.6 of a template to the right of the first (a second copy cannot overlap the first in pixels,
+        # so the map has it drawn in): EAB keeps both, its box reaching half a template; the framework's suppression
+        # hides the second from its list, so the band around the first is where it is looked for and found.
+        frame = self.frame.copy(); self.put(frame, 500, 300)
+        th, tw = self.template.shape[:2]
+        base = matching.score_map(frame, self.template)
+        second = base.copy(); second[300, 584] = 0.95
+        self.assertEqual([(x, y) for _, x, y in matching.take_peaks(matching.candidates(second, .9), tw, th)], [(500, 300), (584, 300)])
+        def maps(template_, rect):
+            x, y, w, h = rect
+            out = base[y:y + h - th + 1, x:x + w - tw + 1].copy()
+            if x <= 584 < x + w - tw + 1 and y <= 300 < y + h - th + 1:
+                out[300 - y, 584 - x] = 0.95
+            return out
+        asked = []
+        def asking(*args):
+            asked.append(args[3])
+            return stand.ask(*args)
+        stand = StandIn(maps=maps)
+        self.assertIsNone(NativeMatcher(directory=None, ask=asking).unique(frame, self.template, None, self.whole, .9, .09))
+        self.assertEqual(len(asked), 5)
+        self.assertTrue(any(rect[0] <= 584 < rect[0] + rect[2] for rect in asked[1:]), asked)   # the band reaches it
+
+    def test_best_takes_the_highest_whatever_its_colour_outside_what_is_left_out(self):
+        dark = (self.template.astype(np.int16) - 60).clip(0, 255).astype(np.uint8)
+        frame = self.frame.copy(); self.put(frame, 300, 300, dark)
+        self.assertEqual(self.matcher.best(frame, self.template, None, self.whole, .9, None), (300, 300, 140, 60))
+        self.assertEqual(matching.find_best(frame, self.template, None, self.whole, .9), (300, 300, 140, 60))
+        # a second, exact copy higher up the screen is the best one
+        frame = frame.copy(); self.put(frame, 800, 120)
+        self.assertEqual(self.matcher.best(frame, self.template, None, self.whole, .9, None), (800, 120, 140, 60))
+        # the copy's neighbourhood left out (a panel touching it): the darker one remains
+        self.assertEqual(self.matcher.best(frame, self.template, None, self.whole, .9, (700, 60, 300, 160)), (300, 300, 140, 60))
+        self.assertEqual(matching.find_best(frame, self.template, None, self.whole, .9, leave_out=(700, 60, 300, 160)), (300, 300, 140, 60))
+        self.assertIsNone(self.matcher.best(frame, self.template, None, self.whole, .9, (0, 0, 1280, 720)))
+        self.assertIsNone(matching.find_best(frame, self.template, None, self.whole, .9, leave_out=(0, 0, 1280, 720)))
+
+    def test_a_portrait_is_the_top_most_of_its_looks_then_the_left_most(self):
+        other = self.frame[300:360, 200:340].copy(); self.frame[300:360, 200:340] = 0
+        looks = [self.template, other]
+        frame = self.frame.copy(); self.put(frame, 900, 400); frame[200:260, 150:290] = other
+        self.assertEqual(self.matcher.portrait(frame, looks, self.whole, .9, .09), (150, 200, 140, 60))
+        self.assertEqual(matching.find_portrait(frame, looks, self.whole, .9, .09), (150, 200, 140, 60))
+        frame = self.frame.copy(); self.put(frame, 900, 300); self.put(frame, 300, 301)
+        self.assertEqual(self.matcher.portrait(frame, [self.template], self.whole, .9, .09), (900, 300, 140, 60))
+        self.assertEqual(matching.find_portrait(frame, [self.template], self.whole, .9, .09), (900, 300, 140, 60))
+        self.assertIsNone(self.matcher.portrait(self.frame.copy(), looks, self.whole, .9, .09))
+
+    def test_a_masked_template_is_left_to_numpy_where_colour_decides(self):
+        template = self.template.copy(); mask = np.ones(template.shape[:2], bool); mask[:, :30] = False
+        frame = self.frame.copy(); self.put(frame, 300, 300)
+        self.assertEqual(self.matcher.unique(frame, template, mask, self.whole, .9, .09), (300, 300, 140, 60))
+        self.assertEqual(matching.find_unique(frame, template, mask, self.whole, .9, .09), (300, 300, 140, 60))
+        self.assertIs(self.matcher.unique(frame, template, mask, (300, 300, 140, 60), .9, .09), CANNOT)   # compared in place
+        self.assertIs(self.matcher.unique(self.frame.copy(), template, mask, self.whole, .9, .09), None)
+        dim = (template.astype(np.int16) - 60).clip(0, 255).astype(np.uint8); dim[~mask] = template[~mask]
+        frame = self.frame.copy(); self.put(frame, 300, 300, dim)
+        self.assertIs(self.matcher.unique(frame, template, mask, self.whole, .9, .09), CANNOT)
+        self.assertIs(self.matcher.best(frame, template, mask, self.whole, .9, None), CANNOT)
+
+    def test_the_best_score_of_a_whole_screen_and_nothing_when_the_framework_sees_nothing(self):
+        frame = self.frame.copy(); self.put(frame, 300, 300)
+        score, x, y = self.matcher.peak(frame, self.template, self.whole)
+        self.assertEqual((x, y), (300, 300)); self.assertAlmostEqual(score, 1.0, places=5)
+        blank = np.zeros((720, 1280, 3), np.uint8)
+        self.assertIs(self.matcher.peak(blank, self.template, self.whole), CANNOT)
 
 
 @unittest.skipUnless(np is not None, WHY or 'numpy required')

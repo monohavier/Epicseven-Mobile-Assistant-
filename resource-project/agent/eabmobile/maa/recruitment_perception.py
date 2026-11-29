@@ -1,6 +1,9 @@
 """EAB's RecruitmentObserver and ThemeSelectionDetector (src/chaos/observer.py, theme_selection.py) on the port's
 matching core. Read-only: hero recruitment is told by the role icons, the portraits and the gold outline of a
 selected card, never by names (the game's languages differ), and every click target is looked up again at use.
+
+On a phone a search in NumPy is slow (v0.2.16, native.py), so where there is a matcher every search is asked of
+MaaFramework's own first, and NumPy decides only what it cannot answer. What is found is the same either way.
 """
 import json
 from dataclasses import dataclass
@@ -10,6 +13,7 @@ import numpy as np
 
 from . import cv
 from .matching import find_best, find_portrait, find_unique, score_map
+from .native import CANNOT
 from .node_perception import DATA, RECRUIT_LAYOUT, _peak, load_templates
 
 
@@ -26,8 +30,9 @@ class ThemeSelection:
     the card but misses much of the colour shift of selecting it; the normalized mean BGR error tells the two
     states apart. An ambiguous or unrelated screen is `unknown`."""
 
-    def __init__(self, templates, *, min_shape_score=.90, max_color_error=.06, min_color_margin=.04):
+    def __init__(self, templates, *, min_shape_score=.90, max_color_error=.06, min_color_margin=.04, matcher=None):
         self.templates = tuple(templates)
+        self.matcher = matcher   # a NativeMatcher asked for the best score of the screen first (None: NumPy alone)
         if len(self.templates) != 2:
             raise ValueError('테마 선택 전·후 템플릿을 읽을 수 없습니다.')
         self.min_shape_score, self.max_color_error, self.min_color_margin = min_shape_score, max_color_error, min_color_margin
@@ -38,7 +43,10 @@ class ThemeSelection:
             height, width = template.shape[:2]
             if screen is None or screen.ndim != 3 or screen.shape[2] != 3 or screen.shape[0] < height or screen.shape[1] < width:
                 return ThemeObservation('unknown', None, (0.0, 0.0), (1.0, 1.0))
-            score, x, y = _peak(score_map(screen, template))
+            asked = None if self.matcher is None else self.matcher.peak(screen, template, (0, 0, screen.shape[1], screen.shape[0]))
+            if asked is CANNOT:
+                asked = None   # the framework saw nothing of it (under 0.1 everywhere): where the best is, is NumPy's to say
+            score, x, y = asked if asked is not None else _peak(score_map(screen, template))
             sample = screen[y:y + height, x:x + width]
             scores.append(score)
             errors.append(float(np.abs(sample.astype(np.float32) - template).mean() / 255.0))
@@ -57,8 +65,10 @@ class ThemeSelection:
 class RecruitmentPerception:
     """EAB's RecruitmentObserver for the party `hero_ids` (the four classes' default heroes unless given)."""
 
-    def __init__(self, data=DATA, layout=RECRUIT_LAYOUT, hero_ids=None):
+    def __init__(self, data=DATA, layout=RECRUIT_LAYOUT, hero_ids=None, matcher=None):
         self.config = json.loads(Path(layout).read_text(encoding='utf-8'))
+        self.matcher = matcher   # a NativeMatcher: every search is asked of it first (None: NumPy alone)
+        self._frame, self._found = None, {}   # the frame last read, and what each lookup found on it
         if hero_ids is None:
             hero_ids = [self.config['classes'][key]['default_hero'] for key in self.config['class_order']]
         if not hero_ids or any(key not in self.config['heroes'] for key in hero_ids):
@@ -69,7 +79,7 @@ class RecruitmentPerception:
         self.heroes.sort(key=lambda hero: self.config['class_order'].index(hero['class']))
         everything = load_templates(data, 'r_')
         cards = load_templates(data, 'theme_')
-        self.theme = ThemeSelection((cards['select_supply_1'][0], cards['select_supply_2'][0]))
+        self.theme = ThemeSelection((cards['select_supply_1'][0], cards['select_supply_2'][0]), matcher=matcher)
         self.role_icon_markers = {role['header'] for role in self.config['classes'].values()}
         self.portrait_markers = {hero['portrait'] for hero in self.config['heroes'].values()}
         # EAB loads the markers the chosen heroes need; a name outside them is never found.
@@ -103,8 +113,18 @@ class RecruitmentPerception:
             raise RuntimeError('자동 탐사는 1280×720 화면에서 실행해 주세요.')
 
     def _find_template(self, screen, name, region=None):
+        """The same lookup is made once for as long as the same frame is read (a role icon's lookup asks for the
+        filter panel again, four times a screen)."""
         if name not in self.templates:
             return None
+        key = (name, tuple(int(value) for value in region) if region is not None else None)
+        if screen is not self._frame:
+            self._frame, self._found = screen, {}
+        if key not in self._found:   # a lookup that found nothing is remembered too
+            self._found[key] = self._search(screen, name, region)
+        return self._found[key]
+
+    def _search(self, screen, name, region):
         definition = self.config['markers'][name]
         region = region if region is not None else definition.get('region', [0, 0, 1280, 720])
         x, y, w, h = (int(value) for value in region)
@@ -118,7 +138,18 @@ class RecruitmentPerception:
             # must not reject the same symbol. The popup itself holds every role's icon, so only the list
             # outside it may name the current role.
             panel = tuple(self.config['filter_panel_bounds']) if self.find(screen, 'filter_panel') is not None else None
+            if self.matcher is not None:
+                asked = self.matcher.best(screen, template, mask, region, threshold, leave_out=panel)
+                if asked is not CANNOT:
+                    return asked
             return find_best(screen, template, mask, region, threshold, leave_out=panel)
+        if self.matcher is not None:
+            if name in self.portrait_markers:
+                asked = self.matcher.portrait(screen, [look[0] for look in self.template_variants[name]], region, threshold, max_error)
+            else:
+                asked = self.matcher.unique(screen, template, mask, region, threshold, max_error)
+            if asked is not CANNOT:
+                return asked
         if name in self.portrait_markers:
             # Several owned copies of the requested hero are interchangeable: screen order keeps the target
             # from moving with small score changes.

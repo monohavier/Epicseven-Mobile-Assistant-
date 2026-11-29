@@ -2,6 +2,7 @@
 tasker of eabmobile.maa.native, in this process): it answers what the NumPy core answers, and the observer reads the
 same through it. NumPy and the framework are needed; EAB's raw screens when EAB_CHECKOUT is set."""
 import logging
+import os
 import sys
 import tempfile
 import unittest
@@ -10,10 +11,12 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tests' / 'maaengine')); sys.path.insert(0, str(ROOT / 'resource-project' / 'agent'))
 try:
     import numpy as np
+    from PIL import Image
     import harness
     from eabmobile.maa import matching
     from eabmobile.maa.native import NativeMatcher
     from eabmobile.maa.node_perception import NodePerception
+    from eabmobile.maa.recruitment_perception import RecruitmentPerception
     from maa.toolkit import Toolkit
     WHY = None
 except ImportError as exc:
@@ -21,6 +24,7 @@ except ImportError as exc:
     WHY = str(exc)
 
 FIXTURES = ROOT / 'tests' / 'maaengine' / 'fixtures' / 'exploration'
+CHECKOUT = os.environ.get('EAB_CHECKOUT')
 
 
 def frames(name):
@@ -192,6 +196,62 @@ class TheNodesPlayTheSame(unittest.TestCase):
                 self.assertEqual(native.runner.status.summary(), plain.runner.status.summary())
                 self.assertGreater(native.see.matcher.questions, 100)
         self.assertFalse(self.matcher.failed)
+
+
+@unittest.skipUnless(np is not None and WHY is None and CHECKOUT, WHY or 'numpy, the framework and EAB_CHECKOUT required')
+class TheRecruitmentReadsTheSame(unittest.TestCase):
+    """The recruitment observer with every search asked of the framework (in the agent's own process): on EAB's
+    hero-selection screens it finds what the NumPy core finds, every marker and the theme card."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not harness._initialised:
+            Toolkit.init_option(str(ROOT / 'upstream' / 'engine-test-user'))
+            harness._initialised = True
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.matcher = NativeMatcher(directory=Path(cls.tmp.name) / 'match')
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def screens(self, step):
+        folder = Path(CHECKOUT) / 'images' / 'chaos' / 'hero_selection'
+        out = []
+        for path in sorted(folder.rglob('*.png')):
+            with Image.open(path) as image:
+                data = np.asarray(image.convert('RGB'))[..., ::-1]
+            if data.shape[:2] == (720, 1280):
+                out.append(np.ascontiguousarray(data))
+        return out[::step]
+
+    def test_every_marker_and_the_theme_card(self):
+        from test_recruitment_perception import PARTY, same_place
+        from eabmobile.maa.matching import color_error
+        screens = self.screens(step=4) + [screen('english_wukong_list_20261025'), screen('english_recruit_ticket_20261024')]
+        self.assertGreaterEqual(len(screens), 12)
+        compared = ties = left = 0
+        for party in (None, PARTY):
+            plain = RecruitmentPerception(hero_ids=party); asked = RecruitmentPerception(hero_ids=party, matcher=self.matcher)
+            for index, frame in enumerate(screens):
+                for name in sorted(plain.templates):
+                    want, got = plain.find(frame, name), asked.find(frame, name)
+                    compared += 1
+                    if same_place(got, want, frame, *plain.templates[name]):
+                        ties += got != want
+                        continue
+                    left += 1
+                    self.fail((index, name, want, got))
+                before, after = plain.theme.observe(frame), asked.theme.observe(frame)
+                self.assertEqual((after.state, after.bounds), (before.state, before.bounds), index)
+                self.assertTrue(all(abs(a - b) < 1e-5 for a, b in zip(after.shape_scores, before.shape_scores)), (index, before, after))
+                for hero in plain.heroes:
+                    self.assertEqual(asked.class_button(frame, hero), plain.class_button(frame, hero), (index, hero['id']))
+                self.assertEqual(asked.completed(frame), plain.completed(frame), index)
+        self.assertGreater(compared, 1000)
+        self.assertEqual(left, 0)
+        self.assertFalse(self.matcher.failed)
+        self.assertGreater(self.matcher.questions, compared)
 
 
 if __name__ == '__main__':

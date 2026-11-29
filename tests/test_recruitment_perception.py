@@ -88,4 +88,52 @@ class ThemeCards(unittest.TestCase):
     def test_two_templates_are_needed(self):
         with self.assertRaises(ValueError): ThemeSelection((self.unselected,))
 
+def same_place(asked, plain, frame, template, mask):
+    """Whether two answers of the recruitment observer are the same finding. A role icon that is on the screen twice
+    (the list's and the popup's) scores the same at both places up to the arithmetic's noise: which one is 'the best'
+    is not a rule, and EAB leaves it to OpenCV's rounding."""
+    if asked == plain:
+        return True
+    if asked is None or plain is None:
+        return False
+    from eabmobile.maa.matching import color_error
+    th, tw = template.shape[:2]
+    errors = [color_error(frame[b[1]:b[1] + th, b[0]:b[0] + tw], template, mask) for b in (asked, plain)]
+    return max(errors) < 1e-4   # both are the template exactly
+
+@unittest.skipUnless(np is not None,WHY or 'numpy required')
+class ThroughTheMatcher(unittest.TestCase):
+    """v0.2.16. With a matcher (MaaFramework's own on a phone; a stand-in here) the recruitment observer's searches are
+    asked of it first, and it finds what the NumPy core finds, the theme card included; a matcher that cannot answer
+    leaves them to NumPy. The stand-in answers from NumPy maps, so a handful of markers stands for all of them here;
+    every marker of EAB's hero-selection screens is compared against the real framework in tests/maaengine."""
+    MARKERS=('start','filter','filter_panel','recruit_active','completed','entry_symbol','fire_1','dark_2',
+             'knight_header','soul_weaver_header','shadow_rose','shadow_rose_selected')
+    def test_the_markers_and_the_theme_card_are_read_the_same(self):
+        from test_native_matcher import StandIn
+        from eabmobile.maa.native import CANNOT, NativeMatcher
+        plain=RecruitmentPerception(hero_ids=PARTY)
+        asked=RecruitmentPerception(hero_ids=PARTY,matcher=NativeMatcher(ask=StandIn().ask))
+        entry=frames('english_entry_20261024'); frame=entry['tickets']
+        for name in self.MARKERS:
+            if name in plain.templates:
+                self.assertTrue(same_place(asked.find(frame,name),plain.find(frame,name),frame,*plain.templates[name]),name)
+        self.assertTrue(asked.find(frame,'filter_panel') is not None or plain.find(frame,'filter_panel') is None)
+        for key in ('theme_unselected','theme_selected'):
+            before,after=plain.theme.observe(entry[key]),asked.theme.observe(entry[key])
+            self.assertEqual((after.state,after.bounds),(before.state,before.bounds),key)
+            self.assertTrue(all(abs(a-b)<1e-6 for a,b in zip(after.shape_scores,before.shape_scores)),key)
+        stand=StandIn(); again=RecruitmentPerception(hero_ids=PARTY,matcher=NativeMatcher(ask=stand.ask))
+        first=again.find(frame,'knight_header'); asked_once=stand.calls
+        self.assertEqual(again.find(frame,'knight_header'),first)
+        self.assertEqual(stand.calls,asked_once)   # the icon and, inside its lookup, the filter panel: once a frame
+        self.assertEqual(again.find(frame.copy(),'knight_header'),first); self.assertGreater(stand.calls,asked_once)
+        class Cannot(NativeMatcher):
+            def peaks(self,*args,**kwargs): return CANNOT
+            def peak(self,*args,**kwargs): return CANNOT
+        cannot=RecruitmentPerception(hero_ids=PARTY,matcher=Cannot())
+        for name in self.MARKERS[:4]:
+            self.assertEqual(cannot.find(frame,name),plain.find(frame,name),name)
+        self.assertEqual(cannot.theme.observe(entry['theme_selected']).state,plain.theme.observe(entry['theme_selected']).state)
+
 if __name__=='__main__': unittest.main()

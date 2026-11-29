@@ -191,10 +191,11 @@ class ExplorationSlice(ScriptSlice):
     def _start(self, context, argv):
         settings = load_exploration_settings(context, argv.custom_action_param)
         self._device = MaaDevice(context.tasker.controller, lambda: context.tasker.stopping)
-        # The node observer's searches go to MaaFramework's own matcher where the device can run it, and to NumPy for
-        # what it cannot answer; its OCR reader follows each call's context.
-        self._perception = NodePerception(ocr=MaaOcr(), matcher=native_matcher())
-        party = RecruitmentPerception(hero_ids=settings.heroes())
+        # The observers' searches go to MaaFramework's own matcher where the device can run it, and to NumPy for what
+        # it cannot answer; the node observer's OCR reader follows each call's context. One matcher serves both.
+        matcher = native_matcher()
+        self._perception = NodePerception(ocr=MaaOcr(), matcher=matcher)
+        party = RecruitmentPerception(hero_ids=settings.heroes(), matcher=matcher)
         self._runner = ExplorationRunner(settings, self._device, self._perception, party, self._journal(), RealClock())
 
 

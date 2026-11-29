@@ -27,6 +27,10 @@ colour error are evaluated at the position found. Where the shape reaches the th
 its own size (EAB compares in place there), the answer is None and the caller searches with NumPy: 46 of the
 33,320 pairs.
 
+The recruitment observer's searches (matching.find_unique, find_best, find_portrait, and the best score of a
+whole screen for the theme card) are answered the same way from the same peaks; each returns CANNOT where NumPy
+must decide.
+
 Where it may run. On the Android emulator of an Apple Mac the framework's OpenCV chooses SVE instructions the
 host does not execute (the process dies with SIGILL), so no template is asked of it where the CPU's implementer is
 Apple's (0x61). EAB_MATCHER=native or =numpy in the environment decides otherwise, and EAB_MATCH_DIR names the
@@ -138,13 +142,23 @@ def _controller():
     return Device()
 
 
+class _Unanswered:
+    """Returned for a search the framework could not answer as EAB would have it: the caller's NumPy core decides."""
+
+    def __repr__(self):
+        return 'CANNOT'
+
+
+CANNOT = _Unanswered()
+
+
 class NativeMatcher:
     """EAB's template searches, asked of MaaFramework's matcher.
 
     `directory` is a private resource for the framework (a pipeline with nothing in it, and the templates as PNG
     files, written the first time each is asked for); None with `ask` is a stand-in for the framework that answers
     every question from a score map. A matcher that cannot run (no framework, a resource that does not load, a
-    question that fails) says so once and answers None for good: the caller's NumPy core decides then.
+    question that fails) says so once and answers CANNOT for good: the caller's NumPy core decides then.
     """
 
     def __init__(self, directory=None, ask=None):
@@ -156,21 +170,132 @@ class NativeMatcher:
         self.questions = 0
         self.seconds = 0.0
 
-    def search(self, screen, template, mask, region, threshold=.9, max_error=.055):
-        """EAB NodeObserver.matches (matching.matches): the boxes (x, y, tw, th) of `region` where `template` is found,
-        the highest first. None where the framework's answer is not EAB's and NumPy must decide."""
-        height, width = screen.shape[:2]
+    def peaks(self, screen, template, mask, region, threshold, limit=LIMIT):
+        """EAB's peaks of `template` over `region` as (score, x, y): at or above the threshold, the highest first, each
+        outside the half-template box of every one before it, at most `limit`; the colour is not looked at. CANNOT
+        where the framework's answer is not EAB's: a masked template whose shape reaches the threshold where its
+        colour term does not, or one in a region of its own size (EAB compares in place there)."""
         x, y, w, h = (int(value) for value in region)
         th, tw = template.shape[:2]
-        if x < 0 or y < 0 or x + w > width or y + h > height or w < tw or h < th:
+        if self._outside(screen, (x, y, w, h), template):
             return []
+        if mask is not None and (h, w) == (th, tw):
+            return CANNOT
+        return self._peaks(screen, template, mask, [(x, y, w - tw + 1, h - th + 1)], threshold, limit)
+
+    def search(self, screen, template, mask, region, threshold=.9, max_error=.055):
+        """EAB NodeObserver.matches (matching.matches): the boxes (x, y, tw, th) of `region` where `template` is found,
+        the highest first; a peak whose colour error is over max_error is not found. None, not CANNOT, where NumPy
+        must decide (the node observer's convention)."""
+        peaks = self.peaks(screen, template, mask, region, threshold)
+        if peaks is CANNOT:
+            return None
+        th, tw = template.shape[:2]
+        return [(bx, by, tw, th) for _, bx, by in peaks
+                if color_error(screen[by:by + th, bx:bx + tw], template, mask) <= max_error]
+
+    def unique(self, screen, template, mask, region, threshold=.9, max_error=.09):
+        """matching.find_unique (the recruitment observer's generic marker): the best peak when it reaches the
+        threshold, its colour error is within max_error and no second peak reaches it; else None. CANNOT as for peaks.
+
+        One question over the region gives the framework's own list, which has every position at or above the
+        threshold that its suppression (a fifth of the area) did not hide: a second one there is a second one for
+        EAB. What it hid can only lie within 0.8 of a template of the first, and EAB's box around the first reaches
+        half: the band between the two is all that is left to ask, in four narrow pieces."""
+        x, y, w, h = (int(value) for value in region)
+        th, tw = template.shape[:2]
+        if self._outside(screen, (x, y, w, h), template):
+            return None
+        if mask is not None and (h, w) == (th, tw):
+            return CANNOT
+        try:
+            over = [place for place in self._results(screen, template, mask, (x, y, w, h), threshold) if place[0] >= threshold]
+            if not over:
+                return None
+            _, bx, by = _best(over)
+            window = screen[by:by + th, bx:bx + tw]
+            if mask is not None and _colour_term(window, template, mask) < threshold:
+                return CANNOT
+            if len(over) > 1 or color_error(window, template, mask) > max_error:
+                return None   # a second position at or above the threshold is a second peak for EAB too
+            reach_x, reach_y = int(np.ceil(0.8 * tw)), int(np.ceil(0.8 * th))
+            half_x, half_y = tw // 2, th // 2
+            band = ((bx - reach_x, by - reach_y, 2 * reach_x + 1, reach_y - half_y),
+                    (bx - reach_x, by + half_y + 1, 2 * reach_x + 1, reach_y - half_y),
+                    (bx - reach_x, by - half_y, reach_x - half_x, th),
+                    (bx + half_x + 1, by - half_y, reach_x - half_x, th))
+            for px, py, pw, ph in band:
+                left, top, right, bottom = max(px, x), max(py, y), min(px + pw, x + w - tw + 1), min(py + ph, y + h - th + 1)
+                if left >= right or top >= bottom:
+                    continue
+                hidden = self._question(screen, template, mask, (left, top, right - left + tw - 1, bottom - top + th - 1), threshold)
+                if hidden is not None and hidden[0] >= threshold:
+                    return None
+        except _Cannot:
+            return CANNOT
+        return (bx, by, tw, th)
+
+    def best(self, screen, template, mask, region, threshold=.9, leave_out=None):
+        """matching.find_best (a role icon): the highest peak of `region` when it reaches the threshold, whatever its
+        colour, with every window touching `leave_out` (x, y, w, h on the screen) out of the running. CANNOT as for
+        peaks."""
+        x, y, w, h = (int(value) for value in region)
+        th, tw = template.shape[:2]
+        if self._outside(screen, (x, y, w, h), template):
+            return None
+        if mask is not None and (h, w) == (th, tw):
+            return CANNOT
+        pieces = [(x, y, w - tw + 1, h - th + 1)]
+        if leave_out is not None:
+            lx, ly, lw, lh = (int(value) for value in leave_out)
+            pieces = _without(pieces, (lx - tw + 1, ly - th + 1, lw + tw - 1, lh + th - 1))
+        peaks = self._peaks(screen, template, mask, pieces, threshold, 1)
+        if peaks is CANNOT or not peaks:
+            return CANNOT if peaks is CANNOT else None
+        return (peaks[0][1], peaks[0][2], tw, th)
+
+    def portrait(self, screen, looks, region, threshold=.9, max_error=.09):
+        """matching.find_portrait (a hero's portrait, several owned copies being interchangeable): every peak of every
+        look whose colour error is within max_error, the highest on the screen and of those the left-most; None without
+        one. CANNOT as for peaks, and for looks that differ in size (EAB could not compare those either)."""
+        th, tw = looks[0].shape[:2]
+        if any(look.shape[:2] != (th, tw) for look in looks):
+            return CANNOT
+        found = []
+        for look in looks:
+            peaks = self.peaks(screen, look, None, region, threshold)
+            if peaks is CANNOT:
+                return CANNOT
+            found += [(bx, by, tw, th) for _, bx, by in peaks
+                      if color_error(screen[by:by + th, bx:bx + tw], look, None) <= max_error]
+        return min(found, key=lambda bounds: (bounds[1], bounds[0])) if found else None
+
+    def peak(self, screen, template, region):
+        """The best (score, x, y) of `template` over `region`, under any threshold too; CANNOT when the framework gives
+        nothing (it never gives what scores under LOW)."""
+        try:
+            got = self._question(screen, template, None, tuple(int(value) for value in region), 0.0)
+        except _Cannot:
+            return CANNOT
+        return CANNOT if got is None else got
+
+    @staticmethod
+    def _outside(screen, region, template):
+        """Whether the region leaves the screen or cannot hold the template: nothing is found there."""
+        height, width = screen.shape[:2]
+        x, y, w, h = region
+        th, tw = template.shape[:2]
+        return x < 0 or y < 0 or x + w > width or y + h > height or w < tw or h < th
+
+    def _peaks(self, screen, template, mask, pieces, threshold, limit):
+        """EAB's peaks among the positions of `pieces` (rectangles of positions): the best of them all is the first,
+        then the best of what is left once its box is taken out, and so on. CANNOT where the framework cannot be
+        asked or its shape score is not EAB's."""
+        th, tw = template.shape[:2]
         masked = mask is not None
-        if masked and (h, w) == (th, tw):
-            return None   # compared in place: EAB's rule there is not a search
-        pieces = [(x, y, w - tw + 1, h - th + 1)]   # rectangles of positions, not of pixels
         found = []
         try:
-            while pieces and len(found) < LIMIT:
+            while pieces and len(found) < limit:
                 best = None
                 for px, py, pw, ph in pieces:
                     got = self._question(screen, template, mask, (px, py, pw + tw - 1, ph + th - 1), threshold)
@@ -181,20 +306,24 @@ class NativeMatcher:
                     break
                 score, bx, by = best
                 window = screen[by:by + th, bx:bx + tw]
-                if masked and min(score, _colour_term(window, template, mask)) < threshold:
-                    return None   # the shape is there and the colour is not: where EAB's peaks are is NumPy's to say
-                if color_error(window, template, mask) <= max_error:
-                    found.append((bx, by, tw, th))
+                if masked and _colour_term(window, template, mask) < threshold:
+                    return CANNOT   # the shape is there and the colour is not: where EAB's peaks are is NumPy's to say
+                found.append(best)
                 pieces = _without(pieces, (bx - tw // 2, by - th // 2, tw, th))
         except _Cannot:
-            return None
+            return CANNOT
         return found
 
     def _question(self, screen, template, mask, rect, threshold):
         """The best (score, x, y) the framework gives for `template` over `rect`, or None (nothing scoring LOW or more).
         _Cannot when the framework cannot be asked."""
+        return _best(self._results(screen, template, mask, rect, threshold))
+
+    def _results(self, screen, template, mask, rect, threshold):
+        """What the framework gives for `template` over `rect`: (score, x, y) of every result, the highest first (a
+        stand-in for it gives them from a score map). _Cannot when the framework cannot be asked."""
         if self._ask is not None:
-            return _best(self._ask(screen, template, mask, rect, threshold))
+            return list(self._ask(screen, template, mask, rect, threshold))
         if not self._open():
             raise _Cannot
         name = self._named(template, mask)
@@ -209,7 +338,7 @@ class NativeMatcher:
             job.wait()
             detail = job.get().nodes[0].recognition
             results = getattr(detail, 'all_results', None) or []
-            best = _best((float(result.score), result.box[0], result.box[1]) for result in results)
+            places = [(float(result.score), result.box[0], result.box[1]) for result in results]
         except Exception as exc:  # noqa: BLE001 - the framework's failure must not end the script
             logger.warning('MaaFramework 매처에 묻지 못했습니다 (%s: %s). 이 뒤로는 NumPy로 찾습니다.', type(exc).__name__, exc)
             self.failed = True
@@ -219,7 +348,7 @@ class NativeMatcher:
             self.seconds += time.perf_counter() - started
         if self.questions == REPORT:
             logger.info('화면 찾기: MaaFramework 매처 (프로세스 안), 한 번에 평균 %.2f ms', self.seconds / self.questions * 1000)
-        return best
+        return places
 
     def _named(self, template, mask):
         """The PNG the framework knows (template, mask) by, written the first time; None for a masked template with a
