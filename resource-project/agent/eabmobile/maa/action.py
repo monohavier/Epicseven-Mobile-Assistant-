@@ -36,6 +36,7 @@ OPTION_NODES = {
     'SecretShopOptBuyCovenant': 'buy_covenant',
     'SecretShopOptBuyFriendship': 'buy_friendship',
     'SecretShopOptFreeRefreshOnly': 'free_refresh_only',
+    'SecretShopOptAutoBalance': 'auto_balance',   # v0.2.19: the only carrier that is on by default
 }
 BUY_FIELDS = ('buy_mystic', 'buy_covenant', 'buy_friendship')
 # The exploration's options: eight selects (a hero and a rank-up priority per class) and two switches write to a node
@@ -75,11 +76,22 @@ def entry_param(param: str) -> dict:
     return parsed
 
 
+def _whole_number(value, field: str) -> int:
+    """A typed limit as the host sends it: a number, or the string of its box."""
+    if type(value) is int:
+        return value
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    raise ValueError(f'{field}: 0 이상의 정수 필요')
+
+
 def load_settings(context, param: str) -> ShopSettings:
-    """숫자 옵션은 진입 노드의 custom_action_param, 스위치 옵션은 각자 노드의 attach 에 들어 있다."""
+    """숫자 옵션은 진입 노드의 custom_action_param, 스위치 옵션은 각자 노드의 attach 에 들어 있다.
+    잔액 자동 인식(v0.2.19, 켜진 것이 기본)이 켜져 있으면 한도는 화면에서 읽고 직접 적은 두 수는 쓰지 않는다;
+    꺼져 있으면 적은 두 수가 이번 실행의 한도다. 아무것도 적혀 있지 않으면(옵션을 보내지 않는 호스트) 전처럼 화면에서 읽는다."""
     data = entry_param(param)
-    for field in ('max_skystones', 'max_gold', 'verify_retries'):
-        data.pop(field, None)   # no longer options: the limits are read from the shop's header, the retries have one default
+    data.pop('verify_retries', None)   # no longer an option: the retries have one default
+    typed = {field: data.pop(field, None) for field in ('max_skystones', 'max_gold')}
     for node, field in OPTION_NODES.items():
         node_param = (context.get_node_data(node) or {}).get('attach') or {}
         if field in node_param:
@@ -89,6 +101,8 @@ def load_settings(context, param: str) -> ShopSettings:
     if not any(data.get(field) for field in BUY_FIELDS):
         for field in BUY_FIELDS:
             data.pop(field, None)
+    if data.get('auto_balance', True) is False:
+        data.update({field: _whole_number(value, field) for field, value in typed.items() if value not in (None, '')})
     return ShopSettings.from_param(data)
 
 

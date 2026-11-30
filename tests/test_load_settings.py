@@ -3,9 +3,10 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'resource-project'/'agent'))
 
 class Context:
-    """context.get_node_data 만 흉내 낸다. 운반 노드는 파이프라인의 기본값(모두 끄는 중)이다."""
-    def __init__(self,checked=(),param='null'):
+    """context.get_node_data 만 흉내 낸다. 운반 노드는 파이프라인의 기본값(구매 대상은 모두 끄는 중, 잔액 자동 인식은 켜진 중)이다."""
+    def __init__(self,checked=(),param='null',auto=True):
         self.nodes={node:{'attach':{field:field in checked}} for node,field in NODES.items()}
+        self.nodes['SecretShopOptAutoBalance']={'attach':{'auto_balance':auto}}
         self.param=param
     def get_node_data(self,name): return self.nodes.get(name)
 
@@ -74,6 +75,21 @@ class LoadSettingsTests(unittest.TestCase):
         verify retries is ignored: the limits are read from the screen and the retries have one default."""
         settings=load_settings(Context({'buy_covenant'}),'{"refresh_count": 7, "max_gold": 123456, "max_skystones": 50, "verify_retries": 5}')
         self.assertEqual((settings.refresh_count,settings.max_gold,settings.max_skystones,settings.verify_retries),(7,None,None,3))
+    def test_with_the_reading_switched_off_the_typed_limits_are_used_and_nothing_is_read(self):
+        """v0.2.19 (user: the header's skystones and gold were misread and the run stopped). With 잔액 자동 인식 off, the
+        two typed limits are the run's; the host may send them as numbers or as the strings of its boxes."""
+        for param in ('{"refresh_count": 7, "max_skystones": 300, "max_gold": 2500000}',
+                      '{"refresh_count": 7, "max_skystones": "300", "max_gold": "2500000"}'):
+            settings=load_settings(Context(auto=False),param)
+            self.assertEqual(settings,ShopSettings(refresh_count=7,max_skystones=300,max_gold=2500000,auto_balance=False))
+    def test_with_the_reading_switched_off_and_nothing_typed_the_screen_is_still_read(self):
+        """A client that sends no boxes must not leave the run without limits: the header is read as before."""
+        settings=load_settings(Context(auto=False),'{"refresh_count": 7}')
+        self.assertEqual((settings.auto_balance,settings.max_skystones,settings.max_gold),(False,None,None))
+    def test_a_typed_limit_that_is_no_whole_number_is_refused_before_anything_runs(self):
+        for param in ('{"refresh_count": 7, "max_skystones": -1, "max_gold": 5}','{"refresh_count": 7, "max_skystones": "many", "max_gold": "5"}',
+                      '{"refresh_count": 7, "max_skystones": 1.5}','{"refresh_count": 7, "max_gold": true}'):
+            with self.assertRaises(ValueError): load_settings(Context(auto=False),param)
     def test_without_any_option_the_default_targets_apply(self):
         settings=load_settings(Context(),'null')
         self.assertEqual(settings,ShopSettings())

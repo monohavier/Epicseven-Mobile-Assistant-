@@ -33,6 +33,7 @@ class ShopSettings:
     refresh_count: int = 100
     max_skystones: Optional[int] = None  # None: what the shop's header shows when the run starts (SecretShopRunner._begin)
     max_gold: Optional[int] = None
+    auto_balance: bool = True  # v0.2.19: False, and the limits are the typed ones — the header is not read
     buy_mystic: bool = True
     buy_covenant: bool = True
     buy_friendship: bool = False
@@ -50,7 +51,7 @@ class ShopSettings:
             value = getattr(self, field)
             if type(value) is not int or not lo <= value <= hi:
                 raise ValueError(f'{field}: {lo}~{hi} 정수 필요')
-        for field in ('buy_mystic', 'buy_covenant', 'buy_friendship', 'free_refresh_only'):
+        for field in ('buy_mystic', 'buy_covenant', 'buy_friendship', 'free_refresh_only', 'auto_balance'):
             if type(getattr(self, field)) is not bool:
                 raise ValueError(f'{field}: boolean 필요')
         if not self.items:

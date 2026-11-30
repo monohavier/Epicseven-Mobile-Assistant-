@@ -42,6 +42,13 @@ class Readme(unittest.TestCase):
         self.assertIn('펭귄 둥지', README)
         self.assertIn('탐사 시작 화면', README)
 
+    def test_the_secret_shop_says_how_to_get_by_a_misread_header(self):
+        """v0.2.19. The balances are read from the shop's header by default; the README says that the reading can be
+        switched off and the limits typed instead."""
+        row=[line for line in self.lines() if line.startswith('| **비밀상점 자동 구매**')][0]
+        self.assertIn('잔액 자동 인식',row)
+        self.assertTrue(any(line.startswith('- ') and '잔액 자동 인식' in line and '직접' in line for line in self.lines()))
+
     def test_the_v2_script_is_listed_as_the_faster_exploration_among_the_tested_scripts(self):
         """v0.2.18. 차원탐사v2 is the exploration made faster in its node finding and its waits; the README says so and
         where it starts (the exploration's own screen), counts it among the scripts tested on a real device, and no

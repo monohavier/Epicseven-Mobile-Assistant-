@@ -91,6 +91,25 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(self.shop.bought,[]); self.assertEqual(self.engine.device.inputs,[])
         finish=self.sessions()[-1]['result']; self.assertEqual((finish['state'],finish['reason']),( 'FAILED','ERR_RECOGNITION'))
         self.assertIn('잔액을 읽지 못했습니다',finish['detail'])
+    def test_with_the_reading_switched_off_the_typed_limits_run_the_shop_and_the_header_is_not_read(self):
+        """v0.2.19 (user: the header's skystones and gold were misread and the run stopped). With 잔액 자동 인식 off and the
+        two limits typed, they are the run's: a header that cannot be read does not end it, and what was typed is recorded.
+        With the switch on (the default) the typed limits change nothing: the header is read as before."""
+        self.shop=ScriptedShop(self.engine.device,header=False)
+        detail=self.engine.run('SecretShopLaunch',host_patches(refresh_count=1,auto=False,skystones=300,gold=2500000))
+        self.assertTrue(detail.status.succeeded,detail.status)
+        self.assertEqual(self.shop.bought,['mystic_medal','covenant_bookmark'])
+        start=self.sessions()[0]['settings']
+        self.assertEqual((start['auto_balance'],start['max_gold'],start['max_skystones'],start['refresh_count']),(False,2500000,300,1))
+        self.shop=ScriptedShop(self.engine.device,header=False)
+        detail=self.engine.run('SecretShopLaunch',host_patches(refresh_count=1,auto=False,skystones=300,gold=100000))   # under the first price
+        self.assertTrue(detail.status.succeeded,detail.status)
+        self.assertEqual(self.shop.bought,[]); self.assertEqual(self.sessions()[-1]['result']['reason'],'GOLD_LIMIT')
+        self.shop=ScriptedShop(self.engine.device,header=False)
+        detail=self.engine.run('SecretShopLaunch',host_patches(refresh_count=1,auto=True,skystones=300,gold=2500000))
+        self.assertTrue(detail.status.failed)
+        self.assertEqual(self.sessions()[-1]['result']['reason'],'ERR_RECOGNITION'); self.assertEqual(self.shop.bought,[])
+        self.assertIn('잔액을 읽지 못했습니다',self.sessions()[-1]['result']['detail'])   # the reading was attempted: it ends before a session records its settings
     def test_a_refused_purchase_fails_the_task(self):
         self.shop.mode='reject'
         detail=self.engine.run('SecretShopLaunch',host_patches())
