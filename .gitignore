@@ -11,5 +11,5 @@ dist/
 *.keystore
 keystore/
 signing.properties
-# MaaFramework 매처의 전용 자원(에이전트가 실행 중에 쓰는 템플릿 PNG). 기기에서는 프로젝트 폴더 안에 생긴다.
-cache/
+# MaaFramework 매처에 주는 템플릿 PNG: 테스트와 에이전트가 실행 중에 자원의 image/ 아래에 쓰는 캐시다.
+resource-project/resource/image/eabmobile-cache/

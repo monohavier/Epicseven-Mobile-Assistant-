@@ -1,10 +1,9 @@
-"""The exploration's searches asked of MaaFramework's own matcher, with the real framework (the private resource and
-tasker of eabmobile.maa.native, in this process): it answers what the NumPy core answers, and the observer reads the
+"""The exploration's searches asked of MaaFramework's own matcher, with the real framework (as the agent reaches it:
+through a bound recognizer; in the agent that is the task context, which runs the framework in the host app): it answers what the NumPy core answers, and the observer reads the
 same through it. NumPy and the framework are needed; EAB's raw screens when EAB_CHECKOUT is set."""
 import logging
 import os
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,6 +23,18 @@ except ImportError as exc:
     WHY = str(exc)
 
 FIXTURES = ROOT / 'tests' / 'maaengine' / 'fixtures' / 'exploration'
+RESOURCE = ROOT / 'resource-project' / 'resource'   # the framework the tests run reads this; the matcher writes its PNGs under it
+CACHE = RESOURCE / 'image' / 'eabmobile-cache'
+
+
+def bound_matcher():
+    """A matcher bound to a real framework in this process, as the agent binds one to each call's context."""
+    engine = harness.Engine(harness.background())
+    matcher = NativeMatcher(directory=RESOURCE)
+    matcher.bind(engine.recognize)
+    return engine, matcher
+
+
 CHECKOUT = os.environ.get('EAB_CHECKOUT')
 
 
@@ -44,12 +55,7 @@ class TheFrameworkAnswers(unittest.TestCase):
         if not harness._initialised:
             Toolkit.init_option(str(ROOT / 'upstream' / 'engine-test-user'))
             harness._initialised = True
-        cls.tmp = tempfile.TemporaryDirectory()
-        cls.matcher = NativeMatcher(directory=Path(cls.tmp.name) / 'match')
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
+        cls.engine, cls.matcher = bound_matcher()
 
     def screens(self):
         out = {key: value for key, value in frames('english_battle_20261024').items()}
@@ -84,15 +90,15 @@ class TheFrameworkAnswers(unittest.TestCase):
         self.assertGreater(pairs, 3000)
         self.assertLess(left / pairs, 0.02)
         self.assertFalse(self.matcher.failed)
-        self.assertTrue(list((Path(self.tmp.name) / 'match' / 'image' / 't').glob('*.png')))
+        self.assertTrue(list(CACHE.glob('*.png')))
 
     def test_the_templates_are_written_once_and_masked_ones_carry_their_exclusion(self):
         frame = screen('english_battle_loot_20261024')
         per = NodePerception(); template, mask = per.templates['story_confirm']; x, y, w, h = per.config['markers']['story_confirm']['region']
-        before = len(list((Path(self.tmp.name) / 'match' / 'image' / 't').glob('*.png')))
+        before = len(list(CACHE.glob('*.png')))
         self.matcher.search(frame, template, mask, (x, y, w, h), .9, .055)
         self.matcher.search(frame, template, mask, (x, y, w, h), .9, .055)
-        self.assertEqual(len(list((Path(self.tmp.name) / 'match' / 'image' / 't').glob('*.png'))), before)
+        self.assertEqual(len(list(CACHE.glob('*.png'))), before)
         # A mask is the template's pure-green pixels: with the mask gone, the score changes (the exclusion mattered).
         plain = self.matcher.search(frame, template, None, (x, y, w, h), 0.0, 1.0)
         self.assertIsNotNone(plain)
@@ -105,12 +111,7 @@ class TheObserverReadsTheSame(unittest.TestCase):
         if not harness._initialised:
             Toolkit.init_option(str(ROOT / 'upstream' / 'engine-test-user'))
             harness._initialised = True
-        cls.tmp = tempfile.TemporaryDirectory()
-        cls.matcher = NativeMatcher(directory=Path(cls.tmp.name) / 'match')
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
+        cls.engine, cls.matcher = bound_matcher()
 
     def test_a_screen_is_classified_and_its_controls_found_the_same(self):
         plain = NodePerception(); native = NodePerception(matcher=self.matcher)
@@ -161,17 +162,12 @@ class TheNodesPlayTheSame(unittest.TestCase):
         if T.RAW is None:
             raise unittest.SkipTest('EAB_CHECKOUT needed for the raw screens')
         cls.T = T
-        cls.tmp = tempfile.TemporaryDirectory()
-        cls.matcher = NativeMatcher(directory=Path(cls.tmp.name) / 'match')
+        cls.engine, cls.matcher = bound_matcher()
 
     @classmethod
     def tearDownClass(cls):
-        cls.tmp.cleanup()
-        try:
-            import test_exploration_run as T
-            T.Replay.matcher = None
-        except ImportError:
-            pass
+        import test_exploration_run as T
+        T.Replay.matcher = None
 
     REPLAYS = {
         'event battle (5 taps)': ['event_magic_circle_live', 'battle_setup_live', 'battle/auto_off_live', 'battle/victory_live', 'event_magic_result_live', 'map_after_rest_live'],
@@ -200,7 +196,7 @@ class TheNodesPlayTheSame(unittest.TestCase):
 
 @unittest.skipUnless(np is not None and WHY is None and CHECKOUT, WHY or 'numpy, the framework and EAB_CHECKOUT required')
 class TheRecruitmentReadsTheSame(unittest.TestCase):
-    """The recruitment observer with every search asked of the framework (in the agent's own process): on EAB's
+    """The recruitment observer with every search asked of the framework: on EAB's
     hero-selection screens it finds what the NumPy core finds, every marker and the theme card."""
 
     @classmethod
@@ -208,12 +204,7 @@ class TheRecruitmentReadsTheSame(unittest.TestCase):
         if not harness._initialised:
             Toolkit.init_option(str(ROOT / 'upstream' / 'engine-test-user'))
             harness._initialised = True
-        cls.tmp = tempfile.TemporaryDirectory()
-        cls.matcher = NativeMatcher(directory=Path(cls.tmp.name) / 'match')
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
+        cls.engine, cls.matcher = bound_matcher()
 
     def screens(self, step):
         folder = Path(CHECKOUT) / 'images' / 'chaos' / 'hero_selection'

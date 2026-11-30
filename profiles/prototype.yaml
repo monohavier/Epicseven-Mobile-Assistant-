@@ -15,6 +15,8 @@ exclude:
   - "**/*.pyc"
   # 차원탐사 템플릿 PNG 308장(3.8MB)은 변환 도구가 함께 내는 사람이 보는 판이다. 에이전트는 npz 만 읽는다.
   - "resource/image/exploration/**"
+  # 매처에 주는 템플릿 PNG는 기기에서 처음 물을 때 생기는 캐시다(네이티브 매처, native.py). 빌드 기계의 것은 싣지 않는다.
+  - "resource/image/eabmobile-cache/**"
 agent:
   sourceDir: ../agent-dist
   abi: [arm64-v8a]

@@ -4,9 +4,19 @@ Why. The NumPy core (matching.py) is right everywhere and quick on a desktop, bu
 every one of its NumPy calls costs six times what it costs on a Mac, and a search makes sixty of them. Measured with
 the APK's own Python and NumPy on an arm64 emulator, a search of a small region takes 6 to 8 ms there (2 ms on the
 Mac), a whole screen 72 ms, and one reading of a battle screen 1.1 s; on the user's phone a reading took 3.5 s. The
-framework's TemplateMatch is OpenCV in the native library and answers the same search in a fraction of that, as the
-secret shop's recognitions already do. So the exploration's searches are asked of it, in this process (a private
-resource and tasker: no image crosses to the host), and NumPy stays for what the framework does not give.
+framework's TemplateMatch is OpenCV in a native library and answers the same search in a fraction of that, as the
+secret shop's recognitions already do. So the exploration's searches are asked of it, and NumPy stays for what the
+framework does not give.
+
+How it is asked. The agent is a process of its own (an AgentServer) that holds only the framework's proxy library:
+nothing can be computed there, and a resource or a tasker cannot even be made in it (the proxy answers null; the
+first form of this module tried, and on the device the matcher never started). The framework that computes is the
+host app's, reached through the task context (context.run_recognition_direct), which every call of the host hands
+to the agent anew: the matcher is bound to it like the OCR reader is. Each question sends only the pixels of the
+region asked about (the whole frame would be 2.7 MB a question) and tells the framework the region is the whole of
+that image. Templates are given to the framework as PNG files under the resource's image folder (the project's,
+which on a device is the agent's working folder), written the first time each is asked for and named by a digest
+of its pixels and mask.
 
 What the framework answers (MaaFramework v5.16.1, Vision/TemplateMatcher.cpp, VisionUtils.hpp): for one template
 over one region, every position scoring 0.5 or more, with each dropped whose overlap with a kept higher one is at
@@ -31,11 +41,11 @@ The recruitment observer's searches (matching.find_unique, find_best, find_portr
 whole screen for the theme card) are answered the same way from the same peaks; each returns CANNOT where NumPy
 must decide.
 
-Where it may run. On the Android emulator of an Apple Mac the framework's OpenCV chooses SVE instructions the
-host does not execute (the process dies with SIGILL), so no template is asked of it where the CPU's implementer is
-Apple's (0x61). EAB_MATCHER=native or =numpy in the environment decides otherwise, and EAB_MATCH_DIR names the
-folder the private resource lives in (cache/match under the project's folder, which on a device is the agent's
-working folder).
+Where it may run. On the Android emulator of an Apple Mac the framework's OpenCV (in the host app's process)
+chooses SVE instructions the machine does not execute: the first template match kills the process with SIGILL (seen
+there in the app's service process). So no template is asked of it where /proc/cpuinfo tells Apple's implementer
+(0x61); real phones are not affected (the secret shop's matches run there). EAB_MATCHER=native or =numpy in the
+environment decides otherwise.
 """
 import hashlib
 import logging
@@ -52,7 +62,9 @@ NATIVE = 'native'
 NUMPY = 'numpy'
 LOW = 0.1  # the framework never returns a result scoring under this
 APPLE = 0x61  # CPU implementer of Apple's cores, as /proc/cpuinfo tells it on an Android emulator of a Mac
+CACHE = 'eabmobile-cache'  # under the resource's image folder: the templates as the framework reads them
 LIMIT = 100  # EAB takes at most this many peaks of a map
+BAND_AREA = 60_000  # a region at least this big (pixels) is asked by bands, not again whole after every peak
 REPORT = 200  # after this many questions the log says what a question costs on this device
 
 logger = logging.getLogger('eabmobile')
@@ -119,29 +131,6 @@ class _Cannot(Exception):
     """The framework cannot be asked (it failed, or the template cannot be given to it): NumPy decides this search."""
 
 
-def _controller():
-    from maa.controller import CustomController
-
-    class Device(CustomController):
-        def connect(self): return True
-        def request_uuid(self): return 'eabmobile-matcher'
-        def start_app(self, intent): return True
-        def stop_app(self, intent): return True
-        def get_features(self): return 0
-        def screencap(self): return np.zeros((720, 1280, 3), np.uint8)
-        def click(self, x, y): return True
-        def swipe(self, *args): return True
-        def touch_down(self, *args): return True
-        def touch_move(self, *args): return True
-        def touch_up(self, *args): return True
-        def click_key(self, keycode): return True
-        def input_text(self, text): return True
-        def key_down(self, keycode): return True
-        def key_up(self, keycode): return True
-
-    return Device()
-
-
 class _Unanswered:
     """Returned for a search the framework could not answer as EAB would have it: the caller's NumPy core decides."""
 
@@ -155,20 +144,25 @@ CANNOT = _Unanswered()
 class NativeMatcher:
     """EAB's template searches, asked of MaaFramework's matcher.
 
-    `directory` is a private resource for the framework (a pipeline with nothing in it, and the templates as PNG
-    files, written the first time each is asked for); None with `ask` is a stand-in for the framework that answers
-    every question from a score map. A matcher that cannot run (no framework, a resource that does not load, a
-    question that fails) says so once and answers CANNOT for good: the caller's NumPy core decides then.
+    `directory` is the resource folder (its image/ gets the templates as PNG files, written the first time each is
+    asked for); None with `ask` is a stand-in for the framework that answers every question from a score map. The
+    framework itself is reached through `bind(recognize)`, the task context's direct recognition. A matcher that
+    cannot run (no context, a template that cannot be written, a question that fails) says so once and answers
+    CANNOT for good: the caller's NumPy core decides then.
     """
 
     def __init__(self, directory=None, ask=None):
         self.directory = Path(directory) if directory is not None else None
         self._ask = ask
-        self._tasker = None
+        self._recognize = None   # the task context's run_recognition_direct: the framework in the host app
         self._names = {}   # (template, mask) digest -> the PNG the framework knows it by
         self.failed = ask is None and directory is None
         self.questions = 0
         self.seconds = 0.0
+
+    def bind(self, recognize):
+        """Each call of the host arrives with a new context: the recognizer follows it, as the OCR reader does."""
+        self._recognize = recognize
 
     def peaks(self, screen, template, mask, region, threshold, limit=LIMIT):
         """EAB's peaks of `template` over `region` as (score, x, y): at or above the threshold, the highest first, each
@@ -181,6 +175,8 @@ class NativeMatcher:
             return []
         if mask is not None and (h, w) == (th, tw):
             return CANNOT
+        if w * h >= BAND_AREA:
+            return self._bands(screen, template, mask, x, y, w, h, threshold, limit)
         return self._peaks(screen, template, mask, [(x, y, w - tw + 1, h - th + 1)], threshold, limit)
 
     def search(self, screen, template, mask, region, threshold=.9, max_error=.055):
@@ -287,6 +283,80 @@ class NativeMatcher:
         th, tw = template.shape[:2]
         return x < 0 or y < 0 or x + w > width or y + h > height or w < tw or h < th
 
+    def _bands(self, screen, template, mask, x, y, w, h, threshold, limit):
+        """EAB's peaks of a region too big to be asked again whole for every peak of it (exact, by the shapes of the two
+        suppressions: the framework's reaches 0.8 of a template in a band of its own keeping, EAB's box half a template).
+
+        One question over the region gives the framework's list: every place at or above the threshold that its
+        suppression did not hide. A place it hid lies within 0.8 of a template of a listed one and outside that one's
+        box, in the band; the band is asked in four narrow pieces, every place they list gets its own band, and so
+        on until nothing new is listed. Then EAB's rule is applied here to all the places listed: the ones it takes
+        are the peaks. A listed place EAB's rule discards, because it lies in the box of a taken peak, never hid
+        anything itself where that box is — but outside that box it may have: those slivers are asked too, and
+        whatever they list is treated the same. CANNOT where the framework cannot be asked or its shape score is
+        not EAB's (the colour term of a masked template at a taken peak)."""
+        th, tw = template.shape[:2]
+        half_x, half_y = tw // 2, th // 2
+        reach_x, reach_y = -(-8 * tw // 10), -(-8 * th // 10)   # ceil(0.8 tw), ceil(0.8 th)
+        right, bottom = w - tw + 1, h - th + 1   # positions: x in [0, right), y in [0, bottom)
+
+        def clipped(pieces):
+            out = []
+            for px, py, pw, ph in pieces:
+                x0, y0, x1, y1 = max(px, 0), max(py, 0), min(px + pw, right), min(py + ph, bottom)
+                if x0 < x1 and y0 < y1:
+                    out.append((x0, y0, x1 - x0, y1 - y0))
+            return out
+
+        def box(bx, by):
+            return bx - half_x, by - half_y, tw, th
+
+        listed = {}   # (x, y) relative to the region -> score: every place at or above the threshold asked for so far
+        todo = [(0, 0, right, bottom)]
+        asked = set()
+        try:
+            while todo:
+                px, py, pw, ph = todo.pop()
+                if (px, py, pw, ph) in asked:
+                    continue
+                asked.add((px, py, pw, ph))
+                for score, ax, ay in self._results(screen, template, mask, (x + px, y + py, pw + tw - 1, ph + th - 1), threshold):
+                    if score >= threshold and (ax - x, ay - y) not in listed:
+                        bx, by = ax - x, ay - y
+                        listed[bx, by] = score
+                        # the band around it: 0.8 of a template out, its own box left out
+                        todo += clipped(_without([(bx - reach_x, by - reach_y, 2 * reach_x + 1, 2 * reach_y + 1)], box(bx, by)))
+            taken, discarded = [], []
+            for (bx, by), score in sorted(listed.items(), key=lambda place: (-place[1], place[0][1], place[0][0])):
+                if len(taken) >= limit:
+                    break
+                suppressor = next((t for t in taken if abs(t[0] - bx) <= half_x and abs(t[1] - by) <= half_y), None)
+                if suppressor is None:
+                    taken.append((bx, by))
+                else:
+                    discarded.append(((bx, by), suppressor))
+            for (bx, by), (sx, sy) in discarded:
+                # It may have hidden a place of its own inside its box, where the question it was listed in could not
+                # show it; outside the box of what discards it, that place is an EAB peak.
+                todo += clipped(_without([box(bx, by)], box(sx, sy)))
+                while todo:
+                    px, py, pw, ph = todo.pop()
+                    if (px, py, pw, ph) in asked:
+                        continue
+                    asked.add((px, py, pw, ph))
+                    for score, ax, ay in self._results(screen, template, mask, (x + px, y + py, pw + tw - 1, ph + th - 1), threshold):
+                        if score >= threshold and (ax - x, ay - y) not in listed:
+                            bx2, by2 = ax - x, ay - y
+                            listed[bx2, by2] = score
+                            todo += clipped(_without([(bx2 - reach_x, by2 - reach_y, 2 * reach_x + 1, 2 * reach_y + 1)], box(bx2, by2)))
+        except _Cannot:
+            return CANNOT
+        if not taken:
+            return []
+        if mask is not None and any(_colour_term(screen[y + by:y + by + th, x + bx:x + bx + tw], template, mask) < threshold
+                                   for bx, by in taken):
+            return CANNOT
+        return [(listed[bx, by], x + bx, y + by) for bx, by in taken]
     def _peaks(self, screen, template, mask, pieces, threshold, limit):
         """EAB's peaks among the positions of `pieces` (rectangles of positions): the best of them all is the first,
         then the best of what is left once its box is taken out, and so on. CANNOT where the framework cannot be
@@ -324,21 +394,24 @@ class NativeMatcher:
         stand-in for it gives them from a score map). _Cannot when the framework cannot be asked."""
         if self._ask is not None:
             return list(self._ask(screen, template, mask, rect, threshold))
-        if not self._open():
+        if self.failed or self._recognize is None or self.directory is None:
             raise _Cannot
         name = self._named(template, mask)
         if name is None:
             raise _Cannot
-        from maa.pipeline import JRecognitionType, JTemplateMatch
+        x, y, w, h = (int(value) for value in rect)
+        from maa.pipeline import JTemplateMatch
+        # Only the region's pixels are sent; the framework is told the region is the whole of the image.
         param = JTemplateMatch(template=[name], threshold=[float(threshold)], green_mask=mask is not None,
-                               roi=tuple(int(value) for value in rect), order_by='Score')
+                               roi=(0, 0, w, h), order_by='Score')
+        crop = np.ascontiguousarray(screen[y:y + h, x:x + w])
         started = time.perf_counter()
         try:
-            job = self._tasker.post_recognition(JRecognitionType.TemplateMatch, param, screen)
-            job.wait()
-            detail = job.get().nodes[0].recognition
-            results = getattr(detail, 'all_results', None) or []
-            places = [(float(result.score), result.box[0], result.box[1]) for result in results]
+            detail = self._recognize(param, crop)
+            results = getattr(detail, 'all_results', None)
+            if results is None:
+                raise RuntimeError('the framework did not run the recognition')
+            places = [(float(result.score), x + int(result.box[0]), y + int(result.box[1])) for result in results]
         except Exception as exc:  # noqa: BLE001 - the framework's failure must not end the script
             logger.warning('MaaFramework 매처에 묻지 못했습니다 (%s: %s). 이 뒤로는 NumPy로 찾습니다.', type(exc).__name__, exc)
             self.failed = True
@@ -346,13 +419,15 @@ class NativeMatcher:
         finally:
             self.questions += 1
             self.seconds += time.perf_counter() - started
+        if self.questions == 1:
+            logger.info('화면 찾기: MaaFramework 매처로 찍습니다 (호스트의 프레임워크에 영역만 잘라 묻습니다)')
         if self.questions == REPORT:
-            logger.info('화면 찾기: MaaFramework 매처 (프로세스 안), 한 번에 평균 %.2f ms', self.seconds / self.questions * 1000)
+            logger.info('화면 찾기: MaaFramework 매처, 한 번에 평균 %.2f ms', self.seconds / self.questions * 1000)
         return places
 
     def _named(self, template, mask):
-        """The PNG the framework knows (template, mask) by, written the first time; None for a masked template with a
-        kept pixel of the exclusion colour."""
+        """The PNG the framework knows (template, mask) by, under the resource's image folder, written the first time;
+        None for a masked template with a kept pixel of the exclusion colour. _Cannot when it cannot be written."""
         key = hashlib.blake2b(template.tobytes(), digest_size=16)
         if mask is not None:
             key.update(b'|')
@@ -365,42 +440,23 @@ class NativeMatcher:
                 pixels, green_inside = cv.with_green_mask(pixels, mask)
                 if green_inside:
                     return None
-            name = self._names[digest] = f't/{digest}.png'
+            name = self._names[digest] = f'{CACHE}/{digest}.png'
             path = self.directory / 'image' / name
             if not path.exists():
-                path.write_bytes(cv.imencode_png(pixels))
+                try:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(cv.imencode_png(pixels))
+                except OSError as exc:
+                    del self._names[digest]
+                    logger.warning('매처용 템플릿을 쓰지 못했습니다 (%s). 이 뒤로는 NumPy로 찾습니다.', exc)
+                    self.failed = True
+                    raise _Cannot from exc
         return name
 
-    def _open(self):
-        """The private resource and tasker, made once. False when they cannot be made (said once)."""
-        if self._tasker is not None:
-            return True
-        if self.failed or self.directory is None:
-            return False
-        try:
-            from maa.resource import Resource
-            from maa.tasker import Tasker
-            (self.directory / 'pipeline').mkdir(parents=True, exist_ok=True)
-            (self.directory / 'image' / 't').mkdir(parents=True, exist_ok=True)
-            empty = self.directory / 'pipeline' / 'match.json'
-            if not empty.exists():
-                empty.write_text('{}', encoding='utf-8')
-            resource = Resource()
-            job = resource.post_bundle(str(self.directory))
-            job.wait()
-            if not job.succeeded:
-                raise RuntimeError('resource not loaded')
-            device = _controller()
-            tasker = Tasker()
-            tasker.bind(resource, device)
-            device.post_connection().wait()
-            self._tasker = tasker
-            logger.info('화면 찾기: MaaFramework 매처를 프로세스 안에서 씁니다 (%s)', self.directory)
-            return True
-        except Exception as exc:  # noqa: BLE001 - without the framework the NumPy core decides
-            logger.warning('MaaFramework 매처를 시작하지 못했습니다 (%s: %s). 이 뒤로는 NumPy로 찾습니다.', type(exc).__name__, exc)
-            self.failed = True
-            return False
+def resource_folder():
+    """The project's resource folder, from where this module lies (agent/eabmobile/maa/): on a device the agent's
+    working folder holds the same layout."""
+    return Path(__file__).resolve().parents[3] / 'resource'
 
 
 def native_matcher(directory=None, override=None):
@@ -414,4 +470,4 @@ def native_matcher(directory=None, override=None):
     choice = decides(cpu_implementer(text), override if override is not None else os.environ.get('EAB_MATCHER'))
     if choice != NATIVE:
         return None
-    return NativeMatcher(Path(directory or os.environ.get('EAB_MATCH_DIR') or Path('cache') / 'match'))   # under the project's folder on a device
+    return NativeMatcher(directory or resource_folder())

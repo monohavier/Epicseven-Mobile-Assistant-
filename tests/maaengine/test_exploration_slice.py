@@ -46,8 +46,9 @@ def centre(box):
 class ExplorationSliceTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup); root=Path(self.tmp.name)
-        # The slice asks MaaFramework's own matcher for its searches where it can (v0.2.16): its folder is this test's.
-        self.match=root/'match'; os.environ['EAB_MATCH_DIR']=str(self.match); self.addCleanup(os.environ.pop,'EAB_MATCH_DIR',None)
+        # The slice asks MaaFramework's own matcher for its searches where it can (v0.2.16): its templates are cached
+        # as PNG under the resource's image folder, which the repo ignores.
+        self.match=ROOT/'resource-project'/'resource'/'image'/'eabmobile-cache'
         self.summary,self.entry=bgr('expedition_clear_summary_live'),bgr('entry_after_defeat_live')
         self.engine=Engine(self.summary); self.shop=self.engine.device
         self.engine.resource.register_custom_action('GamePrepare',GamePrepare())
@@ -80,13 +81,14 @@ class ExplorationSliceTests(unittest.TestCase):
         self.assertEqual(result['detail'],'')
         self.assertIn('[EAB] COMPLETED TARGET_REACHED',self.log.read_text(encoding='utf-8'))
     def test_the_slice_asks_the_framework_s_matcher_for_its_searches(self):
-        """v0.2.16. In the agent the node observer's searches go to MaaFramework's matcher, in the agent's own process: a
-        private resource under the working folder takes the templates as PNG the first time they are asked for."""
+        """v0.2.16. In the agent the node observer's searches go to MaaFramework's matcher in the host app, through the
+        call's context: the templates are written as PNG under the resource's image folder the first time they are
+        asked for, and only the pixels of each region are sent."""
         with self.assertLogs('eabmobile',level='INFO') as logged:
             detail=self.engine.run('ExplorationBegin',host('1'))
             self.assertTrue(detail.status.succeeded,detail.status)
-        self.assertTrue(any('MaaFramework 매처를 프로세스 안에서 씁니다' in line for line in logged.output),logged.output[:3])
-        self.assertTrue(list((self.match/'image'/'t').glob('*.png')))
+        self.assertTrue(any('MaaFramework 매처로 찍습니다' in line for line in logged.output),logged.output[:3])
+        self.assertTrue(list(self.match.glob('*.png')))
     def test_the_options_travel_to_the_session(self):
         patches=host('3',ExplorationOptHeroKnight='ras',ExplorationOptHeroThief='jenua',ExplorationOptRankWarrior=4,
                      ExplorationOptRankSoulWeaver='exclude',ExplorationOptFallback=False,ExplorationOptBuyInvestment=False)

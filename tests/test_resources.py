@@ -214,6 +214,7 @@ class Resources(unittest.TestCase):
         """The exploration's 308 PNGs are what the converter looked at (3.8MB); the agent reads the archive only."""
         p=(ROOT/'profiles/prototype.yaml').read_text()
         self.assertIn('- "resource/image/exploration/**"',p)
+        self.assertIn('- "resource/image/eabmobile-cache/**"',p)   # the matcher's PNG cache is made on the device
         self.assertTrue((ROOT/'resource-project/resource/image/exploration').is_dir())
         self.assertTrue((ROOT/'resource-project/agent/eabmobile/maa/data/exploration_templates.npz').is_file())
         self.assertIn('resource/**',p)

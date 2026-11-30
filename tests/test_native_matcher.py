@@ -7,7 +7,7 @@ sys.path.insert(0, str(ROOT / 'resource-project' / 'agent'))
 try:
     import numpy as np
     from eabmobile.maa import cv, matching
-    from eabmobile.maa.native import CANNOT, NATIVE, NUMPY, NativeMatcher, cpu_implementer, decides
+    from eabmobile.maa.native import BAND_AREA, CANNOT, NATIVE, NUMPY, NativeMatcher, cpu_implementer, decides
     WHY = None
 except ImportError as exc:
     np = None
@@ -152,6 +152,82 @@ class TheRule(unittest.TestCase):
     def test_a_masked_template_in_a_region_of_its_own_size_is_left_to_numpy(self):
         template = self.template.copy(); mask = np.ones(template.shape[:2], bool); mask[:, :60] = False
         self.assertIsNone(matcher_with(StandIn()).search(self.frame, template, mask, (500, 630, 212, 54), .9, .09))
+
+
+@unittest.skipUnless(np is not None, WHY or 'numpy required')
+class BigRegions(unittest.TestCase):
+    """A region at least BAND_AREA big is not asked again whole for every peak: the framework's own list is taken,
+    then the band around every result where its suppression could have hidden a peak, and so on; what EAB's rule takes
+    from all of them is the answer. The stand-in answers from maps drawn here, where peaks sit wherever the test
+    puts them, including the places the framework's suppression hides."""
+
+    def setUp(self):
+        self.th, self.tw = 40, 60
+        self.template = np.zeros((self.th, self.tw, 3), np.uint8)
+        self.blank = np.zeros((720, 1280, 3), np.uint8)
+        self.whole = (0, 0, 1280, 720)
+
+    def peaks_of(self, full, threshold=.9, limit=100):
+        """EAB's peaks of a map, by the rule itself (the port's), in (x, y)."""
+        return [(x, y) for _, x, y in matching.take_peaks(matching.candidates(full, threshold), self.tw, self.th, limit)]
+
+    def ask_with(self, full, threshold=.9, hiding=None):
+        """A stand-in seeing the map `full`, as the framework would (its suppression); `hiding` drops places."""
+        def maps(template, rect):
+            x, y, w, h = rect
+            return full[y:y + h - self.th + 1, x:x + w - self.tw + 1]
+        stand = StandIn(maps=maps)
+        def ask(frame, template_, mask_, rect, threshold_):
+            kept = stand.ask(frame, template_, mask_, rect, threshold_)
+            return [place for place in kept if not hiding or not hiding(place)]
+        return stand, NativeMatcher(directory=None, ask=ask)
+
+    def test_peaks_the_framework_s_suppression_hides_are_found_in_the_band(self):
+        full = np.zeros((720 - self.th + 1, 1280 - self.tw + 1))
+        for sx, sy in ((300, 300), (336, 300), (300, 322), (333, 322), (900, 500)):
+            full[sy - 2:sy + 3, sx - 2:sx + 3] = 0.95
+            full[sy, sx] = 0.99
+        stand, matcher = self.ask_with(full)
+        found = matcher.search(self.blank, self.template, None, self.whole, .9, 1.0)
+        self.assertEqual(sorted(found), sorted((sx, sy, self.tw, self.th) for sx, sy in self.peaks_of(full)))
+        self.assertLess(stand.calls, 40)   # one over the region, narrow ones around the five peaks
+
+    def test_a_peak_behind_a_result_eab_s_rule_discards_is_still_found(self):
+        """Three high places half a template apart in a row and a fourth a little beyond the middle one: the framework
+        keeps the first and hides the rest; EAB keeps the first and the last (the middle ones are in the first's box)."""
+        full = np.zeros((720 - self.th + 1, 1280 - self.tw + 1))
+        for sx, score in ((300, 0.99), (330, 0.97), (360, 0.96), (392, 0.95)):
+            full[300, sx] = score; full[298:303, sx - 2:sx + 3] = np.maximum(full[298:303, sx - 2:sx + 3], 0.93)
+        stand, matcher = self.ask_with(full)
+        found = matcher.search(self.blank, self.template, None, self.whole, .9, 1.0)
+        self.assertEqual(sorted(found), sorted((sx, 300, self.tw, self.th) for sx, _ in self.peaks_of(full)))
+
+    def test_a_masked_template_whose_taken_peak_fails_the_colour_term_is_left_to_numpy(self):
+        full = np.zeros((720 - self.th + 1, 1280 - self.tw + 1)); full[300, 300] = 0.99
+        template = np.zeros((self.th, self.tw, 3), np.uint8); mask = np.ones((self.th, self.tw), bool); mask[:, 30:] = False
+        frame = self.blank.copy(); frame[300:340, 300:360] = 60   # shape right (flat is flat), colour off
+        stand, matcher = self.ask_with(full)
+        self.assertIsNone(matcher.search(frame, template, mask, self.whole, .9, .09))   # None, not CANNOT: search's convention
+
+    def test_the_region_is_asked_whole_once_and_the_rest_is_narrow(self):
+        full = np.zeros((720 - self.th + 1, 1280 - self.tw + 1)); full[298:303, 298:303] = 0.95; full[300, 300] = 0.99
+        areas = []
+        stand, matcher = self.ask_with(full)
+        inner = matcher._ask
+        def sized(*args):
+            x, y, w, h = args[3]; areas.append(w * h)
+            return inner(*args)
+        matcher._ask = sized
+        self.assertEqual(matcher.search(self.blank, self.template, None, self.whole, .9, 1.0), [(300, 300, self.tw, self.th)])
+        self.assertEqual(len(areas), 5); self.assertEqual(areas[0], 1280 * 720)
+        self.assertTrue(all(area < 0.02 * 1280 * 720 for area in areas[1:]), areas)
+
+    def test_a_small_region_keeps_the_pieces(self):
+        """Under BAND_AREA the old procedure (every piece left after each peak) stays: it is cheap there and exact."""
+        stand = StandIn(); matcher = NativeMatcher(directory=None, ask=stand.ask)
+        self.assertLess(330 * 80, BAND_AREA)
+        frame = screen(); template = frame[600:660, 500:640].copy()
+        self.assertEqual(matcher.search(frame, template, None, (400, 600, 400, 100), .9, .055), [(500, 600, 140, 60)])
 
 
 @unittest.skipUnless(np is not None, WHY or 'numpy required')

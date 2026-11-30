@@ -124,9 +124,11 @@ class NodePerception:
             raise RuntimeError('새 1280×720 화면을 읽지 못했습니다.')
 
     def bind(self, recognize, recognize_ocr=None) -> None:
-        """Each CustomAction call gets a new context: the OCR reader follows it. The templates are read with NumPy and
-        need nothing (the recognizer for template matching is accepted and left unused)."""
+        """Each CustomAction call gets a new context: the OCR reader follows it, and so does the matcher when there is
+        one (it asks the framework in the host app through `recognize`)."""
         self.ocr = MaaOcr(recognize_ocr)
+        if self.matcher is not None:
+            self.matcher.bind(recognize)
 
     def _reading(self, screen):
         """A new frame is being read: what the last one showed is not what this one shows (until its pixels say so)."""
