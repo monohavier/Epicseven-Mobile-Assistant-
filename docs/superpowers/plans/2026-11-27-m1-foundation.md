@@ -527,6 +527,15 @@ class SettingsTests(unittest.TestCase):
         # The limits are not typed any more: the gold and skystone counters of the shop are read at the start of a run.
         self.assertIsNone(s.max_skystones); self.assertIsNone(s.max_gold)
         self.assertEqual(s.items,['mystic_medal','covenant_bookmark'])
+    def test_the_balance_is_read_from_the_screen_unless_the_switch_is_off(self):
+        """v0.2.19 (the user: the header's skystones and gold were misread and the run stopped). `auto_balance`, on by
+        default: the limits are what the shop's header shows. Off, the typed limits are the run's and nothing is read.
+        It goes with the settings, and must be a bool."""
+        self.assertIs(ShopSettings().auto_balance,True)
+        manual=ShopSettings(auto_balance=False,max_skystones=300,max_gold=2500000)
+        self.assertEqual((manual.auto_balance,manual.paid_refresh_budget),(False,99))
+        self.assertIs(manual.as_dict()['auto_balance'],False)
+        with self.assertRaises(ValueError): ShopSettings(auto_balance='yes')
     def test_budget_is_the_smaller_of_count_and_skystones(self):
         self.assertEqual(ShopSettings(refresh_count=10,max_skystones=12).paid_refresh_budget,4)
         self.assertEqual(ShopSettings(refresh_count=10,max_skystones=3000).paid_refresh_budget,9)
@@ -674,6 +683,7 @@ class ShopSettings:
     refresh_count: int = 100
     max_skystones: Optional[int] = None  # None: what the shop's header shows when the run starts (SecretShopRunner._begin)
     max_gold: Optional[int] = None
+    auto_balance: bool = True  # v0.2.19: False, and the limits are the typed ones — the header is not read
     buy_mystic: bool = True
     buy_covenant: bool = True
     buy_friendship: bool = False
@@ -691,7 +701,7 @@ class ShopSettings:
             value = getattr(self, field)
             if type(value) is not int or not lo <= value <= hi:
                 raise ValueError(f'{field}: {lo}~{hi} 정수 필요')
-        for field in ('buy_mystic', 'buy_covenant', 'buy_friendship', 'free_refresh_only'):
+        for field in ('buy_mystic', 'buy_covenant', 'buy_friendship', 'free_refresh_only', 'auto_balance'):
             if type(getattr(self, field)) is not bool:
                 raise ValueError(f'{field}: boolean 필요')
         if not self.items:
@@ -1962,6 +1972,9 @@ class SecretShopRunner(SessionRunner):
         while it cannot be read; a run that never reads it ends here, before anything is spent."""
         settings = self.settings
         if settings.max_gold is not None and settings.max_skystones is not None:
+            if not settings.auto_balance:
+                logger.info('비밀상점 한도(옵션에서 직접 정함): 골드 %s · 하늘석 %s — 화면의 잔액은 읽지 않습니다.',
+                            f'{settings.max_gold:,}', f'{settings.max_skystones:,}')
             return
         for attempt in range(self.timings.balance_attempts):
             self._guard()
@@ -1977,7 +1990,8 @@ class SecretShopRunner(SessionRunner):
                 self._sleep(self.timings.balance_retry_interval)
                 frame = self._capture()
         raise EabError(Reason.ERR_RECOGNITION, '비밀상점 화면 위쪽의 골드·하늘석 잔액을 읽지 못했습니다. '
-                                               '아이콘 옆 숫자가 보이는지 확인한 뒤 다시 실행하세요.')
+                                               '아이콘 옆 숫자가 보이는지 확인한 뒤 다시 실행하거나, 옵션에서 잔액 자동 인식을 끄고 '
+                                               '사용 하늘석·사용 골드를 직접 적어 주세요.')
 
     def _free_wait(self) -> bool:
         """다음 스캔 시각까지 최대 FREE_WAIT_SECONDS 기다린다. 스캔할 시간이 되면 True."""
@@ -2986,15 +3000,17 @@ class FakeDevice(CustomController):
         return [event[1:] for event in self.inputs if event[0] == 'click']
 
 
-def host_patches(refresh_count=1,mystic=True,covenant=True,friendship=False,free=False):
+def host_patches(refresh_count=1,mystic=True,covenant=True,friendship=False,free=False,auto=True,skystones=300,gold=10000000):
     """MaaFwApp 가 태스크에 넘기는 것: 선택된 옵션 값마다 덮어쓰기 객체 하나.
-    체크박스는 선택한 선택지만 보내고, 스위치는 예/아니요 중 하나를 보낸다."""
+    체크박스는 선택한 선택지만 보내고, 스위치는 예/아니요 중 하나를 보낸다.
+    v0.2.19: 숫자 상자는 셋(갱신 횟수·사용 하늘석·사용 골드)이 한 객체로 가고, 잔액 자동 인식 스위치도 예/아니요 중 하나를 보낸다."""
     return [
-        {'SecretShopBegin':{'custom_action_param':{'refresh_count':refresh_count}}},
+        {'SecretShopBegin':{'custom_action_param':{'refresh_count':refresh_count,'max_skystones':skystones,'max_gold':gold}}},
     ]+([{'SecretShopOptBuyMystic':{'attach':{'buy_mystic':True}}}] if mystic else []) \
      +([{'SecretShopOptBuyCovenant':{'attach':{'buy_covenant':True}}}] if covenant else []) \
      +([{'SecretShopOptBuyFriendship':{'attach':{'buy_friendship':True}}}] if friendship else []) \
-     +[{'SecretShopOptFreeRefreshOnly':{'attach':{'free_refresh_only':free}}}]
+     +[{'SecretShopOptFreeRefreshOnly':{'attach':{'free_refresh_only':free}}}] \
+     +[{'SecretShopOptAutoBalance':{'attach':{'auto_balance':auto}}}]   # a switch sends its case, yes or no, like the free one
 
 
 def fast_timings(base=None):
@@ -3972,6 +3988,13 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
     "action": "DoNothing",
     "attach": {"buy_friendship": false}
   },
+  "SecretShopOptAutoBalance": {
+    "recognition": "DirectHit",
+    "action": "DoNothing",
+    "attach": {
+      "auto_balance": true
+    }
+  },
   "SecretShopOptFreeRefreshOnly": {
     "recognition": "DirectHit",
     "action": "DoNothing",
@@ -3986,14 +4009,14 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
   "interface_version": 2,
   "name": "EABMobilePrototype",
   "label": "에픽세븐 어시스턴트",
-  "version": "v0.2.18",
+  "version": "v0.2.19",
   "license": "LICENSE",
   "welcome": [
-    "에픽세븐 어시스턴트 v0.2.18 — 게임 실행·비밀상점·펭귄런·차원탐사·차원탐사v2 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
+    "에픽세븐 어시스턴트 v0.2.19 — 게임 실행·비밀상점·펭귄런·차원탐사·차원탐사v2 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
     "[사용 방법]",
     "1. 홈 화면에서 Shizuku 권한을 허용합니다. 실행 모드는 백그라운드로 둡니다(백그라운드 모드 해상도는 720P로 고정돼 있습니다).",
     "2. 작업 탭의 스크립트 목록에서 \"게임 실행\"의 실행을 누릅니다. 미리보기에 게임이 뜨고, 타이틀 화면의 Tap 문구를 기다렸다가 눌러 로비까지 들어갑니다. 구성 만들기나 작업 추가는 필요 없습니다.",
-    "3. 비밀상점은 게임이 타이틀, 로비, 상점, 글자가 사라진 로비 어디에 있든 화면의 글자를 읽어 비밀상점까지 들어간 뒤 시작합니다. 옵션은 갱신 횟수뿐이고, 골드와 하늘석 잔액은 비밀상점 화면에서 자동으로 읽습니다. 펭귄런은 미리보기 안에서 상점의 펭귄 둥지 화면을 직접 열어 두세요.",
+    "3. 비밀상점은 게임이 타이틀, 로비, 상점, 글자가 사라진 로비 어디에 있든 화면의 글자를 읽어 비밀상점까지 들어간 뒤 시작합니다. 옵션은 갱신 횟수뿐이고, 골드와 하늘석 잔액은 비밀상점 화면에서 자동으로 읽습니다. 잔액이 틀리게 읽혀 멈추면 옵션의 잔액 자동 인식을 끄고 사용 하늘석·사용 골드를 직접 적으세요. 펭귄런은 미리보기 안에서 상점의 펭귄 둥지 화면을 직접 열어 두세요.",
     "4. 차원탐사는 시작하기 전에 게임의 차원탐사 시작 화면(탐사 시작 버튼이 보이는 화면)을 미리보기에 직접 열어 두세요. 앱은 로비에서 들어가는 길을 누르지 않습니다. 탐사 시작 화면이 아니면 약 90초를 기다린 뒤 아무것도 누르지 않고 실패로 끝납니다. 영웅 4명을 영입하고(이미 영입했으면 건너뜀) 목표 완주 횟수만큼 탐사를 반복합니다. 난이도는 게임에 지금 설정된 것입니다.",
     "차원탐사v2은 차원탐사와 화면·옵션이 같고 노드 찾기와 화면 읽기의 대기만 바꿔 더 빠른 스크립트입니다. 차원탐사와 같은 탐사 시작 화면에서 실행하며, 옵션은 차원탐사와 따로 저장됩니다.",
     "5. 실행할 스크립트의 옵션을 정한 뒤 실행을 누릅니다. 멈추려면 중지를 누릅니다.",
@@ -4038,11 +4061,12 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
       "name": "SecretShop",
       "label": "비밀상점 자동 구매",
       "entry": "SecretShopPrepare",
-      "description": "게임이 타이틀, 로비, 상점 어디에 있든 화면의 글자를 읽어 비밀상점까지 들어간 뒤 자동 구매를 시작합니다. 골드와 하늘석 잔액은 비밀상점 화면에서 읽어 그 안에서만 소비합니다. 비밀상점 화면이나 잔액을 찾지 못하면 물건을 사지 않고 멈춥니다.",
+      "description": "게임이 타이틀, 로비, 상점 어디에 있든 화면의 글자를 읽어 비밀상점까지 들어간 뒤 자동 구매를 시작합니다. 골드와 하늘석 잔액은 기본으로 비밀상점 화면에서 읽어 그 안에서만 소비합니다. 잔액이 틀리게 읽히면 옵션에서 잔액 자동 인식을 끄고 사용 하늘석·사용 골드를 직접 적으세요. 비밀상점 화면을 찾지 못하면 물건을 사지 않고 멈춥니다.",
       "option": [
         "ShopItems",
         "ShopNumbers",
-        "ShopFreeRefreshOnly"
+        "ShopFreeRefreshOnly",
+        "ShopAutoBalance"
       ]
     },
     {
@@ -4108,7 +4132,7 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
     {
       "name": "ScriptSecretShop",
       "label": "비밀상점 자동 구매",
-      "description": "게임이 타이틀, 로비, 상점 어디에 있든 비밀상점까지 들어간 뒤 정한 횟수만큼 갱신하며 삽니다. 골드·하늘석 잔액은 화면에서 자동으로 읽습니다.",
+      "description": "게임이 타이틀, 로비, 상점 어디에 있든 비밀상점까지 들어간 뒤 정한 횟수만큼 갱신하며 삽니다. 골드·하늘석 잔액은 화면에서 자동으로 읽고, 옵션에서 직접 정할 수도 있습니다.",
       "task": [
         {
           "name": "SecretShop",
@@ -4162,16 +4186,34 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
           "pipeline_type": "int",
           "verify": "^(?:[1-9]|[1-9][0-9]{1,2}|1000)$",
           "pattern_msg": "1~1000 사이의 정수"
+        },
+        {
+          "name": "max_skystones",
+          "label": "사용 하늘석 (자동 인식을 끄면 씀)",
+          "default": "300",
+          "pipeline_type": "int",
+          "verify": "^(?:0|[1-9][0-9]{0,9})$",
+          "pattern_msg": "0 이상의 정수 (10자리까지)"
+        },
+        {
+          "name": "max_gold",
+          "label": "사용 골드 (자동 인식을 끄면 씀)",
+          "default": "10000000",
+          "pipeline_type": "int",
+          "verify": "^(?:0|[1-9][0-9]{0,9})$",
+          "pattern_msg": "0 이상의 정수 (10자리까지)"
         }
       ],
       "pipeline_override": {
         "SecretShopBegin": {
           "custom_action_param": {
-            "refresh_count": "{refresh_count}"
+            "refresh_count": "{refresh_count}",
+            "max_skystones": "{max_skystones}",
+            "max_gold": "{max_gold}"
           }
         }
       },
-      "description": "갱신 횟수만 입력합니다. 골드와 하늘석 잔액은 비밀상점 화면 위쪽에서 자동으로 읽어 그 한도 안에서만 씁니다."
+      "description": "목표 갱신 횟수를 적습니다. 잔액 자동 인식이 켜져 있으면(기본) 골드와 하늘석 잔액은 비밀상점 화면 위쪽에서 읽어 그 한도 안에서만 쓰고, 아래 두 칸은 쓰지 않습니다. 잔액 자동 인식을 끄면 아래 두 값이 이번 실행에서 쓸 한도입니다(0이면 그 재화를 쓰지 않습니다). 사용 하늘석 300은 원본 EAB의 기본값입니다."
     },
     "ShopItems": {
       "type": "checkbox",
@@ -4240,6 +4282,36 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
             "SecretShopOptFreeRefreshOnly": {
               "attach": {
                 "free_refresh_only": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ShopAutoBalance": {
+      "type": "switch",
+      "label": "잔액 자동 인식",
+      "description": "비밀상점 화면 위쪽의 골드·하늘석 잔액을 읽어 그 안에서만 삽니다. 잔액이 틀리게 읽혀 실행이 멈추면 끄고, 비밀상점 수치의 사용 하늘석·사용 골드를 직접 적으세요.",
+      "default_case": "Yes",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "예",
+          "pipeline_override": {
+            "SecretShopOptAutoBalance": {
+              "attach": {
+                "auto_balance": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "아니요",
+          "pipeline_override": {
+            "SecretShopOptAutoBalance": {
+              "attach": {
+                "auto_balance": false
               }
             }
           }
@@ -5007,6 +5079,25 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(self.shop.bought,[]); self.assertEqual(self.engine.device.inputs,[])
         finish=self.sessions()[-1]['result']; self.assertEqual((finish['state'],finish['reason']),( 'FAILED','ERR_RECOGNITION'))
         self.assertIn('잔액을 읽지 못했습니다',finish['detail'])
+    def test_with_the_reading_switched_off_the_typed_limits_run_the_shop_and_the_header_is_not_read(self):
+        """v0.2.19 (user: the header's skystones and gold were misread and the run stopped). With 잔액 자동 인식 off and the
+        two limits typed, they are the run's: a header that cannot be read does not end it, and what was typed is recorded.
+        With the switch on (the default) the typed limits change nothing: the header is read as before."""
+        self.shop=ScriptedShop(self.engine.device,header=False)
+        detail=self.engine.run('SecretShopLaunch',host_patches(refresh_count=1,auto=False,skystones=300,gold=2500000))
+        self.assertTrue(detail.status.succeeded,detail.status)
+        self.assertEqual(self.shop.bought,['mystic_medal','covenant_bookmark'])
+        start=self.sessions()[0]['settings']
+        self.assertEqual((start['auto_balance'],start['max_gold'],start['max_skystones'],start['refresh_count']),(False,2500000,300,1))
+        self.shop=ScriptedShop(self.engine.device,header=False)
+        detail=self.engine.run('SecretShopLaunch',host_patches(refresh_count=1,auto=False,skystones=300,gold=100000))   # under the first price
+        self.assertTrue(detail.status.succeeded,detail.status)
+        self.assertEqual(self.shop.bought,[]); self.assertEqual(self.sessions()[-1]['result']['reason'],'GOLD_LIMIT')
+        self.shop=ScriptedShop(self.engine.device,header=False)
+        detail=self.engine.run('SecretShopLaunch',host_patches(refresh_count=1,auto=True,skystones=300,gold=2500000))
+        self.assertTrue(detail.status.failed)
+        self.assertEqual(self.sessions()[-1]['result']['reason'],'ERR_RECOGNITION'); self.assertEqual(self.shop.bought,[])
+        self.assertIn('잔액을 읽지 못했습니다',self.sessions()[-1]['result']['detail'])   # the reading was attempted: it ends before a session records its settings
     def test_a_refused_purchase_fails_the_task(self):
         self.shop.mode='reject'
         detail=self.engine.run('SecretShopLaunch',host_patches())
@@ -5172,6 +5263,7 @@ OPTION_NODES = {
     'SecretShopOptBuyCovenant': 'buy_covenant',
     'SecretShopOptBuyFriendship': 'buy_friendship',
     'SecretShopOptFreeRefreshOnly': 'free_refresh_only',
+    'SecretShopOptAutoBalance': 'auto_balance',   # v0.2.19: the only carrier that is on by default
 }
 BUY_FIELDS = ('buy_mystic', 'buy_covenant', 'buy_friendship')
 # The exploration's options: eight selects (a hero and a rank-up priority per class) and two switches write to a node
@@ -5211,11 +5303,22 @@ def entry_param(param: str) -> dict:
     return parsed
 
 
+def _whole_number(value, field: str) -> int:
+    """A typed limit as the host sends it: a number, or the string of its box."""
+    if type(value) is int:
+        return value
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    raise ValueError(f'{field}: 0 이상의 정수 필요')
+
+
 def load_settings(context, param: str) -> ShopSettings:
-    """숫자 옵션은 진입 노드의 custom_action_param, 스위치 옵션은 각자 노드의 attach 에 들어 있다."""
+    """숫자 옵션은 진입 노드의 custom_action_param, 스위치 옵션은 각자 노드의 attach 에 들어 있다.
+    잔액 자동 인식(v0.2.19, 켜진 것이 기본)이 켜져 있으면 한도는 화면에서 읽고 직접 적은 두 수는 쓰지 않는다;
+    꺼져 있으면 적은 두 수가 이번 실행의 한도다. 아무것도 적혀 있지 않으면(옵션을 보내지 않는 호스트) 전처럼 화면에서 읽는다."""
     data = entry_param(param)
-    for field in ('max_skystones', 'max_gold', 'verify_retries'):
-        data.pop(field, None)   # no longer options: the limits are read from the shop's header, the retries have one default
+    data.pop('verify_retries', None)   # no longer an option: the retries have one default
+    typed = {field: data.pop(field, None) for field in ('max_skystones', 'max_gold')}
     for node, field in OPTION_NODES.items():
         node_param = (context.get_node_data(node) or {}).get('attach') or {}
         if field in node_param:
@@ -5225,6 +5328,8 @@ def load_settings(context, param: str) -> ShopSettings:
     if not any(data.get(field) for field in BUY_FIELDS):
         for field in BUY_FIELDS:
             data.pop(field, None)
+    if data.get('auto_balance', True) is False:
+        data.update({field: _whole_number(value, field) for field, value in typed.items() if value not in (None, '')})
     return ShopSettings.from_param(data)
 
 
@@ -5495,11 +5600,24 @@ class Resources(unittest.TestCase):
         free=pi['option']['ShopFreeRefreshOnly']
         self.assertEqual(free['type'],'switch'); self.assertIn('SecretShopOptFreeRefreshOnly',free['cases'][0]['pipeline_override'])
         numbers=pi['option']['ShopNumbers']
-        # Only the count is typed (user, 2026-11-28): the gold and the skystones are read from the shop's header, and
-        # the verify retries have one default.
-        self.assertEqual([field['name'] for field in numbers['inputs']],['refresh_count'])
-        self.assertEqual(numbers['pipeline_override'],{'SecretShopBegin':{'custom_action_param':{'refresh_count':'{refresh_count}'}}})
+        # The gold and the skystones are read from the shop's header (user, 2026-11-28); v0.2.19: the two limits may be
+        # typed instead, for a device whose header is misread, and they go with the count in the one box the host
+        # writes whole (a second input option would replace the first's custom_action_param).
+        self.assertEqual([(field['name'],field['label'],field['default'],field['pipeline_type']) for field in numbers['inputs']],
+                         [('refresh_count','목표 갱신 횟수','100','int'),
+                          ('max_skystones','사용 하늘석 (자동 인식을 끄면 씀)','300','int'),('max_gold','사용 골드 (자동 인식을 끄면 씀)','10000000','int')])
+        self.assertEqual(numbers['pipeline_override'],{'SecretShopBegin':{'custom_action_param':{'refresh_count':'{refresh_count}','max_skystones':'{max_skystones}','max_gold':'{max_gold}'}}})
         self.assertEqual(numbers['type'],'input')
+        limit=__import__('re').compile('^[1-9][0-9]{0,9}$|^0$')
+        for field in numbers['inputs'][1:]:
+            self.assertIsNotNone(__import__('re').fullmatch(field['verify'],'0'),field['name']); self.assertIsNotNone(__import__('re').fullmatch(field['verify'],'10115'),field['name'])
+            for bad in ('-1','1.5','many','12345678901'): self.assertIsNone(__import__('re').fullmatch(field['verify'],bad),(field['name'],bad))
+        auto=pi['option']['ShopAutoBalance']
+        self.assertEqual((auto['type'],auto['label'],auto['default_case']),('switch','잔액 자동 인식','Yes'))
+        self.assertEqual([(case['name'],case['label']) for case in auto['cases']],[('Yes','예'),('No','아니요')])
+        self.assertEqual([case['pipeline_override'] for case in auto['cases']],
+                         [{'SecretShopOptAutoBalance':{'attach':{'auto_balance':True}}},{'SecretShopOptAutoBalance':{'attach':{'auto_balance':False}}}])
+        self.assertEqual(nodes['SecretShopOptAutoBalance']['attach'],{'auto_balance':True})   # on unless it is switched off: what every run did until v0.2.18
     def test_every_custom_action_is_registered_by_the_agent(self):
         names=sorted({node['custom_action'] for node in pipeline_nodes().values() if node.get('action')=='Custom'})
         source=(R/'agent'/'main.py').read_text(encoding='utf-8')
@@ -5520,6 +5638,7 @@ class Resources(unittest.TestCase):
         # The exploration (v0.2.13) is started on its own start screen, as in EAB: its description says so and
         # promises no way in from the lobby, in the task, in the preset and in the welcome's step for it.
         preset={entry['name']:entry for entry in pi['preset']}['ScriptExploration']
+        self.assertTrue(any('잔액 자동 인식' in line and '직접' in line for line in pi['welcome']),pi['welcome'][4])   # v0.2.19: the way out of a misread header
         step=[line for line in pi['welcome'] if '차원탐사' in line and '영웅' in line]
         self.assertEqual(len(step),1,pi['welcome'])
         for text in (by_name['Exploration']['description'],preset['description'],step[0]):
@@ -5572,7 +5691,7 @@ class Resources(unittest.TestCase):
     def test_switch_cases_have_korean_labels(self):
         pi=load(R/'interface.json')
         self.assertEqual([(case['name'],case.get('label')) for case in pi['option']['ShopFreeRefreshOnly']['cases']],[('Yes','예'),('No','아니요')])
-        self.assertEqual([task['option'] for task in pi['task'] if task['name']=='SecretShop'],[['ShopItems','ShopNumbers','ShopFreeRefreshOnly']])
+        self.assertEqual([task['option'] for task in pi['task'] if task['name']=='SecretShop'],[['ShopItems','ShopNumbers','ShopFreeRefreshOnly','ShopAutoBalance']])
     def test_penguin_has_the_one_option_eab_has(self):
         """EAB's PenguinBot takes a single setting from its GUI: 구매 사이클 횟수, 1 이상의 정수, 기본 10."""
         pi=load(R/'interface.json')
@@ -6260,9 +6379,10 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'resource-project'/'agent'))
 
 class Context:
-    """context.get_node_data 만 흉내 낸다. 운반 노드는 파이프라인의 기본값(모두 끄는 중)이다."""
-    def __init__(self,checked=(),param='null'):
+    """context.get_node_data 만 흉내 낸다. 운반 노드는 파이프라인의 기본값(구매 대상은 모두 끄는 중, 잔액 자동 인식은 켜진 중)이다."""
+    def __init__(self,checked=(),param='null',auto=True):
         self.nodes={node:{'attach':{field:field in checked}} for node,field in NODES.items()}
+        self.nodes['SecretShopOptAutoBalance']={'attach':{'auto_balance':auto}}
         self.param=param
     def get_node_data(self,name): return self.nodes.get(name)
 
@@ -6331,6 +6451,21 @@ class LoadSettingsTests(unittest.TestCase):
         verify retries is ignored: the limits are read from the screen and the retries have one default."""
         settings=load_settings(Context({'buy_covenant'}),'{"refresh_count": 7, "max_gold": 123456, "max_skystones": 50, "verify_retries": 5}')
         self.assertEqual((settings.refresh_count,settings.max_gold,settings.max_skystones,settings.verify_retries),(7,None,None,3))
+    def test_with_the_reading_switched_off_the_typed_limits_are_used_and_nothing_is_read(self):
+        """v0.2.19 (user: the header's skystones and gold were misread and the run stopped). With 잔액 자동 인식 off, the
+        two typed limits are the run's; the host may send them as numbers or as the strings of its boxes."""
+        for param in ('{"refresh_count": 7, "max_skystones": 300, "max_gold": 2500000}',
+                      '{"refresh_count": 7, "max_skystones": "300", "max_gold": "2500000"}'):
+            settings=load_settings(Context(auto=False),param)
+            self.assertEqual(settings,ShopSettings(refresh_count=7,max_skystones=300,max_gold=2500000,auto_balance=False))
+    def test_with_the_reading_switched_off_and_nothing_typed_the_screen_is_still_read(self):
+        """A client that sends no boxes must not leave the run without limits: the header is read as before."""
+        settings=load_settings(Context(auto=False),'{"refresh_count": 7}')
+        self.assertEqual((settings.auto_balance,settings.max_skystones,settings.max_gold),(False,None,None))
+    def test_a_typed_limit_that_is_no_whole_number_is_refused_before_anything_runs(self):
+        for param in ('{"refresh_count": 7, "max_skystones": -1, "max_gold": 5}','{"refresh_count": 7, "max_skystones": "many", "max_gold": "5"}',
+                      '{"refresh_count": 7, "max_skystones": 1.5}','{"refresh_count": 7, "max_gold": true}'):
+            with self.assertRaises(ValueError): load_settings(Context(auto=False),param)
     def test_without_any_option_the_default_targets_apply(self):
         settings=load_settings(Context(),'null')
         self.assertEqual(settings,ShopSettings())
@@ -18650,6 +18785,13 @@ class Readme(unittest.TestCase):
         self.assertIn('펭귄 둥지', README)
         self.assertIn('탐사 시작 화면', README)
 
+    def test_the_secret_shop_says_how_to_get_by_a_misread_header(self):
+        """v0.2.19. The balances are read from the shop's header by default; the README says that the reading can be
+        switched off and the limits typed instead."""
+        row=[line for line in self.lines() if line.startswith('| **비밀상점 자동 구매**')][0]
+        self.assertIn('잔액 자동 인식',row)
+        self.assertTrue(any(line.startswith('- ') and '잔액 자동 인식' in line and '직접' in line for line in self.lines()))
+
     def test_the_v2_script_is_listed_as_the_faster_exploration_among_the_tested_scripts(self):
         """v0.2.18. 차원탐사v2 is the exploration made faster in its node finding and its waits; the README says so and
         where it starts (the exploration's own screen), counts it among the scripts tested on a real device, and no
@@ -20392,4 +20534,22 @@ if __name__ == '__main__':
 
 **Files:**
 - Modify: `resource-project/interface.json`, `resource-project/agent/eabmobile/maa/action.py`, `README.md`, `tests/test_resources.py`, `tests/test_readme.py`, `tests/maaengine/test_exploration_slice.py`
+- Modify (docs): `docs/SPECIFICATION.md`, `docs/BUILD.md`, `docs/TEST_REPORT.md`, `docs/superpowers/specs/2026-11-27-m1-foundation-design.md`
+
+### Task 53: 비밀상점: 잔액 자동 인식을 끄고 한도를 직접 정하기 (v0.2.19, 설계 30)
+
+사용자: "그것도 하고 비상런에서 다이아랑 골드 인식 잘못해서 멈추는 오류가 있더라고 옵션에 수동입력란을 추가하고 자동인식 체크하도록 만들어줘" → "다하면 곧바로 메인 pr하고 릴리즈에 올려도 놔줘 비상런때문에 빨리 패치할필요가 있어서"
+
+**무엇이 있었나.** 사용자의 기기에서 비밀상점 화면 위쪽의 하늘석·골드 숫자가 틀리게 읽혀 실행이 멈췄다. 화면은 받지 못했다 → 읽는 규칙을 짐작으로 고치는 대신 읽지 않고도 돌 수 있는 길을 옵션으로 둔다. 원본 EAB도 하늘석은 직접 정한다("사용 하늘석: 300개").
+
+**결정.** 스위치 `ShopAutoBalance` "잔액 자동 인식"(켜짐이 기본: 지금까지의 동작)과, 숫자 옵션 `ShopNumbers`에 상자 둘(`max_skystones` "사용 하늘석" 기본 300, `max_gold` "사용 골드" 기본 10,000,000). 입력 옵션을 하나 더 두지 않은 이유: 호스트가 노드의 `custom_action_param`을 통째로 바꾸므로. 꺼져 있으면 두 값이 이번 실행의 한도(0이면 그 재화를 쓰지 않음), 하나만 적혀 있으면 나머지는 화면에서(러너의 규칙 그대로). 운반 노드 `SecretShopOptAutoBalance`의 출하 값은 true(다른 운반 노드와 달리). `ShopSettings.auto_balance`.
+
+**구현.** `settings.py`: `auto_balance: bool = True`. `maa/action.py`: `OPTION_NODES`에 운반 노드, `_whole_number`, `load_settings`(꺼져 있으면 두 상자의 값을 정수로 넘김). `shop/runner.py`: 직접 정한 한도의 로그 줄, 읽지 못했을 때의 안내. `interface.json`: 작업의 옵션 목록·설명, `ShopNumbers`의 상자와 덮어쓰기, `ShopAutoBalance`, 환영 메시지 3번·첫 줄(v0.2.19), 프리셋 설명. `shop.json`: 운반 노드. README.
+
+**테스트 먼저.** `tests/test_settings.py` 1개, `tests/test_load_settings.py` 3개(가짜 Context에 운반 노드의 기본 켜짐), `tests/test_resources.py`(고친 것 둘), `tests/test_readme.py` 1개, `tests/maaengine/test_action.py` 1개와 하네스 `host_patches`(스위치의 경우를 항상 보냄). 엔진 테스트의 기대치를 세 번 고쳤다(안내 줄은 결과 로그 파일이 아니라 로거의 것, 앞선 실행의 세션 기록, 읽지 못해 끝난 실행에는 settings 기록이 없음).
+
+**확인.** 표준 라이브러리 607개(393개 실행) 통과, 실제 엔진 607개 전부 통과(552초). APK v0.2.19. 비밀상점 패치가 급하다고 하여 먼저 브랜치 `v0.2.19`로 PR → 메인 → 릴리즈 v0.2.19로 올리고, 차원탐사v2 속도 작업은 그 뒤 별도로 한다.
+
+**Files:**
+- Modify: `resource-project/agent/eabmobile/settings.py`, `resource-project/agent/eabmobile/maa/action.py`, `resource-project/agent/eabmobile/shop/runner.py`, `resource-project/interface.json`, `resource-project/resource/pipeline/shop.json`, `README.md`, `tests/test_settings.py`, `tests/test_load_settings.py`, `tests/test_resources.py`, `tests/test_readme.py`, `tests/maaengine/test_action.py`, `tests/maaengine/harness.py`
 - Modify (docs): `docs/SPECIFICATION.md`, `docs/BUILD.md`, `docs/TEST_REPORT.md`, `docs/superpowers/specs/2026-11-27-m1-foundation-design.md`
