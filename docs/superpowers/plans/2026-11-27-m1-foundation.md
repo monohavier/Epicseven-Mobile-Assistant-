@@ -3986,10 +3986,10 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
   "interface_version": 2,
   "name": "EABMobilePrototype",
   "label": "에픽세븐 어시스턴트",
-  "version": "v0.2.16",
+  "version": "v0.2.17",
   "license": "LICENSE",
   "welcome": [
-    "에픽세븐 어시스턴트 v0.2.16 — 게임 실행·비밀상점·펭귄런·차원탐사 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
+    "에픽세븐 어시스턴트 v0.2.17 — 게임 실행·비밀상점·펭귄런·차원탐사 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
     "[사용 방법]",
     "1. 홈 화면에서 Shizuku 권한을 허용합니다. 실행 모드는 백그라운드로 둡니다(백그라운드 모드 해상도는 720P로 고정돼 있습니다).",
     "2. 작업 탭의 스크립트 목록에서 \"게임 실행\"의 실행을 누릅니다. 미리보기에 게임이 뜨고, 타이틀 화면의 Tap 문구를 기다렸다가 눌러 로비까지 들어갑니다. 구성 만들기나 작업 추가는 필요 없습니다.",
@@ -6698,10 +6698,24 @@ class PenguinRunner(SessionRunner):
 """Penguin perception on MaaFramework: native TemplateMatch for EAB's fixed-threshold penguin anchors.
 
 EAB loads the egg and the Stigma icon at several scales and keeps the best match. MaaFramework has no scale
-parameter, so every scale ships as its own template (tools/convert_templates.py) and one TemplateMatch runs per
-scale. Only the quantity box next to +1 carries a mask, and EAB scores a masked template as min(shape, color), so
-the color bound from maa.perception is applied to that one matched patch. The other anchors are scored by shape
-alone, as in EAB.
+parameter, so every scale ships as its own template (tools/convert_templates.py). Only the quantity box next to +1
+carries a mask, and EAB scores a masked template as min(shape, color), so the color bound from maa.perception is
+applied to that one matched patch. The other anchors are scored by shape alone, as in EAB.
+
+How it is asked (v0.2.17), with EAB's answers unchanged:
+- Only the region's pixels are sent (the whole frame would be 2.7 MB a question; the penguin asks about fifty
+  questions a cycle).
+- The scales of one anchor go in one question: the framework answers one list for several templates, the highest
+  first. For the egg, EAB asks every scale and keeps the best match centred in the left column; the list's first
+  result is that match when it is in range and alone at its score, and otherwise (a better match outside the column,
+  a tie) every scale is asked on its own, as EAB does. The same for the Stigma icon's three scales. Nothing in the
+  list at the threshold means nothing on the screen at the threshold (a suppressed result never scores above what
+  suppressed it), so a screen still waiting for the list costs the one question.
+- A scale whose template does not fit the region is not asked: EAB skips it.
+- The same question about the same capture is asked once (the popup's +1 is looked for by every lookup on the popup).
+- The regions are EAB's. Their constants are EAB's files', as (x1, y1, x2, y2); the framework takes (x, y, w, h).
+  The first version handed the constants over as they were, and the framework, clipping what lay beyond the frame,
+  searched a region reaching to the screen's edge (for +1: 500x290 where EAB searches 100x90).
 """
 from pathlib import Path
 from typing import Optional
@@ -6725,6 +6739,16 @@ def _scaled(stem, scales):
     return tuple(f'penguin/{stem}_s{round(scale * 100):03d}.png' for scale in scales)
 
 
+def _region(bounds):
+    """EAB's (x1, y1, x2, y2) as the region the framework takes: (x, y, w, h)."""
+    x1, y1, x2, y2 = bounds
+    return (x1, y1, x2 - x1, y2 - y1)
+
+
+def _in_range(box):
+    return EGG_MIN_X <= box[0] + box[2] // 2 <= EGG_MAX_X
+
+
 EGG_TEMPLATES = _scaled('egg', EGG_SCALES)
 STIGMA_TEMPLATES = _scaled('stigma', STIGMA_SCALES)
 PLUS_ONE_TEMPLATE = 'penguin/plus_one.png'
@@ -6743,38 +6767,80 @@ class MaaPenguinPerception:
         # EAB searches the whole screen and keeps matches centred in EGG_MIN_X..EGG_MAX_X. Such a match starts at or
         # right of EGG_MIN_X - half an egg and ends before EGG_MAX_X + half an egg, so this strip finds all of them.
         self._egg_roi = (0, 0, EGG_MAX_X + self._arrays[f'{EGG_AT_ONE}_bgr'].shape[1], HEIGHT)
+        self._size = {f'penguin/{name[:-4]}.png': (self._arrays[name].shape[1], self._arrays[name].shape[0])
+                      for name in self._arrays if name.endswith('_bgr')}   # (width, height) of every template
+        self._plus_roi, self._fifty_roi, self._final_roi = _region(PLUS_ONE_ROI), _region(FIFTY_ROI), _region(FINAL_BUY_ROI)
         self._recognize = recognize
+        self._frame, self._found = None, {}   # the image last read, and what each question about it answered
 
     def bind(self, recognize, recognize_ocr=None) -> None:
         """Every CustomAction call gets a new context. The second argument is unused here: penguins need no OCR."""
         self._recognize = recognize
 
-    def _match(self, image, template: str, roi: Optional[Box] = None):
-        """(box, score) 목록. MaaFramework는 점수 0.5 이상 후보를 NMS로 묶어 돌려주고, 없으면 최고 점수 하나만 준다."""
+    def _template_of(self, width, templates):
+        """The template of `templates` that is `width` wide. A result tells its box, not its template, and every
+        scale has a width of its own — an egg's may equal a Stigma's, so it is read among the templates asked."""
+        return next((template for template in templates if self._size[template][0] == width), None)
+
+    def _ask(self, image, templates: tuple, roi: Box):
+        """(box, score) on the screen of every result the framework gives for `templates` over `roi` (x, y, w, h), the
+        highest first. MaaFramework returns the candidates at 0.5 or more after its suppression, and the best one alone
+        when there is none. Only the region's pixels are sent, and the region is the whole of the image sent; the same
+        question about the same image is asked once. A template too large for the region is not asked (EAB skips it)."""
         if self._recognize is None:
             raise EabError(Reason.ERR_AGENT, '인식기를 연결하지 않았습니다.')
-        param = JTemplateMatch(template=[template], threshold=[float(THRESHOLD)], green_mask=True,
-                               roi=tuple(int(v) for v in roi) if roi else (0, 0, 0, 0), order_by='Score')
-        detail = self._recognize(param, image)
-        return [(tuple(int(v) for v in result.box), float(result.score))
-                for result in detail.all_results] if detail is not None else []
+        key = (templates, tuple(int(value) for value in roi))
+        if image is not self._frame:
+            self._frame, self._found = image, {}
+        found = self._found.get(key)
+        if found is None:
+            x, y, w, h = key[1]
+            asking = tuple(template for template in templates if self._size[template][0] <= w and self._size[template][1] <= h)
+            found = []
+            if asking:
+                region = np.ascontiguousarray(image[y:y + h, x:x + w, :3])
+                param = JTemplateMatch(template=list(asking), threshold=[float(THRESHOLD)], green_mask=True,
+                                       roi=(0, 0, region.shape[1], region.shape[0]), order_by='Score')
+                detail = self._recognize(param, region)
+                found = [] if detail is None else [((x + int(result.box[0]), y + int(result.box[1]),
+                                                    int(result.box[2]), int(result.box[3])), float(result.score))
+                                                  for result in detail.all_results]
+            self._found[key] = found
+        return list(found)
 
-    def _found(self, image, template: str, roi: Optional[Box] = None) -> Optional[Hit]:
-        """The best match at or above the threshold. A masked template is scored min(shape, color)."""
-        results = [hit for hit in self._match(image, template, roi) if hit[1] >= THRESHOLD]
-        if not results:
+    def _match(self, image, template: str, roi: Optional[Box] = None):
+        """(box, score) 목록. MaaFramework는 점수 0.5 이상 후보를 NMS로 묶어 돌려주고, 없으면 최고 점수 하나만 준다."""
+        return self._ask(image, (template,), roi if roi is not None else (0, 0, WIDTH, HEIGHT))
+
+    def _scored(self, image, box, score, template: str) -> Optional[Hit]:
+        """A match at or above the threshold as EAB scores it: a masked template as min(shape, color)."""
+        if score < THRESHOLD:
             return None
-        box, score = results[0]
-        stem = Path(template).stem
-        mask = self._arrays[f'{stem}_mask']
+        mask = self._arrays[f'{Path(template).stem}_mask']
         if not mask.all():
-            score = min(score, color_bound(crop(image, box), self._arrays[f'{stem}_bgr'], mask))
+            score = min(score, color_bound(crop(image, box), self._arrays[f'{Path(template).stem}_bgr'], mask))
         return Hit(box, score, template) if score >= THRESHOLD else None
 
+    def _found_one(self, image, template: str, roi: Optional[Box] = None) -> Optional[Hit]:
+        """The best match of one template. A masked template is scored min(shape, color)."""
+        results = self._match(image, template, roi)
+        return self._scored(image, results[0][0], results[0][1], template) if results else None
+
     def _best_of(self, image, templates, roi=None) -> Optional[Hit]:
+        """EAB _find_in_roi with scales: the best match over the scales, the first scale at a tie. The scales go in one
+        question when the list's first result is at the threshold and alone at its score (it is the best of all the
+        scales then); a tie, and every scale is asked on its own, as EAB does."""
+        results = self._ask(image, tuple(templates), roi if roi is not None else (0, 0, WIDTH, HEIGHT))
+        if not results or results[0][1] < THRESHOLD:
+            return None   # the list's first is the best of all the scales: under the threshold, so is every scale
+        top = results[0]
+        if sum(1 for result in results if result[1] == top[1]) == 1:
+            template = self._template_of(top[0][2], templates)
+            if template is not None and self._arrays[f'{Path(template).stem}_mask'].all():   # a masked one is scored scale by scale
+                return Hit(top[0], top[1], template)
         best = None
         for template in templates:
-            hit = self._found(image, template, roi)
+            hit = self._found_one(image, template, roi)
             if hit is not None and (best is None or hit.score > best.score):
                 best = hit
         return best
@@ -6785,10 +6851,20 @@ class MaaPenguinPerception:
         return results[0][1] if results else 0.0
 
     def find_egg(self, frame: Frame) -> Optional[Hit]:
+        """EAB _find_egg_match: the best match at or above the threshold centred in the left column, over the scales."""
+        image = frame.image
+        results = self._ask(image, EGG_TEMPLATES, self._egg_roi)
+        if not results or results[0][1] < THRESHOLD:
+            return None   # the list's first is the best of all the scales: under the threshold, so is every scale
+        top = results[0]
+        if _in_range(top[0]) and sum(1 for result in results if result[1] == top[1]) == 1:
+            template = self._template_of(top[0][2], EGG_TEMPLATES)
+            if template is not None and self._arrays[f'{Path(template).stem}_mask'].all():   # a masked one is scored scale by scale
+                return Hit(top[0], top[1], template)
         candidates = []
         for template in EGG_TEMPLATES:
-            for box, score in self._match(frame.image, template, self._egg_roi):
-                if score >= THRESHOLD and EGG_MIN_X <= box[0] + box[2] // 2 <= EGG_MAX_X:
+            for box, score in self._ask(image, (template,), self._egg_roi):
+                if score >= THRESHOLD and _in_range(box):
                     candidates.append(Hit(box, score, template))
         # EAB keeps the best-scoring in-range match across scales; its overlap filter only removes lesser ones.
         return max(candidates, key=lambda hit: hit.score) if candidates else None
@@ -6809,7 +6885,7 @@ class MaaPenguinPerception:
         return self._best_of(image, STIGMA_TEMPLATES, (left, top, right - left, bottom - top))
 
     def plus_one(self, frame: Frame) -> Optional[Hit]:
-        return self._found(frame.image, PLUS_ONE_TEMPLATE, PLUS_ONE_ROI)
+        return self._found_one(frame.image, PLUS_ONE_TEMPLATE, self._plus_roi)
 
     def max_box(self, frame: Frame) -> Optional[Hit]:
         """The dark quantity box right of +1, found by its border: its localized text is masked out.
@@ -6822,18 +6898,18 @@ class MaaPenguinPerception:
         top, bottom = max(0, y - MAX_BOX_AROUND[0]), min(HEIGHT, y + h + MAX_BOX_AROUND[1])
         if left >= right or top >= bottom:
             return None
-        return self._found(frame.image, MAX_TEMPLATE, (left, top, right - left, bottom - top))
+        return self._found_one(frame.image, MAX_TEMPLATE, (left, top, right - left, bottom - top))
 
     def at_maximum(self, frame: Frame) -> bool:
-        return self._found(frame.image, FIFTY_TEMPLATE, FIFTY_ROI) is not None
+        return self._found_one(frame.image, FIFTY_TEMPLATE, self._fifty_roi) is not None
 
     def final_buy(self, frame: Frame) -> Optional[Hit]:
         if self.plus_one(frame) is None:
             return None
-        return self._best_of(frame.image, STIGMA_TEMPLATES, FINAL_BUY_ROI)
+        return self._best_of(frame.image, STIGMA_TEMPLATES, self._final_roi)
 
     def find_close(self, frame: Frame) -> Optional[Hit]:
-        return self._found(frame.image, CLOSE_TEMPLATE)
+        return self._found_one(frame.image, CLOSE_TEMPLATE)
 ```
 <!-- file: resource-project/resource/pipeline/penguin.json -->
 ```json
@@ -7318,8 +7394,11 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'tests'/'maaengine')); sys.path.insert(0,str(ROOT/'resource-project'/'agent'))
 try:
     import numpy as np
+    from maa.pipeline import JTemplateMatch
+    from eabmobile.penguin.settings import EGG_MAX_X, EGG_MIN_X, THRESHOLD
+    from eabmobile.maa.perception import color_bound, crop
     from harness import FIXTURE_PENGUIN, FIXTURE_PENGUIN_S080, PENGUIN_TEMPLATES, Engine, background, frame_of, masked_ncc, paint
-    from eabmobile.maa.penguin_perception import MaaPenguinPerception
+    from eabmobile.maa.penguin_perception import EGG_TEMPLATES, STIGMA_TEMPLATES, MaaPenguinPerception
     from eabmobile.penguin.perception import Hit
     WHY=None if FIXTURE_PENGUIN.exists() else 'copy EAB tests/fixtures/penguin/english_shop_20261024.npz into tests/maaengine/fixtures/'
 except ImportError as exc:
@@ -7428,7 +7507,104 @@ class PenguinPerceptionTests(unittest.TestCase):
         self.assertAlmostEqual(egg.box[0],round(169*0.8),delta=1); self.assertAlmostEqual(egg.box[1],round(288*0.8),delta=1)
         self.assertGreaterEqual(egg.score,0.9)
 
-if __name__=='__main__': unittest.main()
+@unittest.skipUnless(np is not None and WHY is None,WHY or '.venv with maafw and numpy required')
+class AskedTheCheapWay(unittest.TestCase):
+    """v0.2.17. The scales of an anchor in one question, the region's pixels alone, every answer remembered for its
+    capture: the same answers as the first way of asking (every scale its own question over the whole frame, the
+    regions as the framework clipped them), on EAB's captures and on what is made of them."""
+
+    @classmethod
+    def setUpClass(cls):
+        with np.load(FIXTURE_PENGUIN,allow_pickle=False) as fixture:
+            cls.listing,cls.popup=fixture['listing'],fixture['popup']
+        with np.load(FIXTURE_PENGUIN_S080,allow_pickle=False) as fixture:
+            scaled=fixture['listing']
+        cls.small=np.zeros_like(cls.listing); cls.small[:scaled.shape[0],:scaled.shape[1]]=scaled
+        cls.engine=Engine(background())
+        cls.egg=Hit(EGG,0.99,FOUND['egg'])
+
+    def first_way(self, image, templates, roi=None):
+        """What the first version asked: one question a template, the whole frame, the roi as it was written."""
+        out=[]
+        for template in templates:
+            param=JTemplateMatch(template=[template],threshold=[float(THRESHOLD)],green_mask=True,
+                                roi=tuple(int(v) for v in roi) if roi else (0,0,0,0),order_by='Score')
+            detail=self.engine.recognize(param,image)
+            out+=[(tuple(int(v) for v in r.box),float(r.score),template) for r in detail.all_results] if detail is not None else []
+        return out
+
+    def screens(self):
+        rng=np.random.default_rng(31)
+        listing, popup = self.listing.copy(), self.popup.copy()
+        yield 'listing',listing; yield 'popup',popup; yield 'small (0.8)',self.small
+        shifted=listing.copy(); shifted[280:365,160:230]=0; shifted[430:517,200:262]=listing[281:368,162:224]   # the egg a row lower
+        yield 'egg moved',shifted
+        noisy=(popup.astype(np.int16)+rng.integers(-10,11,popup.shape)).clip(0,255).astype(np.uint8)
+        yield 'noisy popup',noisy
+        painted=listing.copy()
+        for x,y in ((46,288),(292,288)):   # two more eggs in the column
+            paint(painted,'egg_s100',x,y,templates=PENGUIN_TEMPLATES)
+        yield 'three eggs',painted
+        abroad=listing.copy(); paint(abroad,'egg_s100',410,288,templates=PENGUIN_TEMPLATES); abroad[430:517,160:230]=0   # one past the column only
+        yield 'egg past the column',abroad
+        blank=background(9); yield 'nothing',blank
+
+    def test_the_egg_is_the_same_egg(self):
+        see=MaaPenguinPerception(self.engine.recognize)
+        roi=(0,0,see._egg_roi[2],720)
+        for name,image in self.screens():
+            with self.subTest(screen=name):
+                candidates=[]
+                for box,score,template in self.first_way(image,EGG_TEMPLATES,roi):
+                    if score>=THRESHOLD and EGG_MIN_X<=box[0]+box[2]//2<=EGG_MAX_X: candidates.append(Hit(box,score,template))
+                want=max(candidates,key=lambda hit:hit.score) if candidates else None
+                got=see.find_egg(frame_of(image))
+                self.assertEqual((got is None, got and got.box, got and got.template),(want is None, want and want.box, want and want.template))
+                if got and want: self.assertAlmostEqual(got.score,want.score,places=6)
+
+    def test_the_popup_s_anchors_are_the_same(self):
+        see=MaaPenguinPerception(self.engine.recognize)
+        from eabmobile.penguin.settings import FIFTY_ROI, FINAL_BUY_ROI, MAX_BOX_AROUND, MAX_BOX_RIGHT, PLUS_ONE_ROI
+        for name in ('popup','noisy popup','listing','nothing'):
+            image=dict(self.screens())[name]
+            with self.subTest(screen=name):
+                plus_list=self.first_way(image,['penguin/plus_one.png'],PLUS_ONE_ROI)
+                plus=next((Hit(box,score,'penguin/plus_one.png') for box,score,_ in plus_list if score>=THRESHOLD),None)
+                want_final=None
+                if plus is not None:
+                    stigma=[Hit(box,score,template) for box,score,template in self.first_way(image,STIGMA_TEMPLATES,FINAL_BUY_ROI) if score>=THRESHOLD]
+                    want_final=max(stigma,key=lambda hit:hit.score) if stigma else None
+                    x,y,w,h=plus.box
+                    roi=(x+w,max(0,y-6),min(1280,x+w+110),min(720,y+h+6))
+                    box_list=self.first_way(image,['penguin/max_box.png'],roi)
+                    first=next((Hit(box,score,'penguin/max_box.png') for box,score,_ in box_list if score>=THRESHOLD),None)
+                    if first is not None:
+                        mask=PENGUIN_TEMPLATES['max_box_mask']
+                        first=Hit(first.box,min(first.score,color_bound(crop(image,first.box),PENGUIN_TEMPLATES['max_box_bgr'],mask)),first.template)
+                        first=first if first.score>=THRESHOLD else None
+                else:
+                    first=None
+                fifty=next((box for box,score,_ in self.first_way(image,['penguin/fifty.png'],FIFTY_ROI) if score>=THRESHOLD),None)
+                got_final,got_max=see.final_buy(frame_of(image)),see.max_box(frame_of(image))
+                self.assertEqual((got_final and got_final.box, got_final and got_final.template),(want_final and want_final.box, want_final and want_final.template))
+                self.assertEqual(got_max and got_max.box, first and first.box)
+                self.assertEqual(see.at_maximum(frame_of(image)), fifty is not None)
+
+    def test_a_cycle_asks_a_fraction_of_the_questions_and_sends_a_fraction_of_the_pixels(self):
+        """EAB's first way: ten questions for an egg, three for a Stigma icon, the whole frame every time."""
+        frames=frame_of(self.listing),frame_of(self.popup)
+        egg=Hit(EGG,0.99,FOUND['egg'])
+        pixels=[0]
+        def counting(param,image):
+            pixels[0]+=image.shape[0]*image.shape[1]; return self.engine.recognize(param,image)
+        see=MaaPenguinPerception(counting)
+        for _ in range(2): see.find_egg(frames[0])
+        see.find_buy_button(frames[0],egg); see.at_maximum(frames[1]); see.max_box(frames[1]); see.final_buy(frames[1]); see.final_buy(frames[1])
+        asked=pixels[0]
+        self.assertLess(asked, 3*1280*720)   # two egg questions of the 401-pixel strip, then small regions
+
+
+if __name__ == '__main__': unittest.main()
 ```
 
 ### Task 18: 덮어설치 (v0.1.5)
@@ -19420,6 +19596,223 @@ class TheRecruitmentReadsTheSame(unittest.TestCase):
         self.assertEqual(left, 0)
         self.assertFalse(self.matcher.failed)
         self.assertGreater(self.matcher.questions, compared)
+
+
+if __name__ == '__main__':
+    unittest.main()
+```
+
+### Task 50: 펭귄런: 묻는 것을 싸게 (v0.2.17, 설계 28)
+
+사용자: "펭귄런도 비슷하게 개선작업해줘"
+
+**재기.** 펭귄런은 처음부터 작업의 `context`로 프레임워크에 묻고 있었다. 그러나 질문마다 화면 전체(2.77MB)를 넘겼다: 한 회차 50/50 49번·최대 미만 61번, 135.5MB·168.7MB(실제 엔진, EAB의 실제 캡처를 흘리는 가짜 게임). 알의 열 배율을 세 번 보기마다 각각, 스티그마의 세 배율을 자리마다 각각.
+
+**발견한 결함.** 팝업 닻의 영역 상수(+1·50/50·최종 구매)가 EAB의 (x1,y1,x2,y2)인 채로 프레임워크의 (x,y,w,h)에 넘어가 +1을 500×290에서 찾았다(EAB 100×90). 영역 밖에 그린 +1이 찾아졌다.
+
+**결정.** 답은 EAB 그대로, 묻는 것만 싸게. (1) 질문마다 영역의 픽셀만 잘라 보내고 상자에 원점을 더한다. (2) 한 닻의 배율을 한 질문으로: 목록의 첫 결과는 모든 배율의 최고다 — 알은 그것이 범위 안이고 같은 점수가 목록에 없으면 EAB의 답(배율은 상자의 폭으로 읽는다), 아니면 배율마다 묻는다. (3) 목록에 임계값 이상이 없으면 없다(억제된 결과는 자기를 지운 것보다 낮다). (4) 같은 캡처의 같은 질문은 한 번. (5) 영역에 안 맞는 배율은 묻지 않는다. 대기(누른 뒤 0.3초, 두 번 연속 같은 자리)는 EAB 규칙이라 그대로.
+
+**구현.** `maa/penguin_perception.py`: `_region`(EAB의 x1y1x2y2 → xywh), `_ask`(영역만 보내기, 한 캡처 안 기억, 맞는 배율만), `_template_of`(폭으로 배율, 묻은 템플릿 사이에서), `_found_one`·`_best_of`(빠른 길 + 배율마다), `find_egg`(한 질문 + 배율마다), `_plus_roi`·`_fifty_roi`·`_final_roi`.
+
+**테스트 먼저.** `tests/test_penguin_questions.py`(새 파일, 가짜 인식기 9개), `tests/maaengine/test_penguin_perception.py`에 `AskedTheCheapWay` 3개(실제 프레임워크, EAB 실제 화면 8장, 한 회차의 질문 수·픽셀 수). 출시본과 작업 트리로 같은 회차: 50/50 49 → 12번·45.2 → 2.9MP(135.5 → 8.6MB), 최대 미만 61 → 19번·56.2 → 3.0MP(168.7 → 8.9MB), 클릭 같음.
+
+**확인.** 표준 라이브러리 584개(378개 실행) 통과, 실제 엔진 584개 전부 통과. 릴리스·디버그 APK v0.2.17 빌드(같은 키). 미검증: 폰에서 질문 한 번의 비용 — 로그의 `펭귄 구매 완료 (N/M, X.X초)`가 그 기기의 회차 시간이다. 남은 것: 닫기 화살표 두 번의 화면 전체 탐색(EAB 규칙)과 알의 세 보기.
+
+**Files:**
+- Create: `tests/test_penguin_questions.py`
+- Modify: `resource-project/agent/eabmobile/maa/penguin_perception.py`, `tests/maaengine/test_penguin_perception.py`, `resource-project/interface.json`, `README.md`
+- Modify (docs): `docs/SPECIFICATION.md`, `docs/BUILD.md`, `docs/TEST_REPORT.md`, `docs/superpowers/specs/2026-11-27-m1-foundation-design.md`
+
+<!-- file: tests/test_penguin_questions.py -->
+```python
+"""Penguin perception on MaaFramework, asked cheaply (v0.2.17): only the region's pixels are sent, the scales of one
+anchor go in one question, and the same question about the same frame is asked once. The answers are EAB's rules
+unchanged. A scripted recognizer stands in for the framework; the real framework has its own tests under
+tests/maaengine/."""
+import sys, unittest
+from pathlib import Path
+from types import SimpleNamespace
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'resource-project' / 'agent'))
+try:
+    import numpy as np
+    from eabmobile.maa.penguin_perception import EGG_TEMPLATES, STIGMA_TEMPLATES, MaaPenguinPerception
+    from eabmobile.penguin.settings import EGG_MAX_X, EGG_MIN_X
+    from eabmobile.ports import Frame
+    WHY = None
+except ImportError as exc:
+    np = None
+    WHY = str(exc)
+
+EGG_W, EGG_H = 57, 71   # the egg template at scale 1.0: the strip searched reaches EGG_MAX_X + its width
+PLUS_ROI = (780, 430, 100, 90)     # EAB's PLUS_ONE_ROI (780, 430, 880, 520), as x, y, w, h
+FINAL_ROI = (580, 550, 360, 80)    # EAB's FINAL_BUY_ROI (580, 550, 940, 630)
+
+
+def frame(seed=3):
+    rng = np.random.default_rng(seed)
+    image = rng.integers(0, 256, (720, 1280, 3), dtype=np.uint8)
+    return Frame(1, 0.0, 1280, 720, image), image
+
+
+def hit(box, score, template=''):
+    return box, score, template
+
+
+class Scripted:
+    """Answers questions the way the framework does (the list of a question, the highest first) from a table keyed by
+    the templates and the region on the screen, the answers in that region's coordinates; remembers every question it
+    was asked, with the image it was given."""
+
+    def __init__(self, answers):
+        self.answers = {(templates, (0, 0, roi[2], roi[3])): results for (templates, roi), results in answers.items()}
+        self.asked = []
+
+    def __call__(self, param, image):
+        templates, roi = tuple(param.template), tuple(int(v) for v in param.roi)
+        self.asked.append((templates, roi, param.green_mask, image))
+        results = self.answers[(templates, roi)]
+        return SimpleNamespace(all_results=[SimpleNamespace(box=box, score=score) for box, score, _ in results])
+
+
+def perception(answers):
+    recognizer = Scripted(answers)
+    return MaaPenguinPerception(recognizer), recognizer
+
+
+@unittest.skipUnless(np is not None, WHY or 'numpy required')
+class AskedCheaply(unittest.TestCase):
+    def setUp(self):
+        self.frame, self.image = frame()
+        self.egg_roi = (0, 0, EGG_MAX_X + EGG_W, 720)
+        self.egg = hit((169, 288, EGG_W, EGG_H), 0.995, 'penguin/egg_s100.png')
+
+    def test_the_egg_scales_go_in_one_question_and_the_best_in_range_is_the_egg(self):
+        """EAB asks each scale and keeps the best match centred in the left column. One question with the ten scales
+        gives the same highest first; when it is in range and alone at its score it is EAB's answer."""
+        lower = hit((172, 290, 54, 67), 0.93, 'penguin/egg_s095.png')
+        see, recognizer = perception({(EGG_TEMPLATES, self.egg_roi): [self.egg, lower]})
+        found = see.find_egg(self.frame)
+        self.assertEqual((found.box, found.score, found.template), self.egg)
+        self.assertEqual(len(recognizer.asked), 1)
+        self.assertEqual(recognizer.asked[0][0], EGG_TEMPLATES)
+
+    def test_only_the_region_s_pixels_are_sent_and_the_boxes_come_back_on_the_screen(self):
+        see, recognizer = perception({(EGG_TEMPLATES, self.egg_roi): [self.egg]})
+        see.find_egg(self.frame)
+        templates, roi, green, image = recognizer.asked[0]
+        self.assertEqual(roi, (0, 0, self.egg_roi[2], 720))   # the region is the whole of the image sent
+        self.assertEqual(image.shape, (720, self.egg_roi[2], 3))
+        self.assertTrue(np.array_equal(image, self.image[:, :self.egg_roi[2]]))
+        self.assertTrue(green)
+        # a region away from the origin: its pixels, and its answers moved by its origin
+        see, recognizer = perception({(('penguin/plus_one.png',), PLUS_ROI): [hit((25, 19, 60, 48), 0.99, 'p')]})
+        self.assertEqual(see.plus_one(self.frame).box, (805, 449, 60, 48))
+        templates, roi, _, image = recognizer.asked[0]
+        self.assertEqual(roi, (0, 0, 100, 90))
+        self.assertTrue(np.array_equal(image, self.image[430:520, 780:880]))   # EAB's region, no further
+
+    def test_when_the_best_is_out_of_range_or_tied_every_scale_is_asked_as_eab_does(self):
+        """A better match centred outside the column, or two at the same score: the one list cannot stand for EAB's
+        choice scale by scale then, and the scales are asked one by one."""
+        elsewhere = hit((410, 288, EGG_W, EGG_H), 0.997, 'penguin/egg_s100.png')   # centred at 438, past EGG_MAX_X
+        answers = {(EGG_TEMPLATES, self.egg_roi): [elsewhere, self.egg]}
+        answers.update({((template,), self.egg_roi): [self.egg if template == self.egg[2] else hit((999, 999, EGG_W, EGG_H), 0.5, template)]
+                        for template in EGG_TEMPLATES})
+        see, recognizer = perception(answers)
+        found = see.find_egg(self.frame)
+        self.assertEqual((found.box, found.template), (self.egg[0], self.egg[2]))
+        self.assertEqual(len(recognizer.asked), 1 + len(EGG_TEMPLATES))
+        tie = hit((172, 290, 54, 67), 0.995, 'penguin/egg_s095.png')
+        answers[(EGG_TEMPLATES, self.egg_roi)] = [self.egg, tie]
+        answers[(('penguin/egg_s095.png',), self.egg_roi)] = [tie]
+        see, recognizer = perception(answers)
+        self.assertEqual(see.find_egg(self.frame).template, 'penguin/egg_s095.png')   # EAB's first scale at the top score
+        self.assertEqual(len(recognizer.asked), 1 + len(EGG_TEMPLATES))
+        answers[(EGG_TEMPLATES, self.egg_roi)] = [hit((169, 288, EGG_W, EGG_H), 0.99, 'penguin/egg_s100.png')]
+        see, recognizer = perception(answers)
+        self.assertEqual(see.find_egg(self.frame).template, 'penguin/egg_s100.png')   # alone at its score: one question
+
+    def test_nothing_above_the_threshold_is_settled_by_the_one_question(self):
+        """A suppressed result never scores above what suppressed it, so when nothing in the list reaches the threshold
+        no scale has anything either: waiting for the list to appear costs one question, not eleven."""
+        answers = {(EGG_TEMPLATES, self.egg_roi): [hit((169, 288, EGG_W, EGG_H), 0.62, 'penguin/egg_s100.png')],
+                   (STIGMA_TEMPLATES, (52, 439, 290, 180)): [hit((44, 76, 39, 42), 0.55, 'penguin/stigma_s100.png')]}
+        see, recognizer = perception(answers)
+        self.assertIsNone(see.find_egg(self.frame))
+        self.assertIsNone(see._best_of(self.image, STIGMA_TEMPLATES, (52, 439, 290, 180)))
+        self.assertEqual([asked[:2] for asked in recognizer.asked], [(EGG_TEMPLATES, (0, 0, self.egg_roi[2], 720)), (STIGMA_TEMPLATES, (0, 0, 290, 180))])
+        answers[(EGG_TEMPLATES, self.egg_roi)] = []
+        see, recognizer = perception(answers)
+        self.assertIsNone(see.find_egg(self.frame))
+        self.assertEqual(len(recognizer.asked), 1)   # an empty list too
+
+    def test_an_egg_at_a_scale_as_wide_as_a_stigma_scale_is_named_from_the_one_question(self):
+        """The result tells its box, not its template; the scale is read off the width. The 0.65 egg is 37 wide, as the
+        0.95 Stigma is, so the width is read among the templates asked."""
+        small = hit((169, 290, 37, 46), 0.97, 'penguin/egg_s065.png')
+        see, recognizer = perception({(EGG_TEMPLATES, self.egg_roi): [small]})
+        self.assertEqual((see.find_egg(self.frame).box, see.find_egg(self.frame).template), (small[0], 'penguin/egg_s065.png'))
+        self.assertEqual(len(recognizer.asked), 1)   # one question: no scale asked on its own
+        self.assertEqual(recognizer.asked[0][0], EGG_TEMPLATES)
+
+    def test_a_scale_too_large_for_the_region_is_not_asked(self):
+        """EAB skips a scale whose template does not fit the region (an egg low on the screen leaves the Buy button's
+        region a few pixels short); the others still answer, and the scripted recognizer is asked exactly what fits."""
+        roi = (52, 680, 203, 40)   # 40 tall: the 0.95 Stigma (40) fits, the 1.0 (42) and 1.05 (44) do not
+        answers = {(('penguin/stigma_s095.png',), (0, 0, 203, 40)): [hit((44, 76, 37, 40), 0.98, 'p')]}
+        see, recognizer = perception(answers)
+        found = see._best_of(self.image, STIGMA_TEMPLATES, roi)
+        self.assertEqual((found.box, found.score, found.template), ((96, 756, 37, 40), 0.98, 'penguin/stigma_s095.png'))
+        self.assertEqual([(asked[0], asked[1]) for asked in recognizer.asked], [(('penguin/stigma_s095.png',), (0, 0, 203, 40))])
+        self.assertTrue(np.array_equal(recognizer.asked[0][3], self.image[680:720, 52:255]))
+        recognizer.asked.clear()
+        self.assertIsNone(see._best_of(frame(9)[0], STIGMA_TEMPLATES, (52, 690, 203, 30)))   # none fits: nothing is asked
+        self.assertEqual(recognizer.asked, [])
+
+    def test_the_stigma_scales_go_in_one_question_and_the_highest_is_the_button(self):
+        roi = (600, 550, 200, 60)
+        answers = {(STIGMA_TEMPLATES, roi): [hit((5, 20, 37, 40), 0.96, 'penguin/stigma_s095.png'), hit((5, 19, 39, 42), 0.93, 'penguin/stigma_s100.png')]}
+        see, recognizer = perception(answers)
+        found = see._best_of(self.image, STIGMA_TEMPLATES, roi)
+        self.assertEqual((found.box, found.score, found.template), ((605, 570, 37, 40), 0.96, 'penguin/stigma_s095.png'))
+        self.assertEqual(len(recognizer.asked), 1)
+        answers[(STIGMA_TEMPLATES, roi)] = [hit((5, 20, 37, 40), 0.96, 'penguin/stigma_s095.png'), hit((5, 19, 39, 42), 0.96, 'penguin/stigma_s100.png')]
+        answers.update({((template,), roi): [hit((5, 20, 37, 40), 0.96 if template.endswith('s095.png') else 0.7, template)] for template in STIGMA_TEMPLATES})
+        see, recognizer = perception(answers)
+        self.assertEqual(see._best_of(self.image, STIGMA_TEMPLATES, roi).template, 'penguin/stigma_s095.png')   # EAB's first scale at a tie
+        self.assertEqual(len(recognizer.asked), 1 + len(STIGMA_TEMPLATES))
+
+    def test_the_same_question_about_the_same_frame_is_asked_once(self):
+        """The popup's +1 is asked for by every lookup on the popup, and the final Buy twice on one frame: once a frame."""
+        answers = {(('penguin/plus_one.png',), PLUS_ROI): [hit((25, 19, 60, 48), 0.99, 'p')],
+                   (STIGMA_TEMPLATES, FINAL_ROI): [hit((16, 20, 37, 40), 0.96, 'penguin/stigma_s095.png')]}
+        see, recognizer = perception(answers)
+        popup, image = frame(5)
+        self.assertEqual(see.final_buy(popup).box, (596, 570, 37, 40))
+        self.assertEqual(see.plus_one(popup).box, (805, 449, 60, 48))
+        self.assertEqual(see.final_buy(popup).box, (596, 570, 37, 40))
+        self.assertEqual(len(recognizer.asked), 2)
+        again = Frame(2, 0.0, 1280, 720, image.copy())   # another capture: asked again, even when the pixels are the same
+        see.final_buy(again)
+        self.assertEqual(len(recognizer.asked), 4)
+
+    def test_a_masked_template_is_scored_as_the_lesser_of_shape_and_colour(self):
+        """The quantity box alone carries a mask: a shape match over noise is not the box, the box's own pixels are."""
+        with np.load(ROOT / 'resource-project' / 'agent' / 'eabmobile' / 'maa' / 'data' / 'penguin_templates.npz') as arrays:
+            bgr, mask = arrays['max_box_bgr'], arrays['max_box_mask']
+        self.assertFalse(mask.all())
+        th, tw = bgr.shape[:2]
+        roi = (869, 443, 117, 60)
+        answers = {(('penguin/max_box.png',), roi): [hit((1, 7, tw, th), 0.99, 'penguin/max_box.png')]}
+        see, recognizer = perception(answers)
+        self.assertIsNone(see._found_one(self.image, 'penguin/max_box.png', roi))   # noise under the mask
+        image = self.image.copy(); image[450:450 + th, 870:870 + tw] = bgr
+        found = see._found_one(image, 'penguin/max_box.png', roi)
+        self.assertEqual((found.box, round(found.score, 6)), ((870, 450, tw, th), 0.99))
+        self.assertTrue(recognizer.asked[0][2])   # green_mask: the mask is the template's pure-green pixels
+        x, y, w, h = roi
+        self.assertTrue(np.array_equal(recognizer.asked[1][3], image[y:y + h, x:x + w]))
 
 
 if __name__ == '__main__':
