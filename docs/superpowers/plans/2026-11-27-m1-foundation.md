@@ -4009,10 +4009,10 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
   "interface_version": 2,
   "name": "EABMobilePrototype",
   "label": "에픽세븐 어시스턴트",
-  "version": "v0.2.19",
+  "version": "v0.2.20",
   "license": "LICENSE",
   "welcome": [
-    "에픽세븐 어시스턴트 v0.2.19 — 게임 실행·비밀상점·펭귄런·차원탐사·차원탐사v2 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
+    "에픽세븐 어시스턴트 v0.2.20 — 게임 실행·비밀상점·펭귄런·차원탐사·차원탐사v2 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
     "[사용 방법]",
     "1. 홈 화면에서 Shizuku 권한을 허용합니다. 실행 모드는 백그라운드로 둡니다(백그라운드 모드 해상도는 720P로 고정돼 있습니다).",
     "2. 작업 탭의 스크립트 목록에서 \"게임 실행\"의 실행을 누릅니다. 미리보기에 게임이 뜨고, 타이틀 화면의 Tap 문구를 기다렸다가 눌러 로비까지 들어갑니다. 구성 만들기나 작업 추가는 필요 없습니다.",
@@ -5461,10 +5461,10 @@ class ExplorationSliceV2(ExplorationSlice):
         settings = load_exploration_settings(context, argv.custom_action_param)
         self._device = MaaDevice(context.tasker.controller, lambda: context.tasker.stopping)
         matcher = native_matcher()
-        self._perception = NodePerception(ocr=MaaOcr(), matcher=matcher, quick=True)
+        self._perception = NodePerception(ocr=MaaOcr(), matcher=matcher, quick=True, hint=True)
         party = RecruitmentPerception(hero_ids=settings.heroes(), matcher=matcher)
         self._runner = ExplorationRunner(settings, self._device, self._perception, party, self._journal(), RealClock(), overlap=True)
-        logger.info('차원탐사v2: 지도 찾기는 반 해상도로 먼저 찾고, 화면을 판단하는 동안의 시간을 다음 보기의 대기에 겹칩니다.')
+        logger.info('차원탐사v2: 지도 찾기는 반 해상도로 먼저 찾고, 화면을 판단하는 동안의 시간을 다음 보기의 대기에 겹치며, 같은 화면을 다시 읽을 때는 전번에 알아본 화면부터 봅니다.')
         if matcher is None:
             logger.info('차원탐사v2: 이 기기에서는 MaaFramework의 매처를 쓰지 않아 지도 찾기는 차원탐사와 같은 방식입니다.')
 ```
@@ -11374,11 +11374,28 @@ def _gold(screen, box):
     return cv.in_range(cv.bgr2hsv(screen[y1:y2, x1:x2]), *GOLD) > 0
 
 
+MISS = object()   # a condition that does not name this screen
+
+
+def _victory(n, s):
+    """EAB: the victory screen, and the rank result that may be claimed on it before the battle counts as won."""
+    if n.find(s, 'victory') and n.find(s, 'continue'):
+        return 'battle_rank_complete' if n.find(s, 'battle_rank_complete') else 'victory'
+    return MISS
+
+
+def _event(n, s):
+    """EAB: a known event, and its outcome page when the advance arrow alone is visible."""
+    if n.known_event_candidates(s):
+        return 'unknown_event_result' if n.find(s, 'event_advance') and not n.event_cards(s) else 'event'
+    return MISS
+
+
 class NodePerception:
     """EAB's NodeObserver. `ocr` is a reader with `line(image) -> (text, score) or None` (one line, recognition
     only) for the three numbers EAB reads; without one no number is read."""
 
-    def __init__(self, data=DATA, layout=NODE_LAYOUT, recruit_layout=RECRUIT_LAYOUT, ocr=None, matcher=None, quick=False):
+    def __init__(self, data=DATA, layout=NODE_LAYOUT, recruit_layout=RECRUIT_LAYOUT, ocr=None, matcher=None, quick=False, hint=False):
         self.config = json.loads(Path(layout).read_text(encoding='utf-8'))
         self.templates = load_templates(data, 'n_')
         self.blocked = [(name, pair[0]) for name, pair in sorted(load_templates(data, 'blocked_').items())]
@@ -11387,6 +11404,8 @@ class NodePerception:
         self.ocr = ocr
         self.matcher = matcher   # a NativeMatcher: every search is asked of it first (None: NumPy alone)
         self._quick = bool(quick)   # v0.2.18, the script 차원탐사v2: the map's searches are asked of the matcher the quick way
+        self._hinting = bool(hint)   # v0.2.20, the script 차원탐사v2: the kind named last is looked for before the event markers
+        self._hint = None   # the kind the last classification named (None: none, or none named)
         self._asking_quick = False
         self._frame, self._found = None, {}  # the frame last read, and what each lookup found on it
         self.remembered = 0   # lookups answered from what their region showed before
@@ -11696,78 +11715,80 @@ class NodePerception:
         return None
 
     def classify(self, screen):
-        """The kind of screen, the first of these that holds; None for a screen that is none of them."""
-        if self.battle_unclaimed_cancel(screen):
-            return 'battle_unclaimed_reward'
-        if self.find(screen, 'shop_purchase_dialog'):
-            return 'shop_purchase_confirm'
-        if self.find(screen, 'defeat'):
-            return 'defeat'
-        if self.find(screen, 'expedition_summary') and self.find(screen, 'summary_close'):
-            return 'expedition_summary'
-        if self.find(screen, 'exploration_entry'):
-            return 'exploration_entry'
-        if self.find(screen, 'unclaimed_dialog'):
-            return 'unclaimed_reward'
-        if self.rank_reward_controls(screen):
-            return 'rank_reward'
-        if self.recruit_reward_controls(screen):
-            return 'recruit_reward'
-        if self.event_warning_controls(screen):
-            return 'event_warning'
+        """The kind of screen, the first of EAB's conditions that holds; None for a screen that is none of them, or
+        one EAB leaves unnamed on purpose. With the hint (v0.2.20, the script 차원탐사v2), when the kind named last is
+        one EAB looks for after the event markers (a battle setup, a node pane, the map, a battle), the markers are
+        looked for last: the screen, read again or changed to another of those, is named without the several dozen
+        event markers. The answer is EAB's unless the screen is both a known event and one of those kinds."""
+        conditions = self.CONDITIONS
+        hint = self._hint if self._hinting else None
+        if hint is not None and hint in self._after_events():
+            conditions = self._events_last()
+        for _, holds in conditions:
+            got = holds(self, screen)
+            if got is not MISS:
+                self._hint = got
+                return got
+        self._hint = None
+        return None
+
+    # EAB's conditions in EAB's order: what each names when it holds, MISS when it does not. EAB looks for the event
+    # markers before the battle setup, the node panes, the map and the battle, refuting every one of the markers on
+    # those screens; the conditions are a table so that the v2 script's observer can look for the kind it named last
+    # first among those (the hint).
+    CONDITIONS = (
+        ('battle_unclaimed_reward', lambda n, s: 'battle_unclaimed_reward' if n.battle_unclaimed_cancel(s) else MISS),
+        ('shop_purchase_confirm', lambda n, s: 'shop_purchase_confirm' if n.find(s, 'shop_purchase_dialog') else MISS),
+        ('defeat', lambda n, s: 'defeat' if n.find(s, 'defeat') else MISS),
+        ('expedition_summary', lambda n, s: 'expedition_summary' if n.find(s, 'expedition_summary') and n.find(s, 'summary_close') else MISS),
+        ('exploration_entry', lambda n, s: 'exploration_entry' if n.find(s, 'exploration_entry') else MISS),
+        ('unclaimed_reward', lambda n, s: 'unclaimed_reward' if n.find(s, 'unclaimed_dialog') else MISS),
+        ('rank_reward', lambda n, s: 'rank_reward' if n.rank_reward_controls(s) else MISS),
+        ('recruit_reward', lambda n, s: 'recruit_reward' if n.recruit_reward_controls(s) else MISS),
+        ('event_warning', lambda n, s: 'event_warning' if n.event_warning_controls(s) else MISS),
         # A partially visible modal still blocks the background screen.
-        if self.all(screen, 'story_confirm') or self.all(screen, 'story_cancel'):
-            return 'event_warning'
-        if self.levelup_controls(screen):
-            return 'levelup'
-        if self.is_rank_result(screen):
-            return 'rank_result'
+        ('event_warning', lambda n, s: 'event_warning' if n.all(s, 'story_confirm') or n.all(s, 'story_cancel') else MISS),
+        ('levelup', lambda n, s: 'levelup' if n.levelup_controls(s) else MISS),
+        ('rank_result', lambda n, s: 'rank_result' if n.is_rank_result(s) else MISS),
         # Rank and loot results share the close icon: partial rank geometry must not authorize a loot close.
-        if self.find(screen, 'rank_result_arrow'):
-            return None
-        if self.find(screen, 'event_loot_close'):
-            return 'event_loot_popup'
-        if self.is_loot_consume(screen):
-            return 'event_loot_consume'
-        if len(self.all(screen, 'loot_reroll')) == 3 and (self.find(screen, 'loot_button') or self.find(screen, 'loot_button_dim')):
-            return 'loot'
-        if self.find(screen, 'victory') and self.find(screen, 'continue'):
-            if self.find(screen, 'battle_rank_complete'):
-                return 'battle_rank_complete'
-            return 'victory'
-        if self.find(screen, 'shop_frame') and self.find(screen, 'shop_exit'):
-            return 'shop'
-        if self.rest_controls(screen):
-            return 'rest'
-        if self.supply_controls(screen):
-            return 'supply'
-        if self.find(screen, 'rank_title'):
-            return 'rank_menu'
-        if self.find(screen, 'skip'):
-            return 'story'
-        if self.event_result_marker(screen) and self.find(screen, 'event_advance') and not self.event_cards(screen):
-            return 'event_result'
-        if self.known_event_candidates(screen):
-            # Event headings and backgrounds can survive on the outcome page: only a visible advance arrow
-            # with no choice cards authorizes continuing.
-            if self.find(screen, 'event_advance') and not self.event_cards(screen):
-                return 'unknown_event_result'
-            return 'event'
-        if self.find(screen, 'battle_start'):
-            return 'battle_setup'
-        if self.find(screen, 'enter_node'):
-            return self.detail_state(screen) or 'node_detail'
-        if self.detail_state(screen):
-            return None
+        (None, lambda n, s: None if n.find(s, 'rank_result_arrow') else MISS),
+        ('event_loot_popup', lambda n, s: 'event_loot_popup' if n.find(s, 'event_loot_close') else MISS),
+        ('event_loot_consume', lambda n, s: 'event_loot_consume' if n.is_loot_consume(s) else MISS),
+        ('loot', lambda n, s: 'loot' if len(n.all(s, 'loot_reroll')) == 3 and (n.find(s, 'loot_button') or n.find(s, 'loot_button_dim')) else MISS),
+        ('victory', _victory),
+        ('shop', lambda n, s: 'shop' if n.find(s, 'shop_frame') and n.find(s, 'shop_exit') else MISS),
+        ('rest', lambda n, s: 'rest' if n.rest_controls(s) else MISS),
+        ('supply', lambda n, s: 'supply' if n.supply_controls(s) else MISS),
+        ('rank_menu', lambda n, s: 'rank_menu' if n.find(s, 'rank_title') else MISS),
+        ('story', lambda n, s: 'story' if n.find(s, 'skip') else MISS),
+        ('event_result', lambda n, s: 'event_result' if n.event_result_marker(s) and n.find(s, 'event_advance') and not n.event_cards(s) else MISS),
+        # Event headings and backgrounds can survive on the outcome page: only a visible advance arrow
+        # with no choice cards authorizes continuing.
+        ('event', _event),
+        ('battle_setup', lambda n, s: 'battle_setup' if n.find(s, 'battle_start') else MISS),
+        ('node_detail', lambda n, s: (n.detail_state(s) or 'node_detail') if n.find(s, 'enter_node') else MISS),
+        (None, lambda n, s: None if n.detail_state(s) else MISS),
         # An unrecognized detail pane can keep the map footer and its arrows: no node may be chosen while
         # that pane's action is visible.
-        if self.find(screen, 'action_frame') and self.find(screen, 'map_footer'):
-            return None
-        if self.find(screen, 'map_footer') and self.arrows(screen):
-            return 'map'
-        if self.find(screen, 'battle_ui'):
-            return 'battle'
-        return None
+        (None, lambda n, s: None if n.find(s, 'action_frame') and n.find(s, 'map_footer') else MISS),
+        ('map', lambda n, s: 'map' if n.find(s, 'map_footer') and n.arrows(s) else MISS),
+        ('battle', lambda n, s: 'battle' if n.find(s, 'battle_ui') else MISS),
+    )
+
+    @classmethod
+    def _after_events(cls):
+        """The kinds EAB looks for after the event markers."""
+        cached = cls.__dict__.get('_kinds_after_events')
+        if cached is None:
+            last = max(i for i, (name, _) in enumerate(cls.CONDITIONS) if name == 'event')
+            cached = cls._kinds_after_events = frozenset([name for name, _ in cls.CONDITIONS[last + 1:] if name is not None] + list(DETAIL_STATES.values()))
+        return cached
+
+    @classmethod
+    def _events_last(cls):
+        """The conditions with the event markers looked for last (the hint names a kind EAB looks for after them)."""
+        first = next(i for i, (name, _) in enumerate(cls.CONDITIONS) if name == 'event')
+        return cls.CONDITIONS[:first] + cls.CONDITIONS[first + 1:] + cls.CONDITIONS[first:first + 1]
 
     # ---- rest and supply menus --------------------------------------------------------------------------------
     def rest_controls(self, screen):
@@ -12948,7 +12969,7 @@ from .recruitment_perception import RecruitmentPerception, ThemeObservation, The
 tests (EAB tests/test_exploration_*.py, summarized in docs/EAB_EXPLORATION_AUDIT.md section 12): the classification
 of a captured screen, and the boxes of the controls it exposes. NumPy is needed; the engine is not, except where a
 number is read (summary_boss_count), which has its own test."""
-import sys, unittest
+import sys, unittest, collections
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'resource-project'/'agent'))
@@ -13286,6 +13307,129 @@ class Rules(unittest.TestCase):
     def test_candidates_must_pair_every_arrow_with_one_node(self):
         with self.assertRaises(RecognitionPending): self.see._pair_candidates([(500,400,20,20)],[])
 
+@unittest.skipUnless(np is not None,WHY or 'numpy required')
+class ClassifyingByTable(unittest.TestCase):
+    """v0.2.20. The classification is a table of EAB's conditions in EAB's order (so that the v2 script's observer can
+    look for the event markers last when it named one of the later screens). The table says what the chain of ifs said, asks the
+    same lookups in the same order, and names every recorded screen the same. With the hint (the v2 script) a screen
+    read again is named the same without its event markers being looked for; that is the one place the answer can
+    differ from EAB's — a screen that is both a known event and the screen named last."""
+
+    def every_frame(self):
+        for path in sorted(FIXTURES.glob('*.npz')):
+            with np.load(path,allow_pickle=False) as data:
+                for key in data.files:
+                    yield f'{path.stem}/{key}',data[key].copy()
+
+    def chain(self, see, screen):
+        """EAB's classification as it was written at first."""
+        if see.battle_unclaimed_cancel(screen): return 'battle_unclaimed_reward'
+        if see.find(screen,'shop_purchase_dialog'): return 'shop_purchase_confirm'
+        if see.find(screen,'defeat'): return 'defeat'
+        if see.find(screen,'expedition_summary') and see.find(screen,'summary_close'): return 'expedition_summary'
+        if see.find(screen,'exploration_entry'): return 'exploration_entry'
+        if see.find(screen,'unclaimed_dialog'): return 'unclaimed_reward'
+        if see.rank_reward_controls(screen): return 'rank_reward'
+        if see.recruit_reward_controls(screen): return 'recruit_reward'
+        if see.event_warning_controls(screen): return 'event_warning'
+        if see.all(screen,'story_confirm') or see.all(screen,'story_cancel'): return 'event_warning'
+        if see.levelup_controls(screen): return 'levelup'
+        if see.is_rank_result(screen): return 'rank_result'
+        if see.find(screen,'rank_result_arrow'): return None
+        if see.find(screen,'event_loot_close'): return 'event_loot_popup'
+        if see.is_loot_consume(screen): return 'event_loot_consume'
+        if len(see.all(screen,'loot_reroll'))==3 and (see.find(screen,'loot_button') or see.find(screen,'loot_button_dim')): return 'loot'
+        if see.find(screen,'victory') and see.find(screen,'continue'):
+            if see.find(screen,'battle_rank_complete'): return 'battle_rank_complete'
+            return 'victory'
+        if see.find(screen,'shop_frame') and see.find(screen,'shop_exit'): return 'shop'
+        if see.rest_controls(screen): return 'rest'
+        if see.supply_controls(screen): return 'supply'
+        if see.find(screen,'rank_title'): return 'rank_menu'
+        if see.find(screen,'skip'): return 'story'
+        if see.event_result_marker(screen) and see.find(screen,'event_advance') and not see.event_cards(screen): return 'event_result'
+        if see.known_event_candidates(screen):
+            if see.find(screen,'event_advance') and not see.event_cards(screen): return 'unknown_event_result'
+            return 'event'
+        if see.find(screen,'battle_start'): return 'battle_setup'
+        if see.find(screen,'enter_node'): return see.detail_state(screen) or 'node_detail'
+        if see.detail_state(screen): return None
+        if see.find(screen,'action_frame') and see.find(screen,'map_footer'): return None
+        if see.find(screen,'map_footer') and see.arrows(screen): return 'map'
+        if see.find(screen,'battle_ui'): return 'battle'
+        return None
+
+    def asked(self):
+        """Every lookup an observer makes, in order, as (what, region)."""
+        import eabmobile.maa.node_perception as module
+        calls=[]; real_find,real_all=module.NodePerception.find,module.NodePerception.all
+        def find(self,screen,name,*args,**kwargs):
+            calls.append(('find',name,tuple(args[:1]))); return real_find(self,screen,name,*args,**kwargs)
+        def all_(self,screen,name,*args,**kwargs):
+            calls.append(('all',name,tuple(args[:1]))); return real_all(self,screen,name,*args,**kwargs)
+        module.NodePerception.find,module.NodePerception.all=find,all_
+        self.addCleanup(setattr,module.NodePerception,'find',real_find); self.addCleanup(setattr,module.NodePerception,'all',real_all)
+        return calls
+
+    def test_the_table_says_what_the_chain_said_on_every_recorded_screen_and_asks_the_same_lookups(self):
+        calls=self.asked(); kinds=collections.Counter(); compared=0
+        for name,frame in self.every_frame():
+            see=NodePerception()
+            calls.clear(); want=self.chain(see,frame); wanted=list(calls)
+            calls.clear(); got=NodePerception().classify(frame); gotten=list(calls)
+            self.assertEqual(got,want,name); self.assertEqual(gotten,wanted,name)
+            kinds[want]+=1; compared+=1
+        self.assertGreaterEqual(compared,40); self.assertIn('map',kinds); self.assertTrue({'battle_setup','event'} & set(kinds),kinds)
+
+    def test_with_the_hint_a_screen_read_again_is_named_the_same_without_its_event_markers(self):
+        """The v2 script: the observer remembers what it named last and, when that screen is still the one before it,
+        does not look for the event markers first. A screen that changed is named as before."""
+        map_=frames('english_entry_20261024')['map']
+        plain=NodePerception(); self.assertEqual(plain.classify(map_),'map')
+        see=NodePerception(hint=True); looked=[]
+        real=see.known_event_candidates; see.known_event_candidates=lambda screen: (looked.append(1),real(screen))[1]
+        self.assertEqual(see.classify(map_),'map'); self.assertTrue(looked)            # the first reading has no hint: EAB's order
+        looked.clear(); self.assertEqual(see.classify(map_.copy()),'map'); self.assertEqual(looked,[])   # the same screen again: the event markers are not looked for
+        rest=screen('english_rest_menu_20261024'); looked.clear()
+        self.assertEqual(see.classify(rest),'rest')                                     # another screen: found where EAB finds it
+        self.assertEqual(see.classify(map_),'map')                                      # and back
+        for name,frame in self.every_frame():                                           # read in a row, every screen is named as a fresh observer names it
+            self.assertEqual(NodePerception(hint=True).classify(frame),NodePerception().classify(frame),name)
+
+    def test_read_one_after_another_the_screens_are_named_as_eab_names_them(self):
+        """One hinted observer reading every recorded screen in a row: each answer is a fresh observer's."""
+        see=NodePerception(hint=True); compared=0
+        for name,frame in self.every_frame():
+            self.assertEqual(see.classify(frame),NodePerception().classify(frame),name); compared+=1
+        self.assertGreaterEqual(compared,40)
+
+    def test_the_one_place_the_hint_can_differ_from_eab(self):
+        """A screen that is a known event and the map at once: EAB says event (its markers come first); the hint,
+        having named the map the time before, says map. It is the only difference, and only for the v2 script."""
+        map_=frames('english_entry_20261024')['map']; see=NodePerception(hint=True)
+        self.assertEqual(see.classify(map_),'map')
+        import eabmobile.maa.node_perception as module
+        real=module.NodePerception.known_event_candidates; module.NodePerception.known_event_candidates=lambda self,screen:['some_event']
+        self.addCleanup(setattr,module.NodePerception,'known_event_candidates',real)
+        self.assertEqual(NodePerception().classify(map_),'event'); self.assertEqual(self.chain(NodePerception(),map_),'event')
+        self.assertEqual(see.classify(map_),'map')
+        self.assertIsNone(NodePerception(hint=True)._hint)                                   # no screen named yet: EAB's order
+
+    def test_after_one_of_those_kinds_a_screen_changed_to_another_of_them_is_named_without_the_event_markers(self):
+        """The map, then a battle setup: its first reading does not look for the event markers either. After a kind that
+        comes before them (the rest menu), the markers are looked for as in EAB."""
+        late={}
+        for name,frame in self.every_frame():
+            kind=NodePerception().classify(frame)
+            if kind in ('battle_setup','node_detail','battle_detail','shop_detail','rest_detail','map','battle'): late.setdefault(kind,frame)
+        self.assertTrue({'battle_setup','map'}<=set(late),sorted(late))
+        see=NodePerception(hint=True); looked=[]
+        real=see.known_event_candidates; see.known_event_candidates=lambda screen: (looked.append(1),real(screen))[1]
+        self.assertEqual(see.classify(late['map']),'map')
+        for kind,frame in late.items():                                   # every one of them after the map: named right, markers unasked
+            looked.clear(); self.assertEqual(see.classify(frame),kind); self.assertEqual(looked,[],kind)
+        rest=screen('english_rest_menu_20261024'); self.assertEqual(see.classify(rest),'rest')   # an early kind: EAB's order from here
+        looked.clear(); self.assertEqual(see.classify(late['battle_setup']),'battle_setup'); self.assertTrue(looked)
 if __name__=='__main__': unittest.main()
 ```
 
@@ -16927,13 +17071,14 @@ class Replay:
     the frames run out. Taps are recorded as the boxes the bot tapped, and `transactions` reads the journal."""
     matcher = None   # a NativeMatcher when a test plays the replays through MaaFramework's own matcher (test_native_engine)
     quick = None     # True when a test plays them the way of the script 차원탐사v2 (test_native_engine)
+    hint = None      # True when a test plays them with the v2 observer's hint (test_native_engine)
 
     def __init__(self, frames, buy=True, max_nodes=None, boss_count=None, **overrides):
         """`overrides` change the node layout for this replay, as EAB's tests do before a replay."""
         self.frames=frames; self.index=0; self.taps=[]; self.max_nodes=max_nodes
         self.engine=Engine(background())
         ocr=MaaOcr(lambda kind,param,image: self.engine.tasker.post_recognition(kind,param,image).wait().get().nodes[0].recognition)
-        self.see=NodePerception(ocr=ocr,matcher=type(self).matcher,quick=type(self).quick)
+        self.see=NodePerception(ocr=ocr,matcher=type(self).matcher,quick=type(self).quick,hint=type(self).hint)
         if boss_count is not None:
             self.see.summary_boss_count=lambda screen: boss_count
         self.party=RecruitmentPerception(hero_ids=['shadow_rose','wukong','destina','jenua'])
@@ -20277,6 +20422,61 @@ class TheQuickWayPlaysTheSame(unittest.TestCase):
         self.assertFalse(self.matcher.failed)
 
 
+
+@unittest.skipUnless(np is not None and WHY is None, WHY or 'numpy and the framework required')
+class TheHintReadsTheSame(unittest.TestCase):
+    """v0.2.20, the script 차원탐사v2: its observer, looking for the screen it named last before the event markers,
+    names every recorded screen what a fresh observer names it — read one after another by one observer on the real
+    framework — and plays EAB's node replays to the same taps."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not harness._initialised:
+            Toolkit.init_option(str(ROOT / 'upstream' / 'engine-test-user'))
+            harness._initialised = True
+        if not CHECKOUT or not (Path(CHECKOUT) / 'images/chaos/node_progression/raw').is_dir():
+            raise unittest.SkipTest('EAB_CHECKOUT needed for the raw screens')
+        cls.engine, cls.matcher = bound_matcher()
+
+    @classmethod
+    def tearDownClass(cls):
+        import test_exploration_run as T
+        T.Replay.matcher = T.Replay.quick = T.Replay.hint = None
+
+    def test_every_recorded_screen_read_in_a_row_is_named_as_a_fresh_observer_names_it(self):
+        hinted = NodePerception(matcher=self.matcher, quick=True, hint=True)
+        screens = 0
+        for path in sorted((Path(CHECKOUT) / 'images/chaos/node_progression/raw').rglob('*.png')):
+            with Image.open(path) as image:
+                array = np.asarray(image.convert('RGB'))[..., ::-1]
+            if array.shape[:2] != (720, 1280):
+                continue
+            screens += 1
+            screen = np.ascontiguousarray(array)
+            with self.subTest(screen=path.name):
+                self.assertEqual(hinted.classify(screen), NodePerception(matcher=self.matcher).classify(screen))
+        self.assertEqual(screens, 140)
+
+    def test_the_node_replays_play_the_same_with_the_hint(self):
+        import test_exploration_run as T
+        if T.RAW is None:
+            raise unittest.SkipTest('EAB_CHECKOUT needed for the raw screens')
+        for name, names in TheNodesPlayTheSame.REPLAYS.items():
+            with self.subTest(replay=name):
+                frames = [T.bgr(T.RAW / f'{n}.png') for n in names]
+                T.Replay.matcher = T.Replay.quick = T.Replay.hint = None
+                plain = T.Replay(frames, buy=False, max_nodes=1)
+                out_plain = plain.play(plain.bot.run())
+                T.Replay.matcher, T.Replay.quick, T.Replay.hint = self.matcher, True, True
+                quick = T.Replay(frames, buy=False, max_nodes=1)
+                out_quick = quick.play(quick.bot.run())
+                T.Replay.matcher = T.Replay.quick = T.Replay.hint = None
+                self.assertEqual(quick.taps, plain.taps)
+                self.assertEqual(out_quick, out_plain)
+                self.assertEqual(quick.runner.status.summary(), plain.runner.status.summary())
+        self.assertFalse(self.matcher.failed)
+
+
 if __name__ == '__main__':
     unittest.main()
 ```
@@ -20552,4 +20752,24 @@ if __name__ == '__main__':
 
 **Files:**
 - Modify: `resource-project/agent/eabmobile/settings.py`, `resource-project/agent/eabmobile/maa/action.py`, `resource-project/agent/eabmobile/shop/runner.py`, `resource-project/interface.json`, `resource-project/resource/pipeline/shop.json`, `README.md`, `tests/test_settings.py`, `tests/test_load_settings.py`, `tests/test_resources.py`, `tests/test_readme.py`, `tests/maaengine/test_action.py`, `tests/maaengine/harness.py`
+- Modify (docs): `docs/SPECIFICATION.md`, `docs/BUILD.md`, `docs/TEST_REPORT.md`, `docs/superpowers/specs/2026-11-27-m1-foundation-design.md`
+
+### Task 54: 차원탐사v2: 같은 화면을 다시 읽을 때 이벤트 마커를 나중에 보기 (v0.2.20, 설계 31)
+
+사용자: "v2에서 이제야 속도가 괜찮아졌는데 조금만 더 빨라지면 완전 매끄럽다고 느낄거같은데 좋은 방법 있을까? v2에서 폰에서 잘돌아가는거 확인했어."
+
+**재기.** 남는 것은 화면 한 번 읽기다. 전투 준비·노드 상세·지도·전투는 EAB의 조건 순서에서 뒤쪽이라 읽을 때마다 앞의 조건을 전부 부정해야 한다(전투 134질문, 전투 준비 123, 지도 143). if 사슬을 표로 펴 보니 가장 큰 덩어리가 이벤트 마커(전투 준비의 72 %)다.
+
+**버린 것.** 대화 확인(마스크)의 반 해상도 — 마스크가 가는 무늬라 2×2 블록으로 줄이면 43 %에서 0 %가 되고, 마스크 없이는 한글 글자에서 놓친다. 질문을 한 번에 게시 — 왕복이 남아 이득 작음. 같은 영역 합치기, 프레임 전체가 같을 때의 빠른 길 — 이득 없음.
+
+**결정.** 관찰자가 전번에 알아낸 화면의 종류를 기억한다(v2만). 그것이 EAB가 이벤트 마커 뒤에 찾는 종류(전투 준비, 노드 상세와 그 상태들, 지도, 전투)이면 이벤트 마커를 맨 마지막에 본다. 나머지 순서는 그대로. 답은 화면이 알려진 이벤트이면서 동시에 그 계열일 때만 EAB와 다를 수 있다.
+
+**구현.** `maa/node_perception.py`: `MISS`, `_victory`, `_event`, `NodePerception.CONDITIONS`(EAB의 조건 가지수), `classify`(표를 돌며 `_hint`에 남김), `_after_events()`, `_events_last()`, `hint=` 인자. `maa/action.py`: `ExplorationSliceV2`가 `hint=True`. 테스트 하네스 `Replay.hint`.
+
+**테스트 먼저.** `tests/test_exploration_perception.py` `ClassifyingByTable` 5개, `tests/maaengine/test_native_engine.py` `TheHintReadsTheSame` 2개. 구현 중 고친 것 둘(두 엔트리로 쪼갠 조회의 중복, `property`로 둔 메서드).
+
+**확인.** Mac 실제 엔진, 가운데가 매 번 바뀌는 같은 화면을 8번 읽기: 전투 170 → 118ms, 전투 준비 171 → 119ms, 지도 233 → 182ms. 표준 라이브러리 614개(393개 실행) 통과, 실제 엔진 614개 전부 통과. APK v0.2.20. 브랜치 `v0.2.20`으로 PR → 메인 → 릴리즈 v0.2.20.
+
+**Files:**
+- Modify: `resource-project/agent/eabmobile/maa/node_perception.py`, `resource-project/agent/eabmobile/maa/action.py`, `resource-project/interface.json`, `README.md`, `tests/test_exploration_perception.py`, `tests/maaengine/test_native_engine.py`, `tests/maaengine/test_exploration_run.py`
 - Modify (docs): `docs/SPECIFICATION.md`, `docs/BUILD.md`, `docs/TEST_REPORT.md`, `docs/superpowers/specs/2026-11-27-m1-foundation-design.md`

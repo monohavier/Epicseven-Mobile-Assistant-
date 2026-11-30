@@ -84,11 +84,28 @@ def _gold(screen, box):
     return cv.in_range(cv.bgr2hsv(screen[y1:y2, x1:x2]), *GOLD) > 0
 
 
+MISS = object()   # a condition that does not name this screen
+
+
+def _victory(n, s):
+    """EAB: the victory screen, and the rank result that may be claimed on it before the battle counts as won."""
+    if n.find(s, 'victory') and n.find(s, 'continue'):
+        return 'battle_rank_complete' if n.find(s, 'battle_rank_complete') else 'victory'
+    return MISS
+
+
+def _event(n, s):
+    """EAB: a known event, and its outcome page when the advance arrow alone is visible."""
+    if n.known_event_candidates(s):
+        return 'unknown_event_result' if n.find(s, 'event_advance') and not n.event_cards(s) else 'event'
+    return MISS
+
+
 class NodePerception:
     """EAB's NodeObserver. `ocr` is a reader with `line(image) -> (text, score) or None` (one line, recognition
     only) for the three numbers EAB reads; without one no number is read."""
 
-    def __init__(self, data=DATA, layout=NODE_LAYOUT, recruit_layout=RECRUIT_LAYOUT, ocr=None, matcher=None, quick=False):
+    def __init__(self, data=DATA, layout=NODE_LAYOUT, recruit_layout=RECRUIT_LAYOUT, ocr=None, matcher=None, quick=False, hint=False):
         self.config = json.loads(Path(layout).read_text(encoding='utf-8'))
         self.templates = load_templates(data, 'n_')
         self.blocked = [(name, pair[0]) for name, pair in sorted(load_templates(data, 'blocked_').items())]
@@ -97,6 +114,8 @@ class NodePerception:
         self.ocr = ocr
         self.matcher = matcher   # a NativeMatcher: every search is asked of it first (None: NumPy alone)
         self._quick = bool(quick)   # v0.2.18, the script 차원탐사v2: the map's searches are asked of the matcher the quick way
+        self._hinting = bool(hint)   # v0.2.20, the script 차원탐사v2: the kind named last is looked for before the event markers
+        self._hint = None   # the kind the last classification named (None: none, or none named)
         self._asking_quick = False
         self._frame, self._found = None, {}  # the frame last read, and what each lookup found on it
         self.remembered = 0   # lookups answered from what their region showed before
@@ -406,78 +425,80 @@ class NodePerception:
         return None
 
     def classify(self, screen):
-        """The kind of screen, the first of these that holds; None for a screen that is none of them."""
-        if self.battle_unclaimed_cancel(screen):
-            return 'battle_unclaimed_reward'
-        if self.find(screen, 'shop_purchase_dialog'):
-            return 'shop_purchase_confirm'
-        if self.find(screen, 'defeat'):
-            return 'defeat'
-        if self.find(screen, 'expedition_summary') and self.find(screen, 'summary_close'):
-            return 'expedition_summary'
-        if self.find(screen, 'exploration_entry'):
-            return 'exploration_entry'
-        if self.find(screen, 'unclaimed_dialog'):
-            return 'unclaimed_reward'
-        if self.rank_reward_controls(screen):
-            return 'rank_reward'
-        if self.recruit_reward_controls(screen):
-            return 'recruit_reward'
-        if self.event_warning_controls(screen):
-            return 'event_warning'
+        """The kind of screen, the first of EAB's conditions that holds; None for a screen that is none of them, or
+        one EAB leaves unnamed on purpose. With the hint (v0.2.20, the script 차원탐사v2), when the kind named last is
+        one EAB looks for after the event markers (a battle setup, a node pane, the map, a battle), the markers are
+        looked for last: the screen, read again or changed to another of those, is named without the several dozen
+        event markers. The answer is EAB's unless the screen is both a known event and one of those kinds."""
+        conditions = self.CONDITIONS
+        hint = self._hint if self._hinting else None
+        if hint is not None and hint in self._after_events():
+            conditions = self._events_last()
+        for _, holds in conditions:
+            got = holds(self, screen)
+            if got is not MISS:
+                self._hint = got
+                return got
+        self._hint = None
+        return None
+
+    # EAB's conditions in EAB's order: what each names when it holds, MISS when it does not. EAB looks for the event
+    # markers before the battle setup, the node panes, the map and the battle, refuting every one of the markers on
+    # those screens; the conditions are a table so that the v2 script's observer can look for the kind it named last
+    # first among those (the hint).
+    CONDITIONS = (
+        ('battle_unclaimed_reward', lambda n, s: 'battle_unclaimed_reward' if n.battle_unclaimed_cancel(s) else MISS),
+        ('shop_purchase_confirm', lambda n, s: 'shop_purchase_confirm' if n.find(s, 'shop_purchase_dialog') else MISS),
+        ('defeat', lambda n, s: 'defeat' if n.find(s, 'defeat') else MISS),
+        ('expedition_summary', lambda n, s: 'expedition_summary' if n.find(s, 'expedition_summary') and n.find(s, 'summary_close') else MISS),
+        ('exploration_entry', lambda n, s: 'exploration_entry' if n.find(s, 'exploration_entry') else MISS),
+        ('unclaimed_reward', lambda n, s: 'unclaimed_reward' if n.find(s, 'unclaimed_dialog') else MISS),
+        ('rank_reward', lambda n, s: 'rank_reward' if n.rank_reward_controls(s) else MISS),
+        ('recruit_reward', lambda n, s: 'recruit_reward' if n.recruit_reward_controls(s) else MISS),
+        ('event_warning', lambda n, s: 'event_warning' if n.event_warning_controls(s) else MISS),
         # A partially visible modal still blocks the background screen.
-        if self.all(screen, 'story_confirm') or self.all(screen, 'story_cancel'):
-            return 'event_warning'
-        if self.levelup_controls(screen):
-            return 'levelup'
-        if self.is_rank_result(screen):
-            return 'rank_result'
+        ('event_warning', lambda n, s: 'event_warning' if n.all(s, 'story_confirm') or n.all(s, 'story_cancel') else MISS),
+        ('levelup', lambda n, s: 'levelup' if n.levelup_controls(s) else MISS),
+        ('rank_result', lambda n, s: 'rank_result' if n.is_rank_result(s) else MISS),
         # Rank and loot results share the close icon: partial rank geometry must not authorize a loot close.
-        if self.find(screen, 'rank_result_arrow'):
-            return None
-        if self.find(screen, 'event_loot_close'):
-            return 'event_loot_popup'
-        if self.is_loot_consume(screen):
-            return 'event_loot_consume'
-        if len(self.all(screen, 'loot_reroll')) == 3 and (self.find(screen, 'loot_button') or self.find(screen, 'loot_button_dim')):
-            return 'loot'
-        if self.find(screen, 'victory') and self.find(screen, 'continue'):
-            if self.find(screen, 'battle_rank_complete'):
-                return 'battle_rank_complete'
-            return 'victory'
-        if self.find(screen, 'shop_frame') and self.find(screen, 'shop_exit'):
-            return 'shop'
-        if self.rest_controls(screen):
-            return 'rest'
-        if self.supply_controls(screen):
-            return 'supply'
-        if self.find(screen, 'rank_title'):
-            return 'rank_menu'
-        if self.find(screen, 'skip'):
-            return 'story'
-        if self.event_result_marker(screen) and self.find(screen, 'event_advance') and not self.event_cards(screen):
-            return 'event_result'
-        if self.known_event_candidates(screen):
-            # Event headings and backgrounds can survive on the outcome page: only a visible advance arrow
-            # with no choice cards authorizes continuing.
-            if self.find(screen, 'event_advance') and not self.event_cards(screen):
-                return 'unknown_event_result'
-            return 'event'
-        if self.find(screen, 'battle_start'):
-            return 'battle_setup'
-        if self.find(screen, 'enter_node'):
-            return self.detail_state(screen) or 'node_detail'
-        if self.detail_state(screen):
-            return None
+        (None, lambda n, s: None if n.find(s, 'rank_result_arrow') else MISS),
+        ('event_loot_popup', lambda n, s: 'event_loot_popup' if n.find(s, 'event_loot_close') else MISS),
+        ('event_loot_consume', lambda n, s: 'event_loot_consume' if n.is_loot_consume(s) else MISS),
+        ('loot', lambda n, s: 'loot' if len(n.all(s, 'loot_reroll')) == 3 and (n.find(s, 'loot_button') or n.find(s, 'loot_button_dim')) else MISS),
+        ('victory', _victory),
+        ('shop', lambda n, s: 'shop' if n.find(s, 'shop_frame') and n.find(s, 'shop_exit') else MISS),
+        ('rest', lambda n, s: 'rest' if n.rest_controls(s) else MISS),
+        ('supply', lambda n, s: 'supply' if n.supply_controls(s) else MISS),
+        ('rank_menu', lambda n, s: 'rank_menu' if n.find(s, 'rank_title') else MISS),
+        ('story', lambda n, s: 'story' if n.find(s, 'skip') else MISS),
+        ('event_result', lambda n, s: 'event_result' if n.event_result_marker(s) and n.find(s, 'event_advance') and not n.event_cards(s) else MISS),
+        # Event headings and backgrounds can survive on the outcome page: only a visible advance arrow
+        # with no choice cards authorizes continuing.
+        ('event', _event),
+        ('battle_setup', lambda n, s: 'battle_setup' if n.find(s, 'battle_start') else MISS),
+        ('node_detail', lambda n, s: (n.detail_state(s) or 'node_detail') if n.find(s, 'enter_node') else MISS),
+        (None, lambda n, s: None if n.detail_state(s) else MISS),
         # An unrecognized detail pane can keep the map footer and its arrows: no node may be chosen while
         # that pane's action is visible.
-        if self.find(screen, 'action_frame') and self.find(screen, 'map_footer'):
-            return None
-        if self.find(screen, 'map_footer') and self.arrows(screen):
-            return 'map'
-        if self.find(screen, 'battle_ui'):
-            return 'battle'
-        return None
+        (None, lambda n, s: None if n.find(s, 'action_frame') and n.find(s, 'map_footer') else MISS),
+        ('map', lambda n, s: 'map' if n.find(s, 'map_footer') and n.arrows(s) else MISS),
+        ('battle', lambda n, s: 'battle' if n.find(s, 'battle_ui') else MISS),
+    )
+
+    @classmethod
+    def _after_events(cls):
+        """The kinds EAB looks for after the event markers."""
+        cached = cls.__dict__.get('_kinds_after_events')
+        if cached is None:
+            last = max(i for i, (name, _) in enumerate(cls.CONDITIONS) if name == 'event')
+            cached = cls._kinds_after_events = frozenset([name for name, _ in cls.CONDITIONS[last + 1:] if name is not None] + list(DETAIL_STATES.values()))
+        return cached
+
+    @classmethod
+    def _events_last(cls):
+        """The conditions with the event markers looked for last (the hint names a kind EAB looks for after them)."""
+        first = next(i for i, (name, _) in enumerate(cls.CONDITIONS) if name == 'event')
+        return cls.CONDITIONS[:first] + cls.CONDITIONS[first + 1:] + cls.CONDITIONS[first:first + 1]
 
     # ---- rest and supply menus --------------------------------------------------------------------------------
     def rest_controls(self, screen):

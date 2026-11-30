@@ -234,9 +234,9 @@ class ExplorationSliceV2(ExplorationSlice):
         settings = load_exploration_settings(context, argv.custom_action_param)
         self._device = MaaDevice(context.tasker.controller, lambda: context.tasker.stopping)
         matcher = native_matcher()
-        self._perception = NodePerception(ocr=MaaOcr(), matcher=matcher, quick=True)
+        self._perception = NodePerception(ocr=MaaOcr(), matcher=matcher, quick=True, hint=True)
         party = RecruitmentPerception(hero_ids=settings.heroes(), matcher=matcher)
         self._runner = ExplorationRunner(settings, self._device, self._perception, party, self._journal(), RealClock(), overlap=True)
-        logger.info('차원탐사v2: 지도 찾기는 반 해상도로 먼저 찾고, 화면을 판단하는 동안의 시간을 다음 보기의 대기에 겹칩니다.')
+        logger.info('차원탐사v2: 지도 찾기는 반 해상도로 먼저 찾고, 화면을 판단하는 동안의 시간을 다음 보기의 대기에 겹치며, 같은 화면을 다시 읽을 때는 전번에 알아본 화면부터 봅니다.')
         if matcher is None:
             logger.info('차원탐사v2: 이 기기에서는 MaaFramework의 매처를 쓰지 않아 지도 찾기는 차원탐사와 같은 방식입니다.')
