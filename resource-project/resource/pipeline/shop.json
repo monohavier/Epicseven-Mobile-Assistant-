@@ -49,6 +49,13 @@
     "action": "DoNothing",
     "attach": {"buy_friendship": false}
   },
+  "SecretShopOptAutoBalance": {
+    "recognition": "DirectHit",
+    "action": "DoNothing",
+    "attach": {
+      "auto_balance": true
+    }
+  },
   "SecretShopOptFreeRefreshOnly": {
     "recognition": "DirectHit",
     "action": "DoNothing",

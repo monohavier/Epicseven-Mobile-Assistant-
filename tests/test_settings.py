@@ -12,6 +12,15 @@ class SettingsTests(unittest.TestCase):
         # The limits are not typed any more: the gold and skystone counters of the shop are read at the start of a run.
         self.assertIsNone(s.max_skystones); self.assertIsNone(s.max_gold)
         self.assertEqual(s.items,['mystic_medal','covenant_bookmark'])
+    def test_the_balance_is_read_from_the_screen_unless_the_switch_is_off(self):
+        """v0.2.19 (the user: the header's skystones and gold were misread and the run stopped). `auto_balance`, on by
+        default: the limits are what the shop's header shows. Off, the typed limits are the run's and nothing is read.
+        It goes with the settings, and must be a bool."""
+        self.assertIs(ShopSettings().auto_balance,True)
+        manual=ShopSettings(auto_balance=False,max_skystones=300,max_gold=2500000)
+        self.assertEqual((manual.auto_balance,manual.paid_refresh_budget),(False,99))
+        self.assertIs(manual.as_dict()['auto_balance'],False)
+        with self.assertRaises(ValueError): ShopSettings(auto_balance='yes')
     def test_budget_is_the_smaller_of_count_and_skystones(self):
         self.assertEqual(ShopSettings(refresh_count=10,max_skystones=12).paid_refresh_budget,4)
         self.assertEqual(ShopSettings(refresh_count=10,max_skystones=3000).paid_refresh_budget,9)

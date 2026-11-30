@@ -83,6 +83,9 @@ class SecretShopRunner(SessionRunner):
         while it cannot be read; a run that never reads it ends here, before anything is spent."""
         settings = self.settings
         if settings.max_gold is not None and settings.max_skystones is not None:
+            if not settings.auto_balance:
+                logger.info('비밀상점 한도(옵션에서 직접 정함): 골드 %s · 하늘석 %s — 화면의 잔액은 읽지 않습니다.',
+                            f'{settings.max_gold:,}', f'{settings.max_skystones:,}')
             return
         for attempt in range(self.timings.balance_attempts):
             self._guard()
@@ -98,7 +101,8 @@ class SecretShopRunner(SessionRunner):
                 self._sleep(self.timings.balance_retry_interval)
                 frame = self._capture()
         raise EabError(Reason.ERR_RECOGNITION, '비밀상점 화면 위쪽의 골드·하늘석 잔액을 읽지 못했습니다. '
-                                               '아이콘 옆 숫자가 보이는지 확인한 뒤 다시 실행하세요.')
+                                               '아이콘 옆 숫자가 보이는지 확인한 뒤 다시 실행하거나, 옵션에서 잔액 자동 인식을 끄고 '
+                                               '사용 하늘석·사용 골드를 직접 적어 주세요.')
 
     def _free_wait(self) -> bool:
         """다음 스캔 시각까지 최대 FREE_WAIT_SECONDS 기다린다. 스캔할 시간이 되면 True."""

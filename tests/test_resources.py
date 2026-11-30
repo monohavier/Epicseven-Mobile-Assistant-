@@ -115,11 +115,24 @@ class Resources(unittest.TestCase):
         free=pi['option']['ShopFreeRefreshOnly']
         self.assertEqual(free['type'],'switch'); self.assertIn('SecretShopOptFreeRefreshOnly',free['cases'][0]['pipeline_override'])
         numbers=pi['option']['ShopNumbers']
-        # Only the count is typed (user, 2026-11-28): the gold and the skystones are read from the shop's header, and
-        # the verify retries have one default.
-        self.assertEqual([field['name'] for field in numbers['inputs']],['refresh_count'])
-        self.assertEqual(numbers['pipeline_override'],{'SecretShopBegin':{'custom_action_param':{'refresh_count':'{refresh_count}'}}})
+        # The gold and the skystones are read from the shop's header (user, 2026-11-28); v0.2.19: the two limits may be
+        # typed instead, for a device whose header is misread, and they go with the count in the one box the host
+        # writes whole (a second input option would replace the first's custom_action_param).
+        self.assertEqual([(field['name'],field['label'],field['default'],field['pipeline_type']) for field in numbers['inputs']],
+                         [('refresh_count','목표 갱신 횟수','100','int'),
+                          ('max_skystones','사용 하늘석 (자동 인식을 끄면 씀)','300','int'),('max_gold','사용 골드 (자동 인식을 끄면 씀)','10000000','int')])
+        self.assertEqual(numbers['pipeline_override'],{'SecretShopBegin':{'custom_action_param':{'refresh_count':'{refresh_count}','max_skystones':'{max_skystones}','max_gold':'{max_gold}'}}})
         self.assertEqual(numbers['type'],'input')
+        limit=__import__('re').compile('^[1-9][0-9]{0,9}$|^0$')
+        for field in numbers['inputs'][1:]:
+            self.assertIsNotNone(__import__('re').fullmatch(field['verify'],'0'),field['name']); self.assertIsNotNone(__import__('re').fullmatch(field['verify'],'10115'),field['name'])
+            for bad in ('-1','1.5','many','12345678901'): self.assertIsNone(__import__('re').fullmatch(field['verify'],bad),(field['name'],bad))
+        auto=pi['option']['ShopAutoBalance']
+        self.assertEqual((auto['type'],auto['label'],auto['default_case']),('switch','잔액 자동 인식','Yes'))
+        self.assertEqual([(case['name'],case['label']) for case in auto['cases']],[('Yes','예'),('No','아니요')])
+        self.assertEqual([case['pipeline_override'] for case in auto['cases']],
+                         [{'SecretShopOptAutoBalance':{'attach':{'auto_balance':True}}},{'SecretShopOptAutoBalance':{'attach':{'auto_balance':False}}}])
+        self.assertEqual(nodes['SecretShopOptAutoBalance']['attach'],{'auto_balance':True})   # on unless it is switched off: what every run did until v0.2.18
     def test_every_custom_action_is_registered_by_the_agent(self):
         names=sorted({node['custom_action'] for node in pipeline_nodes().values() if node.get('action')=='Custom'})
         source=(R/'agent'/'main.py').read_text(encoding='utf-8')
@@ -140,6 +153,7 @@ class Resources(unittest.TestCase):
         # The exploration (v0.2.13) is started on its own start screen, as in EAB: its description says so and
         # promises no way in from the lobby, in the task, in the preset and in the welcome's step for it.
         preset={entry['name']:entry for entry in pi['preset']}['ScriptExploration']
+        self.assertTrue(any('잔액 자동 인식' in line and '직접' in line for line in pi['welcome']),pi['welcome'][4])   # v0.2.19: the way out of a misread header
         step=[line for line in pi['welcome'] if '차원탐사' in line and '영웅' in line]
         self.assertEqual(len(step),1,pi['welcome'])
         for text in (by_name['Exploration']['description'],preset['description'],step[0]):
@@ -192,7 +206,7 @@ class Resources(unittest.TestCase):
     def test_switch_cases_have_korean_labels(self):
         pi=load(R/'interface.json')
         self.assertEqual([(case['name'],case.get('label')) for case in pi['option']['ShopFreeRefreshOnly']['cases']],[('Yes','예'),('No','아니요')])
-        self.assertEqual([task['option'] for task in pi['task'] if task['name']=='SecretShop'],[['ShopItems','ShopNumbers','ShopFreeRefreshOnly']])
+        self.assertEqual([task['option'] for task in pi['task'] if task['name']=='SecretShop'],[['ShopItems','ShopNumbers','ShopFreeRefreshOnly','ShopAutoBalance']])
     def test_penguin_has_the_one_option_eab_has(self):
         """EAB's PenguinBot takes a single setting from its GUI: 구매 사이클 횟수, 1 이상의 정수, 기본 10."""
         pi=load(R/'interface.json')

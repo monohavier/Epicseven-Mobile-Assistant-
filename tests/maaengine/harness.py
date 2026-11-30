@@ -153,15 +153,17 @@ class FakeDevice(CustomController):
         return [event[1:] for event in self.inputs if event[0] == 'click']
 
 
-def host_patches(refresh_count=1,mystic=True,covenant=True,friendship=False,free=False):
+def host_patches(refresh_count=1,mystic=True,covenant=True,friendship=False,free=False,auto=True,skystones=300,gold=10000000):
     """MaaFwApp 가 태스크에 넘기는 것: 선택된 옵션 값마다 덮어쓰기 객체 하나.
-    체크박스는 선택한 선택지만 보내고, 스위치는 예/아니요 중 하나를 보낸다."""
+    체크박스는 선택한 선택지만 보내고, 스위치는 예/아니요 중 하나를 보낸다.
+    v0.2.19: 숫자 상자는 셋(갱신 횟수·사용 하늘석·사용 골드)이 한 객체로 가고, 잔액 자동 인식 스위치도 예/아니요 중 하나를 보낸다."""
     return [
-        {'SecretShopBegin':{'custom_action_param':{'refresh_count':refresh_count}}},
+        {'SecretShopBegin':{'custom_action_param':{'refresh_count':refresh_count,'max_skystones':skystones,'max_gold':gold}}},
     ]+([{'SecretShopOptBuyMystic':{'attach':{'buy_mystic':True}}}] if mystic else []) \
      +([{'SecretShopOptBuyCovenant':{'attach':{'buy_covenant':True}}}] if covenant else []) \
      +([{'SecretShopOptBuyFriendship':{'attach':{'buy_friendship':True}}}] if friendship else []) \
-     +[{'SecretShopOptFreeRefreshOnly':{'attach':{'free_refresh_only':free}}}]
+     +[{'SecretShopOptFreeRefreshOnly':{'attach':{'free_refresh_only':free}}}] \
+     +[{'SecretShopOptAutoBalance':{'attach':{'auto_balance':auto}}}]   # a switch sends its case, yes or no, like the free one
 
 
 def fast_timings(base=None):
