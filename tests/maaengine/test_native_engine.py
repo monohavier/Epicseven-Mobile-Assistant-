@@ -321,5 +321,60 @@ class TheQuickWayPlaysTheSame(unittest.TestCase):
         self.assertFalse(self.matcher.failed)
 
 
+
+@unittest.skipUnless(np is not None and WHY is None, WHY or 'numpy and the framework required')
+class TheHintReadsTheSame(unittest.TestCase):
+    """v0.2.20, the script 차원탐사v2: its observer, looking for the screen it named last before the event markers,
+    names every recorded screen what a fresh observer names it — read one after another by one observer on the real
+    framework — and plays EAB's node replays to the same taps."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not harness._initialised:
+            Toolkit.init_option(str(ROOT / 'upstream' / 'engine-test-user'))
+            harness._initialised = True
+        if not CHECKOUT or not (Path(CHECKOUT) / 'images/chaos/node_progression/raw').is_dir():
+            raise unittest.SkipTest('EAB_CHECKOUT needed for the raw screens')
+        cls.engine, cls.matcher = bound_matcher()
+
+    @classmethod
+    def tearDownClass(cls):
+        import test_exploration_run as T
+        T.Replay.matcher = T.Replay.quick = T.Replay.hint = None
+
+    def test_every_recorded_screen_read_in_a_row_is_named_as_a_fresh_observer_names_it(self):
+        hinted = NodePerception(matcher=self.matcher, quick=True, hint=True)
+        screens = 0
+        for path in sorted((Path(CHECKOUT) / 'images/chaos/node_progression/raw').rglob('*.png')):
+            with Image.open(path) as image:
+                array = np.asarray(image.convert('RGB'))[..., ::-1]
+            if array.shape[:2] != (720, 1280):
+                continue
+            screens += 1
+            screen = np.ascontiguousarray(array)
+            with self.subTest(screen=path.name):
+                self.assertEqual(hinted.classify(screen), NodePerception(matcher=self.matcher).classify(screen))
+        self.assertEqual(screens, 140)
+
+    def test_the_node_replays_play_the_same_with_the_hint(self):
+        import test_exploration_run as T
+        if T.RAW is None:
+            raise unittest.SkipTest('EAB_CHECKOUT needed for the raw screens')
+        for name, names in TheNodesPlayTheSame.REPLAYS.items():
+            with self.subTest(replay=name):
+                frames = [T.bgr(T.RAW / f'{n}.png') for n in names]
+                T.Replay.matcher = T.Replay.quick = T.Replay.hint = None
+                plain = T.Replay(frames, buy=False, max_nodes=1)
+                out_plain = plain.play(plain.bot.run())
+                T.Replay.matcher, T.Replay.quick, T.Replay.hint = self.matcher, True, True
+                quick = T.Replay(frames, buy=False, max_nodes=1)
+                out_quick = quick.play(quick.bot.run())
+                T.Replay.matcher = T.Replay.quick = T.Replay.hint = None
+                self.assertEqual(quick.taps, plain.taps)
+                self.assertEqual(out_quick, out_plain)
+                self.assertEqual(quick.runner.status.summary(), plain.runner.status.summary())
+        self.assertFalse(self.matcher.failed)
+
+
 if __name__ == '__main__':
     unittest.main()
