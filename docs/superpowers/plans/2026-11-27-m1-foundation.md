@@ -3986,15 +3986,16 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
   "interface_version": 2,
   "name": "EABMobilePrototype",
   "label": "에픽세븐 어시스턴트",
-  "version": "v0.2.17",
+  "version": "v0.2.18",
   "license": "LICENSE",
   "welcome": [
-    "에픽세븐 어시스턴트 v0.2.17 — 게임 실행·비밀상점·펭귄런·차원탐사 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
+    "에픽세븐 어시스턴트 v0.2.18 — 게임 실행·비밀상점·펭귄런·차원탐사·차원탐사v2 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
     "[사용 방법]",
     "1. 홈 화면에서 Shizuku 권한을 허용합니다. 실행 모드는 백그라운드로 둡니다(백그라운드 모드 해상도는 720P로 고정돼 있습니다).",
     "2. 작업 탭의 스크립트 목록에서 \"게임 실행\"의 실행을 누릅니다. 미리보기에 게임이 뜨고, 타이틀 화면의 Tap 문구를 기다렸다가 눌러 로비까지 들어갑니다. 구성 만들기나 작업 추가는 필요 없습니다.",
     "3. 비밀상점은 게임이 타이틀, 로비, 상점, 글자가 사라진 로비 어디에 있든 화면의 글자를 읽어 비밀상점까지 들어간 뒤 시작합니다. 옵션은 갱신 횟수뿐이고, 골드와 하늘석 잔액은 비밀상점 화면에서 자동으로 읽습니다. 펭귄런은 미리보기 안에서 상점의 펭귄 둥지 화면을 직접 열어 두세요.",
     "4. 차원탐사는 시작하기 전에 게임의 차원탐사 시작 화면(탐사 시작 버튼이 보이는 화면)을 미리보기에 직접 열어 두세요. 앱은 로비에서 들어가는 길을 누르지 않습니다. 탐사 시작 화면이 아니면 약 90초를 기다린 뒤 아무것도 누르지 않고 실패로 끝납니다. 영웅 4명을 영입하고(이미 영입했으면 건너뜀) 목표 완주 횟수만큼 탐사를 반복합니다. 난이도는 게임에 지금 설정된 것입니다.",
+    "차원탐사v2은 차원탐사와 화면·옵션이 같고 노드 찾기와 화면 읽기의 대기만 바꿔 더 빠른 스크립트입니다. 차원탐사와 같은 탐사 시작 화면에서 실행하며, 옵션은 차원탐사와 따로 저장됩니다.",
     "5. 실행할 스크립트의 옵션을 정한 뒤 실행을 누릅니다. 멈추려면 중지를 누릅니다.",
     "비밀상점 자동 구매는 하늘석과 골드를, 펭귄런은 스티그마를, 차원탐사는 상점에서 파편을 실제로 소비합니다. 먼저 옵션에서 구매 대상과 횟수를 정하세요."
   ],
@@ -4071,6 +4072,25 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
         "ExplorationBuyInvestment",
         "ExplorationNumbers"
       ]
+    },
+    {
+      "name": "ExplorationV2",
+      "label": "차원탐사v2",
+      "entry": "ExplorationV2Prepare",
+      "description": "차원탐사v2: 시작하기 전에 미리보기의 게임을 차원탐사 시작 화면까지 직접 열어 두세요(차원탐사와 같음). 화면과 옵션은 차원탐사와 같고, 노드 찾기를 반 해상도로 먼저 한 뒤 원 해상도로 확인하고, 화면을 판단하는 동안의 시간을 다음 보기의 대기에 겹쳐 더 빠릅니다. 옵션은 차원탐사와 따로 저장됩니다.",
+      "option": [
+        "ExplorationHeroKnight",
+        "ExplorationHeroWarrior",
+        "ExplorationHeroSoulWeaver",
+        "ExplorationHeroThief",
+        "ExplorationRankKnight",
+        "ExplorationRankWarrior",
+        "ExplorationRankSoulWeaver",
+        "ExplorationRankThief",
+        "ExplorationFallback",
+        "ExplorationBuyInvestment",
+        "ExplorationV2Numbers"
+      ]
     }
   ],
   "preset": [
@@ -4114,6 +4134,17 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
       "task": [
         {
           "name": "Exploration",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "name": "ScriptExplorationV2",
+      "label": "차원탐사v2",
+      "description": "차원탐사와 화면·옵션이 같고 노드 찾기와 화면 읽기의 대기를 바꿔 더 빠릅니다. 시작하기 전에 차원탐사 시작 화면(탐사 시작 버튼이 보이는 화면)을 미리보기에 직접 열어 두세요. 상점에서 파편을 소비할 수 있습니다.",
+      "task": [
+        {
+          "name": "ExplorationV2",
           "enabled": true
         }
       ]
@@ -4699,6 +4730,27 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
           }
         }
       }
+    },
+    "ExplorationV2Numbers": {
+      "type": "input",
+      "label": "차원탐사v2 수치",
+      "inputs": [
+        {
+          "name": "target_clears",
+          "label": "목표 완주",
+          "default": "1",
+          "pipeline_type": "int",
+          "verify": "^(?:[1-9]|[1-9][0-9]{1,3})$",
+          "pattern_msg": "1~9999 사이의 정수"
+        }
+      ],
+      "pipeline_override": {
+        "ExplorationV2Begin": {
+          "custom_action_param": {
+            "target_clears": "{target_clears}"
+          }
+        }
+      }
     }
   }
 }
@@ -4737,7 +4789,7 @@ def main():
     from maa.agent.agent_server import AgentServer
     from maa.custom_action import CustomAction
     from maa.toolkit import Toolkit
-    from eabmobile.maa.action import EnterLobby, ExplorationSlice, GamePrepare, PenguinSlice, SecretShopSlice, ShopNavigate
+    from eabmobile.maa.action import EnterLobby, ExplorationSlice, ExplorationSliceV2, GamePrepare, PenguinSlice, SecretShopSlice, ShopNavigate
     @AgentServer.custom_action('EabPrototypeSmoke')
     class Smoke(CustomAction):
         def run(self, context, argv):
@@ -4751,6 +4803,7 @@ def main():
     AgentServer.register_custom_action('SecretShopSlice',SecretShopSlice())
     AgentServer.register_custom_action('PenguinSlice',PenguinSlice())
     AgentServer.register_custom_action('ExplorationSlice',ExplorationSlice())
+    AgentServer.register_custom_action('ExplorationSliceV2',ExplorationSliceV2())
     Toolkit.init_option('./')
     configure_logging()
     if AgentServer.start_up(sys.argv[-1]) is False: raise SystemExit('AgentServer failed')
@@ -5056,7 +5109,7 @@ from typing import Optional
 # because the ONE store and Galaxy Store builds use different names.
 PREFERRED_GAME_PACKAGES = ('com.stove.epic7.google',)
 GAME_PACKAGE_HINTS = ('epic7', 'epicseven')
-GAME_NODES = ('LaunchEpicSeven', 'SecretShopLaunch', 'PenguinLaunch')
+GAME_NODES = ('LaunchEpicSeven', 'SecretShopLaunch', 'PenguinLaunch', 'ExplorationLaunch', 'ExplorationV2Launch')
 
 
 def installed_game_package(list_output: str) -> Optional[str]:
@@ -5290,6 +5343,25 @@ class PenguinSlice(ScriptSlice):
         self._device = MaaDevice(context.tasker.controller, lambda: context.tasker.stopping)
         self._perception = MaaPenguinPerception()
         self._runner = PenguinRunner(settings, self._device, self._perception, self._journal(), RealClock())
+
+
+class ExplorationSliceV2(ExplorationSlice):
+    """차원탐사v2 (v0.2.18): the exploration made faster in two ways — the map's searches asked the quick way
+    (maa/native.py) and the waits overlapping the judging of their looks (exploration/flow.py). The script 차원탐사
+    (ExplorationSlice) keeps EAB's ways; this one is beside it to be compared with it on the device."""
+
+    script = '차원탐사v2'
+
+    def _start(self, context, argv):
+        settings = load_exploration_settings(context, argv.custom_action_param)
+        self._device = MaaDevice(context.tasker.controller, lambda: context.tasker.stopping)
+        matcher = native_matcher()
+        self._perception = NodePerception(ocr=MaaOcr(), matcher=matcher, quick=True)
+        party = RecruitmentPerception(hero_ids=settings.heroes(), matcher=matcher)
+        self._runner = ExplorationRunner(settings, self._device, self._perception, party, self._journal(), RealClock(), overlap=True)
+        logger.info('차원탐사v2: 지도 찾기는 반 해상도로 먼저 찾고, 화면을 판단하는 동안의 시간을 다음 보기의 대기에 겹칩니다.')
+        if matcher is None:
+            logger.info('차원탐사v2: 이 기기에서는 MaaFramework의 매처를 쓰지 않아 지도 찾기는 차원탐사와 같은 방식입니다.')
 ```
 
 - [x] **Step 4: 실행**
@@ -5308,6 +5380,7 @@ Expected: `OK`
 ```python
 import json, re, sys, unittest
 from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'resource-project'/'agent'))
 ROOT=Path(__file__).resolve().parents[1]
 R=ROOT/'resource-project'
 EXPLORATION_CARRIERS=[('ExplorationOptHeroKnight','knight','shadow_rose'),('ExplorationOptHeroWarrior','warrior','wukong'),
@@ -5431,7 +5504,7 @@ class Resources(unittest.TestCase):
         names=sorted({node['custom_action'] for node in pipeline_nodes().values() if node.get('action')=='Custom'})
         source=(R/'agent'/'main.py').read_text(encoding='utf-8')
         for name in names: self.assertIn(f"'{name}'",source)
-        self.assertEqual(names,['EabPrototypeSmoke','EnterLobby','ExplorationSlice','GamePrepare','PenguinSlice','SecretShopSlice','ShopNavigate'])
+        self.assertEqual(names,['EabPrototypeSmoke','EnterLobby','ExplorationSlice','ExplorationSliceV2','GamePrepare','PenguinSlice','SecretShopSlice','ShopNavigate'])
     def test_tasks_read_as_steps_in_korean(self):
         pi=load(R/'interface.json'); by_name={task['name']:task for task in pi['task']}
         self.assertEqual(by_name['LaunchProbe']['entry'],'GameLaunchPrepare'); self.assertEqual(by_name['SecretShop']['entry'],'SecretShopPrepare')
@@ -5460,7 +5533,7 @@ class Resources(unittest.TestCase):
     def test_one_preset_per_script(self):
         pi=load(R/'interface.json'); tasks={task['name']:task for task in pi['task']}
         presets={preset['name']:preset for preset in pi['preset']}
-        self.assertEqual(sorted(presets),['ScriptExploration','ScriptGameLaunch','ScriptPenguin','ScriptSecretShop'])
+        self.assertEqual(sorted(presets),['ScriptExploration','ScriptExplorationV2','ScriptGameLaunch','ScriptPenguin','ScriptSecretShop'])
         self.assertEqual(([t['name'] for t in presets['ScriptExploration']['task']],presets['ScriptExploration']['label']),(['Exploration'],'차원탐사'))
         self.assertEqual([t['name'] for t in presets['ScriptGameLaunch']['task']],['LaunchProbe'])
         self.assertEqual([t['name'] for t in presets['ScriptSecretShop']['task']],['SecretShop'])
@@ -5469,6 +5542,33 @@ class Resources(unittest.TestCase):
             for task in preset['task']: self.assertIn(task['name'],tasks)
         # the launcher finds a script's configuration by its label, so labels must be unique
         self.assertEqual(len({preset['label'] for preset in presets.values()}),len(presets))
+    def test_the_v2_script_is_the_exploration_with_its_own_entry_and_the_same_options(self):
+        """v0.2.18. 차원탐사v2: the exploration with its map searches asked the quick way and its waits overlapped — a task, an entry, a begin node and a number option of its own (the host replaces a node's custom_action_param whole, so the v2 node cannot borrow 차원탐사's), and the other ten options, their carriers and defaults shared with 차원탐사. It went out to the user as 차원탐사v2(불안정); the user ran it on the phone and had the word taken off."""
+        pi=load(R/'interface.json'); nodes=pipeline_nodes()
+        tasks={task['name']:task for task in pi['task']}; options=pi['option']
+        self.assertEqual((tasks['ExplorationV2']['entry'],tasks['ExplorationV2']['label']),('ExplorationV2Prepare','차원탐사v2'))
+        self.assertEqual(tasks['ExplorationV2']['option'],tasks['Exploration']['option'][:-1]+['ExplorationV2Numbers'])
+        v2=dict(options['ExplorationNumbers'],label='차원탐사v2 수치'); v2['pipeline_override']={'ExplorationV2Begin':{'custom_action_param':{'target_clears':'{target_clears}'}}}
+        self.assertEqual(options['ExplorationV2Numbers'],v2)
+        self.assertEqual((nodes['ExplorationV2Prepare']['action'],nodes['ExplorationV2Prepare']['custom_action'],nodes['ExplorationV2Prepare']['next']),('Custom','GamePrepare',['ExplorationV2Launch']))
+        self.assertEqual((nodes['ExplorationV2Launch']['action'],nodes['ExplorationV2Launch']['package'],nodes['ExplorationV2Launch']['next']),('StartApp','com.stove.epic7.google',['ExplorationV2Begin']))
+        begin,old=nodes['ExplorationV2Begin'],nodes['ExplorationBegin']
+        self.assertEqual({k:v for k,v in begin.items() if k not in ('custom_action','next')},{k:v for k,v in old.items() if k not in ('custom_action','next')})
+        self.assertEqual((begin['custom_action'],begin['next']),('ExplorationSliceV2',['ExplorationV2Begin']))
+        preset={entry['name']:entry for entry in pi['preset']}['ScriptExplorationV2']
+        self.assertEqual(([t['name'] for t in preset['task']],preset['label']),(['ExplorationV2'],'차원탐사v2'))
+        for text in (preset['description'],tasks['ExplorationV2']['description']): self.assertIn('더 빠릅니다',text); self.assertIn('탐사 시작',text)
+        self.assertNotIn('불안정',json.dumps(pi,ensure_ascii=False))   # the word the user had taken off is nowhere in the interface
+        # the game package found on the device goes to every node that starts the game, the v2's too
+        from eabmobile.game import GAME_NODES
+        self.assertEqual(sorted(GAME_NODES),sorted(name for name,node in nodes.items() if node.get('action')=='StartApp' and node.get('package')=='com.stove.epic7.google'))
+        # the host's script panel gives a script with options an options button: the v2's options are the exploration's
+        launcher=(ROOT/'host-overlay'/'app'/'src'/'main'/'java'/'com'/'aliothmoon'/'maafw'/'ui'/'tasks'/'EabScriptLauncher.kt').read_text(encoding='utf-8')
+        self.assertEqual(sorted(re.findall(r'"(Script\w+)"',launcher)),['ScriptExploration','ScriptExplorationV2','ScriptPenguin','ScriptSecretShop'])
+        self.assertEqual(sorted(name for name,task in tasks.items() if task.get('option')),['Exploration','ExplorationV2','PenguinRun','SecretShop'])
+        # the welcome says the v2 script is the one still being tried
+        self.assertEqual([line for line in pi['welcome'] if line.startswith('차원탐사v2')],pi['welcome'][6:7])   # its own line after the exploration's step
+        self.assertIn('차원탐사v2',pi['welcome'][0]); self.assertIn('실기기',pi['welcome'][0])   # tested on a real device like the others
     def test_switch_cases_have_korean_labels(self):
         pi=load(R/'interface.json')
         self.assertEqual([(case['name'],case.get('label')) for case in pi['option']['ShopFreeRefreshOnly']['cases']],[('Yes','예'),('No','아니요')])
@@ -5759,7 +5859,7 @@ import com.aliothmoon.maafw.theme.MaaDesignTokens
  * 설정이 있는 스크립트에는 옵션 버튼을 둔다. 누르면 그 스크립트의 구성을 활성화하고
  * [onOptions] 로 호스트의 옵션 편집 창을 요청한다. 순서는 "옵션을 정하고 실행"이다.
  */
-private val SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration")
+private val SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration", "ScriptExplorationV2")
 @Composable
 fun EabScriptLauncher(
     state: SessionUiState,
@@ -11076,6 +11176,7 @@ import hashlib
 import json
 import re
 from collections import OrderedDict
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -11142,7 +11243,7 @@ class NodePerception:
     """EAB's NodeObserver. `ocr` is a reader with `line(image) -> (text, score) or None` (one line, recognition
     only) for the three numbers EAB reads; without one no number is read."""
 
-    def __init__(self, data=DATA, layout=NODE_LAYOUT, recruit_layout=RECRUIT_LAYOUT, ocr=None, matcher=None):
+    def __init__(self, data=DATA, layout=NODE_LAYOUT, recruit_layout=RECRUIT_LAYOUT, ocr=None, matcher=None, quick=False):
         self.config = json.loads(Path(layout).read_text(encoding='utf-8'))
         self.templates = load_templates(data, 'n_')
         self.blocked = [(name, pair[0]) for name, pair in sorted(load_templates(data, 'blocked_').items())]
@@ -11150,6 +11251,8 @@ class NodePerception:
         self.outline = menu_outline()
         self.ocr = ocr
         self.matcher = matcher   # a NativeMatcher: every search is asked of it first (None: NumPy alone)
+        self._quick = bool(quick)   # v0.2.18, the script 차원탐사v2: the map's searches are asked of the matcher the quick way
+        self._asking_quick = False
         self._frame, self._found = None, {}  # the frame last read, and what each lookup found on it
         self.remembered = 0   # lookups answered from what their region showed before
         self._seen = OrderedDict()   # a search or a reading -> [(what its region showed, what it answered, the frame it was answered on), ...]
@@ -11288,6 +11391,17 @@ class NodePerception:
                 self._template_digests.popitem(last=False)
         return made[1]
 
+    @contextmanager
+    def _quickly(self):
+        """Within it, the searches are asked the quick way when the observer was made for the script 차원탐사v2: the
+        node markers and the forbidden items on a map or a loot screen, and only they (the module docstring of
+        maa/native.py says what the quick way assumes)."""
+        previous, self._asking_quick = self._asking_quick, self._quick   # one may lie inside another: the candidates inside the choice
+        try:
+            yield
+        finally:
+            self._asking_quick = previous
+
     def _matches(self, screen, pair, region, threshold=.9, max_error=.055):
         """The search, or what the same search found on a region that showed the same pixels (or nearly: see _reviser).
         Kept per template, mask, region, threshold and colour error; a search that cannot hold its template is
@@ -11297,12 +11411,13 @@ class NodePerception:
             return matches(screen, template, mask, region, threshold, max_error)
         self._reading(screen)
         region = tuple(int(value) for value in region)
-        key = ('search', self._digest_of(template), None if mask is None else self._digest_of(mask), region, threshold, max_error)
+        quick = self._asking_quick and self.matcher is not None
+        key = ('search', self._digest_of(template), None if mask is None else self._digest_of(mask), region, threshold, max_error, quick)
         shown = self._shown(screen, region)
         big = self.matcher is None and region[2] * region[3] >= REVISED_AREA   # with a matcher a big region is cheap to ask again
         def whole():
             if self.matcher is not None:
-                asked = self.matcher.search(screen, template, mask, region, threshold, max_error)
+                asked = self.matcher.search(screen, template, mask, region, threshold, max_error, quick)
                 if asked is not None:
                     return list(asked)
             if not big:
@@ -12109,23 +12224,26 @@ class NodePerception:
         """Every forbidden item on the screen as (name, bounds). Shop icons are smaller than the loot-card
         references: that footprint is searched only inside a verified display."""
         found = []
-        shop_display = bool(self.all(screen, 'shop_frame') and self.all(screen, 'shop_display_base'))
-        for name, template in self.blocked:
-            searches = [(scale, [0, 0, 1280, 720]) for scale in (1., .85, .9, .8, 1.1)]
-            if shop_display:
-                searches.append((64 / max(template.shape[:2]), [380, 80, 780, 520]))
-            for scale, region in searches:
-                scaled = self._scaled_pixels.get(('forbidden', name, scale))
-                if scaled is None:
-                    scaled = self._scaled_pixels[('forbidden', name, scale)] = resized(template, scale)
-                for bounds in self._matches(screen, (scaled, None), region, .88, .18):
-                    x, y, w, h = bounds
-                    if not any(old_name == name and abs(ox + ow / 2 - x - w / 2) < max(w, ow) / 2
-                               and abs(oy + oh / 2 - y - h / 2) < max(h, oh) / 2 for old_name, (ox, oy, ow, oh) in found):
-                        found.append((name, bounds))
+        with self._quickly():
+            shop_display = bool(self.all(screen, 'shop_frame') and self.all(screen, 'shop_display_base'))
+            for name, template in self.blocked:
+                searches = [(scale, [0, 0, 1280, 720]) for scale in (1., .85, .9, .8, 1.1)]
+                if shop_display:
+                    searches.append((64 / max(template.shape[:2]), [380, 80, 780, 520]))
+                for scale, region in searches:
+                    scaled = self._scaled_pixels.get(('forbidden', name, scale))
+                    if scaled is None:
+                        scaled = self._scaled_pixels[('forbidden', name, scale)] = resized(template, scale)
+                    for bounds in self._matches(screen, (scaled, None), region, .88, .18):
+                        x, y, w, h = bounds
+                        if not any(old_name == name and abs(ox + ow / 2 - x - w / 2) < max(w, ow) / 2
+                                   and abs(oy + oh / 2 - y - h / 2) < max(h, oh) / 2 for old_name, (ox, oy, ow, oh) in found):
+                            found.append((name, bounds))
         return found
 
     def arrows(self, screen):
+        # Not asked the quick way: the arrows are 23 pixels wide, and their half look leaves as many small questions to
+        # check as it saves (measured: 97 ms either way on EAB's maps).
         arrows = list(self.all(screen, 'arrow'))
         for bounds in self.all(screen, 'arrow_boss'):
             if not any(abs(bounds[0] - old[0]) < 15 and abs(bounds[1] - old[1]) < 15 for old in arrows):
@@ -12146,7 +12264,8 @@ class NodePerception:
 
     def candidates(self, screen):
         arrows = self.arrows(screen)
-        nodes = [(name, bounds) for name in self.config['priority'] + ['boss'] for bounds in self.all(screen, 'node_' + name)]
+        with self._quickly():
+            nodes = [(name, bounds) for name in self.config['priority'] + ['boss'] for bounds in self.all(screen, 'node_' + name)]
         return self._pair_candidates(arrows, nodes)
 
     def choose_node(self, screen):
@@ -13001,6 +13120,34 @@ class Rules(unittest.TestCase):
         map_=frames('english_entry_20261024')['map']; asked.clear()
         self.assertEqual(NodePerception(matcher=NativeMatcher(ask=stand_in)).candidates(map_),NodePerception().candidates(map_))
         self.assertTrue(any(w*h>100000 for x,y,w,h in asked))   # the map's big regions are asked of it too, not revised with NumPy
+    def test_with_the_quick_way_the_map_s_searches_are_asked_of_the_matcher_the_quick_way(self):
+        """v0.2.18 (차원탐사v2). NodePerception(quick=True) asks the matcher for the map's searches — the arrows, the node
+        markers and the forbidden items — with quick=True (a region of QUICK_AREA pixels or more is looked for at half
+        resolution first), and every other search as before; what it reads is the NumPy rule's. Without it nothing is
+        asked the quick way."""
+        from eabmobile.maa import matching
+        from eabmobile.maa.native import NativeMatcher, QUICK_AREA
+        def stand_in(frame, template, mask, rect, threshold):
+            x, y, w, h = rect
+            scores = matching.ncc_map(frame[y:y + h, x:x + w], template, mask) if mask is not None else matching.score_map(frame[y:y + h, x:x + w], template)
+            return [(float(scores[r, c]), x + c, y + r) for r, c in zip(*np.nonzero(scores >= 0.1))]
+        asked=[]
+        class Asked(NativeMatcher):
+            def search(self, screen, template, mask, region, threshold=.9, max_error=.055, quick=False):
+                asked.append((tuple(int(v) for v in region),bool(quick)))
+                return super().search(screen, template, mask, region, threshold, max_error, quick)
+        map_=frames('english_entry_20261024')['map']; plain=NodePerception()
+        arrows=[tuple(plain.config['markers'][name].get('region',[0,0,1280,720])) for name in ('arrow','arrow_boss')]
+        for name,call in (('forbidden',lambda see:see.forbidden(map_)),('candidates',lambda see:see.candidates(map_))):
+            wanted=call(plain)
+            asked.clear(); self.assertEqual(call(NodePerception(matcher=Asked(ask=stand_in),quick=True)),wanted,name)
+            self.assertTrue(wanted or asked,name)
+            self.assertFalse(any(flag and region in arrows for region,flag in asked),name)   # the arrows stay the exact way
+            asked.clear(); self.assertEqual(call(NodePerception(matcher=Asked(ask=stand_in))),wanted,name)
+            self.assertFalse(any(flag for _,flag in asked),name)
+        for call in (lambda see:see.arrows(map_),lambda see:see.classify(map_)):
+            asked.clear(); self.assertEqual(call(NodePerception(matcher=Asked(ask=stand_in),quick=True)),call(plain))
+            self.assertTrue(asked); self.assertFalse(any(flag for _,flag in asked))   # the arrows, and a classification, are asked as before
     def test_candidates_must_pair_every_arrow_with_one_node(self):
         with self.assertRaises(RecognitionPending): self.see._pair_candidates([(500,400,20,20)],[])
 
@@ -13095,16 +13242,22 @@ class FlowRunner(SessionRunner):
     """One exploration session, on top of the session every script shares. A subclass supplies `_flow()`, the whole
     run as one flow (recruitment, then the nodes), and calls run_flow from its slices."""
 
-    def __init__(self, device: Device, perception, journal, clock: Clock, status=None, timings=None, recruit_perception=None):
+    def __init__(self, device: Device, perception, journal, clock: Clock, status=None, timings=None, recruit_perception=None,
+                 overlap=False):
         super().__init__(device, perception, journal, clock, status, timings or ExplorationTimings())
         self.recruit_perception = recruit_perception   # EAB keeps a recruitment observer and a node observer apart
+        # v0.2.18, the script 차원탐사v2 (overlap): the time spent judging a look counts towards the wait that follows
+        # it, so that two looks are a poll apart in time, not a poll and a judging. What counts as seen does not change.
+        self.overlap = overlap
+        self._judged = 0.0   # seconds spent judging looks since the session began (with overlap)
         self.reads = 0   # the frames the flows have read; a journal record names the one a spend was decided on
         self.wobbles = 0   # values seen once that changed or vanished before the look that would have confirmed them
         self.wobble_phases = {}   # which waits wobbled (the phase without its attempt counter), for the log
         self.reused = 0   # waits that began from two looks already made instead of two new ones
-        # The last three looks at the screen, (seconds slept by then, inputs made by then, what was seen): a wait
-        # that begins right after another, with no input and no sleep in between, judges two of them poll_seconds
-        # apart instead of looking twice more. Time is counted by sleeps only: a clock is not read for this.
+        # The last three looks at the screen, (seconds passed by then without an input, inputs made by then, what was
+        # seen, seconds slept by then): a wait that begins right after another, with no input and no sleep in between,
+        # judges two of them poll_seconds apart instead of looking twice more. Time is counted by sleeps only: a clock
+        # is not read for this — unless the runner overlaps, when the judging of looks counts too (the first number).
         self._looks = deque(maxlen=3)
         self._slept = 0.0
         self._reuse_worth = True   # False once judging an old look cost as much as the poll a reuse would save
@@ -13179,7 +13332,7 @@ class FlowRunner(SessionRunner):
 
     def _shot(self, image) -> None:
         """A look at what the screen shows now is remembered (the last three are kept)."""
-        self._looks.append((self._slept, self.status.stats.clicks, image))
+        self._looks.append((self._slept + self._judged, self.status.stats.clicks, image, self._slept))
 
     def _wobble(self, phase: str) -> None:
         self.wobbles += 1
@@ -13197,7 +13350,7 @@ class FlowRunner(SessionRunner):
         by sleeps only, and no clock is read on a wait that cannot reuse. Returns (the value counted so far, or None)."""
         poll = config['poll_seconds']
         looks = [look for look in self._looks if look[1] == self.status.stats.clicks]
-        if not self._reuse_worth or not looks or looks[-1][0] != self._slept:
+        if not self._reuse_worth or not looks or looks[-1][3] != self._slept:
             return None, 0
         # the latest look a poll or more before the newest one (slept seconds are sums of floats: a hair of slack)
         pair = next(((older[2], looks[-1][2]) for older in reversed(looks[:-1]) if looks[-1][0] - older[0] >= poll - 1e-9), None)
@@ -13242,12 +13395,17 @@ class FlowRunner(SessionRunner):
         previous, count = (None, 0) if within is not None else self._reused_looks(phase, predicate, config)
         while self.clock.now() < deadline:
             pending = False
+            looked = self.clock.now() if self.overlap else None
             try:
                 value = predicate(self._capture_image())
             except RecognitionPending as exc:
                 value, pending = None, True
                 logger.info('아직 확정되지 않은 관찰 (%s): %s', phase, exc)
             self._guard()
+            # With overlap (v0.2.18) the look was taken at `looked`: what the wait still owes is the poll or the idle
+            # less the time spent judging it, and that time counts towards the distance between two looks.
+            judged = max(0.0, self.clock.now() - looked) if self.overlap else 0.0
+            self._judged += judged
             if value is not None:
                 if value == previous:
                     count += 1
@@ -13263,7 +13421,7 @@ class FlowRunner(SessionRunner):
                     self._wobble(phase)
                 previous, count = None, 0
             yield POLL
-            self._sleep(poll if value is not None or pending else idle)
+            self._sleep(max(0.0, (poll if value is not None or pending else idle) - judged))
         raise RecognitionTimeout(f'{phase}: 대기 시간 초과. 화면 또는 대상 영웅을 확인해 주세요.')
 
     def _tap(self, bounds, config):
@@ -15968,9 +16126,10 @@ class ExplorationRunner(FlowRunner):
     """`perception` is the node observer and `recruit_perception` the recruitment observer (EAB keeps two)."""
 
     def __init__(self, settings, device: Device, perception, recruit_perception, journal: Journal, clock: Clock,
-                 status=None, timings=None, recruit_config=None, node_config=None, rng=None):
+                 status=None, timings=None, recruit_config=None, node_config=None, rng=None, overlap=False):
         super().__init__(device, perception, journal, clock,
-                         status or RunStatus(session=uuid.uuid4().hex[:12], kind='exploration'), timings, recruit_perception)
+                         status or RunStatus(session=uuid.uuid4().hex[:12], kind='exploration'), timings, recruit_perception,
+                         overlap)
         self.settings = settings
         self.recruit_config, self.node_config = recruit_config or recruitment_layout(), node_config or node_layout()
         self.rng = rng
@@ -16173,14 +16332,15 @@ RECRUIT={'timeout_seconds':.01,'poll_seconds':0,'stable_frames':2,'filter_settle
 PARTY=[{'id':'shadow_rose','name':'그림자 로제'},{'id':'wukong','name':'오공'},{'id':'destina','name':'데스티나'},{'id':'jenua','name':'제뉴아'}]
 
 
-def make(perception=None, recruit_perception=None, node=NODE, step=0.001, settings=None):
+def make(perception=None, recruit_perception=None, node=NODE, step=0.001, settings=None, overlap=False):
     """A runner with Mock observers (as EAB's scripted tests), its round's flows, the device and the clock."""
     perception=perception or Mock()
     recruit_perception=recruit_perception or Mock()
     recruit_perception.heroes=PARTY
     device, clock = FakeDevice(), FakeClock(step)
     runner=ExplorationRunner(settings or ExplorationSettings(),device,perception,recruit_perception,
-                             Journal(Path(tempfile.mkdtemp())/'journal.jsonl'),clock,node_config=dict(node),recruit_config=dict(RECRUIT))
+                             Journal(Path(tempfile.mkdtemp())/'journal.jsonl'),clock,node_config=dict(node),recruit_config=dict(RECRUIT),
+                             overlap=overlap)
     runner._new_round()
     return runner, runner.nodes, device, clock
 
@@ -16631,13 +16791,14 @@ class Replay:
     """EAB's replays: a list of frames, each tap moves to the next one. `play` runs one flow to its end or until
     the frames run out. Taps are recorded as the boxes the bot tapped, and `transactions` reads the journal."""
     matcher = None   # a NativeMatcher when a test plays the replays through MaaFramework's own matcher (test_native_engine)
+    quick = None     # True when a test plays them the way of the script 차원탐사v2 (test_native_engine)
 
     def __init__(self, frames, buy=True, max_nodes=None, boss_count=None, **overrides):
         """`overrides` change the node layout for this replay, as EAB's tests do before a replay."""
         self.frames=frames; self.index=0; self.taps=[]; self.max_nodes=max_nodes
         self.engine=Engine(background())
         ocr=MaaOcr(lambda kind,param,image: self.engine.tasker.post_recognition(kind,param,image).wait().get().nodes[0].recognition)
-        self.see=NodePerception(ocr=ocr,matcher=type(self).matcher)
+        self.see=NodePerception(ocr=ocr,matcher=type(self).matcher,quick=type(self).quick)
         if boss_count is not None:
             self.see.summary_boss_count=lambda screen: boss_count
         self.party=RecruitmentPerception(hero_ids=['shadow_rose','wukong','destina','jenua'])
@@ -17095,6 +17256,35 @@ if __name__=='__main__': unittest.main()
       "ExplorationBegin"
     ]
   },
+  "ExplorationV2Prepare": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "GamePrepare",
+    "next": [
+      "ExplorationV2Launch"
+    ]
+  },
+  "ExplorationV2Launch": {
+    "recognition": "DirectHit",
+    "action": "StartApp",
+    "package": "com.stove.epic7.google",
+    "post_delay": 2000,
+    "next": [
+      "ExplorationV2Begin"
+    ]
+  },
+  "ExplorationV2Begin": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "ExplorationSliceV2",
+    "pre_delay": 0,
+    "post_delay": 0,
+    "rate_limit": 0,
+    "timeout": -1,
+    "next": [
+      "ExplorationV2Begin"
+    ]
+  },
   "ExplorationOptHeroKnight": {
     "recognition": "DirectHit",
     "action": "DoNothing",
@@ -17183,7 +17373,7 @@ try:
     from PIL import Image
     from harness import Engine, background
     from eabmobile.exploration.settings import ExplorationSettings
-    from eabmobile.maa.action import GamePrepare, ExplorationSlice
+    from eabmobile.maa.action import GamePrepare, ExplorationSlice, ExplorationSliceV2
     from eabmobile.maa.exploration_perception import NodePerception
     WHY=None
 except ImportError as exc:
@@ -17274,6 +17464,27 @@ class ExplorationSliceTests(unittest.TestCase):
         self.assertEqual(self.sessions()[0]['settings'],expected.as_dict())
         finish=self.sessions()[-1]['result']
         self.assertEqual((finish['state'],finish['reason']),( 'CANCELLED','USER_STOP'))
+    def test_the_v2_slice_runs_the_quick_way_and_the_overlapping_waits_and_ends_the_same(self):
+        """v0.2.18. 차원탐사v2: its own begin node and action; the session is the exploration's — the same outcome and
+        the click here — with the node observer's map searches asked the quick way and the runner's waits overlapping.
+        차원탐사 asks nothing the quick way and does not overlap."""
+        from unittest.mock import patch
+        from eabmobile.maa import action
+        root=Path(self.tmp.name)
+        self.engine.resource.register_custom_action('ExplorationSliceV2',ExplorationSliceV2(data_dir=root,log_path=root/'eabmobile-v2.log'))
+        patches=[{'ExplorationV2Begin':{'custom_action_param':{'target_clears':'1'}}}]
+        with patch.object(action,'NodePerception',wraps=action.NodePerception) as seen,patch.object(action,'ExplorationRunner',wraps=action.ExplorationRunner) as made:
+            with self.assertLogs('eabmobile',level='INFO') as logged:
+                detail=self.engine.run('ExplorationV2Begin',patches)
+            self.assertTrue(detail.status.succeeded,detail.status)
+            self.assertTrue(any('차원탐사v2' in line for line in logged.output),logged.output[:2])
+            v2=(seen.call_args.kwargs.get('quick',False),made.call_args.kwargs.get('overlap',False))
+            start,finish=self.sessions()[-2:]
+            self.assertEqual((finish['result']['state'],finish['result']['reason']),('COMPLETED','TARGET_REACHED'))
+            seen.reset_mock(); made.reset_mock(); self.show(self.summary)
+            detail=self.engine.run('ExplorationBegin',host('1')); self.assertTrue(detail.status.succeeded,detail.status)
+            plain=(seen.call_args.kwargs.get('quick',False),made.call_args.kwargs.get('overlap',False))
+        self.assertEqual((v2,plain),((True,True),(False,False)))
     def test_stop_during_the_run_ends_the_session_and_nothing_is_sent_afterwards(self):
         job=self.run_until(lambda: len(self.engine.device.clicks())>=1,host('5'))   # the summary was closed; more clears to go
         requested=time.monotonic(); self.engine.tasker.post_stop().wait(); job.wait()
@@ -18118,6 +18329,61 @@ class ReusingLooks(unittest.TestCase):
 
 
 @unittest.skipUnless(WHY is None,WHY)
+class OverlappingTheWait(unittest.TestCase):
+    """v0.2.18, the script 차원탐사v2. A runner made with overlap=True counts the time spent judging a look towards the
+    wait that follows it: the look that confirms a value comes `poll_seconds` after the first look was taken, not
+    after it was judged, and while nothing is seen the next look comes `idle_seconds` after the last one. What counts
+    as seen is EAB's rule still — the same value on two frames at least `poll_seconds` apart — and two waits in a
+    row still share their looks. A runner made without it sleeps as before (the classes above)."""
+
+    def rig(self, images, cost, every=False):
+        """Judging a look takes `cost` seconds — for every look, or only for one that sees something."""
+        self.runner,self.bot,self.device,self.clock=make(node=dict(NODE,poll_seconds=.5,timeout_seconds=30),step=0,overlap=True)
+        self.sleeps=recording(self.runner); source=iter(images); real=self.device.capture; self.at=[]
+        def capture():
+            frame=real(); self.at.append(self.clock.t)
+            return Frame(frame.seq,frame.captured_at,frame.width,frame.height,next(source))
+        self.device.capture=capture
+        def key(screen):
+            seen=screen in ('a','b')
+            if seen or every: self.clock.sleep(cost)
+            return (screen,) if seen else None
+        self.key=key
+
+    def test_the_confirming_look_comes_a_poll_after_the_first_was_taken_not_after_it_was_judged(self):
+        self.rig(['x','a','a'],.3)
+        self.assertEqual(run_flow(self.runner._wait('단계',self.key,self.bot.config)),('a',))
+        self.assertEqual([round(s,6) for s in self.sleeps],[0.2,0.2])   # nothing seen: the idle wait; seen and judged in 0.3 s: 0.2 s more makes the poll
+        self.assertAlmostEqual(self.at[2]-self.at[1],.5)   # the two looks that count are a poll apart, as EAB's rule asks
+
+    def test_a_look_that_takes_longer_than_the_poll_to_judge_is_followed_at_once(self):
+        self.rig(['x','a','a'],.8)
+        self.assertEqual(run_flow(self.runner._wait('단계',self.key,self.bot.config)),('a',))
+        self.assertEqual([round(s,6) for s in self.sleeps],[0.2,0.0])
+        self.assertAlmostEqual(self.at[2]-self.at[1],.8)   # a poll and more apart
+
+    def test_while_nothing_is_seen_the_time_judging_takes_counts_towards_the_next_look(self):
+        self.rig(['x','x','a','a'],.15,every=True)
+        self.assertEqual(run_flow(self.runner._wait('단계',self.key,self.bot.config)),('a',))
+        self.assertEqual([round(s,6) for s in self.sleeps],[0.05,0.05,0.35])
+        self.assertAlmostEqual(self.at[1]-self.at[0],.2); self.assertAlmostEqual(self.at[2]-self.at[1],.2)   # the idle pace
+        self.assertAlmostEqual(self.at[3]-self.at[2],.5)
+
+    def test_two_waits_in_a_row_still_share_their_looks(self):
+        self.rig(['x','a','a','a'],.1)
+        self.assertEqual(run_flow(self.runner._wait('첫 확인',self.key,self.bot.config)),('a',))
+        self.assertEqual(run_flow(self.runner._wait('바로 뒤의 확인',lambda screen:(screen,'b') if screen=='a' else None,self.bot.config)),('a','b'))
+        self.assertEqual([round(s,6) for s in self.sleeps],[0.2,0.4])   # the second wait slept nothing
+        self.assertEqual((self.device.captures,self.runner.reused),(4,1))
+
+    def test_a_value_seen_once_and_lost_is_still_not_taken(self):
+        """A screen that shows the value for less than a poll is not stable, judged fast or slow."""
+        self.rig(['x','a','b','b','b'],.4)
+        self.assertEqual(run_flow(self.runner._wait('단계',self.key,self.bot.config)),('b',))
+        self.assertEqual(self.runner.wobbles,1)
+
+
+@unittest.skipUnless(WHY is None,WHY)
 class WhatTheLogSays(unittest.TestCase):
     def test_the_log_says_where_a_node_s_time_went(self):
         """Once a node is done: its time, how many readings and how long they took to judge, how long was waited, the
@@ -18384,6 +18650,19 @@ class Readme(unittest.TestCase):
         self.assertIn('펭귄 둥지', README)
         self.assertIn('탐사 시작 화면', README)
 
+    def test_the_v2_script_is_listed_as_the_faster_exploration_among_the_tested_scripts(self):
+        """v0.2.18. 차원탐사v2 is the exploration made faster in its node finding and its waits; the README says so and
+        where it starts (the exploration's own screen), counts it among the scripts tested on a real device, and no
+        longer calls it unstable (the user ran it and had the word taken off)."""
+        rows = [line for line in self.lines() if line.startswith('| **')]
+        self.assertEqual([row.split('|')[1].strip().strip('*') for row in rows],
+                         ['게임 실행', '비밀상점 자동 구매', '펭귄런', '차원탐사', '차원탐사v2'])
+        row = rows[-1]
+        self.assertIn('탐사 시작 화면', row); self.assertIn('11개', row)
+        self.assertTrue(any(line.startswith('- **차원탐사v2**') and '더 빠' in line for line in self.lines()))
+        self.assertIn('다섯 스크립트 모두 **실기기에서 테스트했습니다**', README)
+        self.assertNotIn('불안정', README)
+
 
 class License(unittest.TestCase):
     """The license check of 2026-11-29: EAB is GPL-3.0-only, MaaFramework LGPL-3.0, the host MaaFwApp AGPL-3.0. The
@@ -18507,6 +18786,19 @@ The recruitment observer's searches (matching.find_unique, find_best, find_portr
 whole screen for the theme card) are answered the same way from the same peaks; each returns CANNOT where NumPy
 must decide.
 
+The quick way (v0.2.18, the script 차원탐사v2; design 29). A whole-screen search costs what its area costs —
+30 to 40 ms on a Mac whatever the template — and choosing a node makes 24 of them. Asked the quick way (search and
+peaks with quick=True, which the node observer does for the map's searches alone), a region of QUICK_AREA pixels
+or more is not asked at full resolution (the node observer asks it so for the node markers and the forbidden items;
+the arrows, 23 pixels wide, gain nothing there and stay exact). It is asked once at half resolution, the region reduced to the mean of
+every 2x2 block and the template likewise (half_of), which costs a quarter; every place that scores HALF_KEEP
+there is looked at again at full resolution in a window of the template and HALF_REACH pixels about twice its
+place; and what reaches the threshold in a window is what the whole region's list would have held, so the band
+procedure goes on from there exactly as before. The way rests on one assumption, that a place at or above the
+threshold scores HALF_KEEP at half resolution nearby. Measured on the 140 recorded EAB screens: every one of the
+104 such places of the node markers and arrows did, the lowest 0.89; templates of lettering score lower there
+(0.75 to 0.78) and are not asked the quick way. A masked template is never: a mask at half size is not EAB's.
+
 Where it may run. On the Android emulator of an Apple Mac the framework's OpenCV (in the host app's process)
 chooses SVE instructions the machine does not execute: the first template match kills the process with SIGILL (seen
 there in the app's service process). So no template is asked of it where /proc/cpuinfo tells Apple's implementer
@@ -18532,8 +18824,22 @@ CACHE = 'eabmobile-cache'  # under the resource's image folder: the templates as
 LIMIT = 100  # EAB takes at most this many peaks of a map
 BAND_AREA = 60_000  # a region at least this big (pixels) is asked by bands, not again whole after every peak
 REPORT = 200  # after this many questions the log says what a question costs on this device
+QUICK_AREA = 300_000  # the quick way is for regions at least this big (pixels): the whole-screen searches of the map
+HALF_KEEP = 0.7  # what a place must score at half resolution to be looked at again at full resolution
+HALF_REACH = 6  # the full-resolution place lies within this many pixels of twice the half-resolution one
 
 logger = logging.getLogger('eabmobile')
+
+
+def half_of(image):
+    """The image reduced to the mean of every 2x2 block, in whole units; an odd last row or column is left out."""
+    height, width = image.shape[:2]
+    height, width = height - height % 2, width - width % 2
+    blocks = image[0:height:2, 0:width:2].astype(np.uint16)
+    blocks += image[1:height:2, 0:width:2]
+    blocks += image[0:height:2, 1:width:2]
+    blocks += image[1:height:2, 1:width:2]
+    return (blocks >> 2).astype(np.uint8)
 
 
 def cpu_implementer(text):
@@ -18622,15 +18928,18 @@ class NativeMatcher:
         self._ask = ask
         self._recognize = None   # the task context's run_recognition_direct: the framework in the host app
         self._names = {}   # (template, mask) digest -> the PNG the framework knows it by
+        self._half = (None, None, {})   # the screen last asked the quick way about: it, its half, and its half crops by region
+        self._small = {}   # each template's half by the template's array (held, so an id is not reused)
         self.failed = ask is None and directory is None
         self.questions = 0
         self.seconds = 0.0
+        self.halves = 0   # questions asked at half resolution (the quick way)
 
     def bind(self, recognize):
         """Each call of the host arrives with a new context: the recognizer follows it, as the OCR reader does."""
         self._recognize = recognize
 
-    def peaks(self, screen, template, mask, region, threshold, limit=LIMIT):
+    def peaks(self, screen, template, mask, region, threshold, limit=LIMIT, quick=False):
         """EAB's peaks of `template` over `region` as (score, x, y): at or above the threshold, the highest first, each
         outside the half-template box of every one before it, at most `limit`; the colour is not looked at. CANNOT
         where the framework's answer is not EAB's: a masked template whose shape reaches the threshold where its
@@ -18642,14 +18951,17 @@ class NativeMatcher:
         if mask is not None and (h, w) == (th, tw):
             return CANNOT
         if w * h >= BAND_AREA:
-            return self._bands(screen, template, mask, x, y, w, h, threshold, limit)
+            return self._bands(screen, template, mask, x, y, w, h, threshold, limit,
+                               quick and mask is None and w * h >= QUICK_AREA)
         return self._peaks(screen, template, mask, [(x, y, w - tw + 1, h - th + 1)], threshold, limit)
 
-    def search(self, screen, template, mask, region, threshold=.9, max_error=.055):
+    def search(self, screen, template, mask, region, threshold=.9, max_error=.055, quick=False):
         """EAB NodeObserver.matches (matching.matches): the boxes (x, y, tw, th) of `region` where `template` is found,
         the highest first; a peak whose colour error is over max_error is not found. None, not CANNOT, where NumPy
-        must decide (the node observer's convention)."""
-        peaks = self.peaks(screen, template, mask, region, threshold)
+        must decide (the node observer's convention). With quick, a region of QUICK_AREA pixels or more and an
+        unmasked template are asked the quick way (the module's docstring); the answer is EAB's where the half look
+        does not miss a place, which it did not on the recorded screens."""
+        peaks = self.peaks(screen, template, mask, region, threshold, quick=quick)
         if peaks is CANNOT:
             return None
         th, tw = template.shape[:2]
@@ -18749,7 +19061,7 @@ class NativeMatcher:
         th, tw = template.shape[:2]
         return x < 0 or y < 0 or x + w > width or y + h > height or w < tw or h < th
 
-    def _bands(self, screen, template, mask, x, y, w, h, threshold, limit):
+    def _bands(self, screen, template, mask, x, y, w, h, threshold, limit, quick=False):
         """EAB's peaks of a region too big to be asked again whole for every peak of it (exact, by the shapes of the two
         suppressions: the framework's reaches 0.8 of a template in a band of its own keeping, EAB's box half a template).
 
@@ -18778,9 +19090,14 @@ class NativeMatcher:
             return bx - half_x, by - half_y, tw, th
 
         listed = {}   # (x, y) relative to the region -> score: every place at or above the threshold asked for so far
-        todo = [(0, 0, right, bottom)]
-        asked = set()
+        todo, asked = [], set()
         try:
+            if quick:   # the quick way: the region's list is read from the windows of the half look instead of one whole question
+                for score, bx, by in self._quick_places(screen, template, x, y, w, h, threshold, right, bottom):
+                    listed[bx, by] = score
+                    todo += clipped(_without([(bx - reach_x, by - reach_y, 2 * reach_x + 1, 2 * reach_y + 1)], box(bx, by)))
+            else:
+                todo = [(0, 0, right, bottom)]
             while todo:
                 px, py, pw, ph = todo.pop()
                 if (px, py, pw, ph) in asked:
@@ -18823,6 +19140,45 @@ class NativeMatcher:
                                    for bx, by in taken):
             return CANNOT
         return [(listed[bx, by], x + bx, y + by) for bx, by in taken]
+    def _quick_places(self, screen, template, x, y, w, h, threshold, right, bottom):
+        """(score, x, y) relative to the region of every place at or above the threshold the quick way finds. The region
+        at half resolution is asked once with the template at half resolution; about twice every place that scores
+        HALF_KEEP there, a window of the template and HALF_REACH pixels is asked at full resolution. What the half
+        look does not score HALF_KEEP is not found: the way's one assumption."""
+        th, tw = template.shape[:2]
+        crop = self._half_crop(screen, (x, y, w, h))
+        self.halves += 1
+        found = {}
+        for score, cx, cy in self._results(crop, self._small_of(template), None, (0, 0, crop.shape[1], crop.shape[0]), HALF_KEEP):
+            if score < HALF_KEEP:
+                continue
+            bx = min(max(0, 2 * (x // 2 + cx) - x - HALF_REACH), max(0, right - 1 - 2 * HALF_REACH))
+            by = min(max(0, 2 * (y // 2 + cy) - y - HALF_REACH), max(0, bottom - 1 - 2 * HALF_REACH))
+            for found_score, ax, ay in self._results(screen, template, None, (x + bx, y + by, tw + 2 * HALF_REACH, th + 2 * HALF_REACH), threshold):
+                if found_score >= threshold:
+                    found[ax - x, ay - y] = found_score
+        return [(score, bx, by) for (bx, by), score in found.items()]
+
+    def _half_crop(self, screen, region):
+        """The region of the screen at half resolution: the screen's half is made once while it is the screen asked
+        about, and each region's crop of it once."""
+        if self._half[0] is not screen:
+            self._half = (screen, half_of(screen), {})
+        x, y, w, h = region
+        box = (x // 2, y // 2, (x + w) // 2, (y + h) // 2)
+        crop = self._half[2].get(box)
+        if crop is None:
+            small = self._half[1]
+            crop = self._half[2][box] = np.ascontiguousarray(small[box[1]:box[3], box[0]:box[2]])
+        return crop
+
+    def _small_of(self, template):
+        """The template at half resolution, made once."""
+        kept = self._small.get(id(template))
+        if kept is None or kept[0] is not template:
+            kept = self._small[id(template)] = (template, half_of(template))
+        return kept[1]
+
     def _peaks(self, screen, template, mask, pieces, threshold, limit):
         """EAB's peaks among the positions of `pieces` (rectangles of positions): the best of them all is the first,
         then the best of what is left once its box is taken out, and so on. CANNOT where the framework cannot be
@@ -18949,7 +19305,7 @@ sys.path.insert(0, str(ROOT / 'resource-project' / 'agent'))
 try:
     import numpy as np
     from eabmobile.maa import cv, matching
-    from eabmobile.maa.native import BAND_AREA, CANNOT, NATIVE, NUMPY, NativeMatcher, cpu_implementer, decides
+    from eabmobile.maa.native import BAND_AREA, CANNOT, HALF_KEEP, HALF_REACH, NATIVE, NUMPY, QUICK_AREA, NativeMatcher, cpu_implementer, decides, half_of
     WHY = None
 except ImportError as exc:
     np = None
@@ -19346,6 +19702,111 @@ class WhereItRuns(unittest.TestCase):
         self.assertEqual(matcher_with(stand).search(frame, template, None, (400, 600, 400, 100), .9, .055), [(500, 630, 212, 54)])
 
 
+class Recording(StandIn):
+    """A stand-in that keeps every question: the image, the template's size, the rectangle, the threshold."""
+
+    def __init__(self):
+        super().__init__()
+        self.log = []
+
+    def ask(self, frame, template, mask, rect, threshold):
+        self.log.append((frame, template.shape[:2], tuple(rect), threshold))
+        return super().ask(frame, template, mask, rect, threshold)
+
+
+@unittest.skipUnless(np is not None, WHY or 'numpy required')
+class TheQuickWay(unittest.TestCase):
+    """v0.2.18, the script 차원탐사v2. A search asked the quick way over a region of QUICK_AREA pixels or more does not ask
+    the whole region at full resolution. It asks it once at half resolution — the region reduced to the mean of every
+    2x2 block, the template likewise — and looks again at full resolution, in a window of the template and HALF_REACH
+    pixels about twice every place that scored HALF_KEEP there. What reaches the threshold in a window seeds the band
+    procedure, as the whole region's list does otherwise; the rest is the same. What the half look does not score
+    HALF_KEEP is not found: the way's one assumption, measured on EAB's screens by the engine tests. Masked templates
+    and smaller regions are asked as before."""
+
+    def setUp(self):
+        self.background = screen()   # a real victory screen
+        self.template = screen('english_entry_20261024', 'map')[257:337, 790:870].copy()   # the map's battle node icon, 80x80
+        self.places = [(790, 257), (190, 310), (1090, 467)]
+
+    def frame(self):
+        frame = self.background.copy()
+        for x, y in self.places:
+            frame[y:y + 80, x:x + 80] = self.template
+        return frame
+
+    def test_the_region_is_asked_at_half_resolution_and_each_place_read_again_at_full(self):
+        frame = self.frame(); stand = Recording(); matcher = matcher_with(stand)
+        found = matcher.search(frame, self.template, None, (0, 0, 1280, 720), .9, .055, quick=True)
+        self.assertEqual(found, matcher_with(Recording()).search(frame, self.template, None, (0, 0, 1280, 720), .9, .055))
+        self.assertEqual(sorted(map(tuple, found)), sorted(map(tuple, matching.matches(frame, self.template, None, (0, 0, 1280, 720), .9, .055))))
+        half = stand.log[0]
+        self.assertEqual((half[0].shape[:2], half[1], half[2], half[3]), ((360, 640), (40, 40), (0, 0, 640, 360), HALF_KEEP))
+        windows = [call[2] for call in stand.log[1:] if call[0].shape[:2] == (720, 1280) and call[1] == (80, 80) and call[2][2:] == (92, 92)]
+        self.assertEqual(len(windows), 3, stand.log)
+        for x, y in self.places:   # a window holds the template and HALF_REACH pixels about where the place is
+            self.assertTrue(any(wx <= x <= wx + 2 * HALF_REACH and wy <= y <= wy + 2 * HALF_REACH for wx, wy, _, _ in windows), (x, y, windows))
+        self.assertFalse(any(call[2] == (0, 0, 1280, 720) for call in stand.log))   # never the whole region at full resolution
+
+    def test_two_peaks_the_half_look_merges_are_both_found_by_the_band(self):
+        """Two places 0.6 of a template apart are two peaks for EAB. At half resolution the higher hides the lower from
+        the framework's suppression (as at full): the window reads the higher, its band finds the lower."""
+        full_peaks, half_peaks = [(300, 300, .99), (348, 300, .95)], [(150, 150, .95), (174, 150, .93)]
+        def maps(template, rect):
+            x, y, w, h = rect; th, tw = template.shape[:2]
+            scores = np.zeros((h - th + 1, w - tw + 1))
+            for px, py, score in (full_peaks if tw == 80 else half_peaks):
+                if x <= px < x + w - tw + 1 and y <= py < y + h - th + 1:
+                    scores[py - y, px - x] = score
+            return scores
+        stand = Recording(); stand.maps = maps
+        template = np.zeros((80, 80, 3), np.uint8)
+        self.assertEqual(matcher_with(stand).peaks(self.background, template, None, (0, 0, 1280, 720), .9, quick=True), [(0.99, 300, 300), (0.95, 348, 300)])
+
+    def test_what_the_half_look_does_not_score_the_keep_is_not_looked_at_again(self):
+        full_peaks, half_peaks = [(300, 300, .99)], [(150, 150, .6)]
+        def maps(template, rect):
+            x, y, w, h = rect; th, tw = template.shape[:2]
+            scores = np.zeros((h - th + 1, w - tw + 1))
+            for px, py, score in (full_peaks if tw == 80 else half_peaks):
+                if x <= px < x + w - tw + 1 and y <= py < y + h - th + 1:
+                    scores[py - y, px - x] = score
+            return scores
+        stand = Recording(); stand.maps = maps
+        template = np.zeros((80, 80, 3), np.uint8)
+        self.assertEqual(matcher_with(stand).peaks(self.background, template, None, (0, 0, 1280, 720), .9, quick=True), [])
+        self.assertEqual([(call[0].shape[:2], call[1]) for call in stand.log], [((360, 640), (40, 40))])
+
+    def test_a_masked_template_and_a_smaller_region_are_asked_as_before(self):
+        frame = self.frame()
+        quick, plain = Recording(), Recording()
+        self.assertEqual(matcher_with(quick).search(frame, self.template, None, (0, 0, 600, 400), .9, .055, quick=True),
+                         matcher_with(plain).search(frame, self.template, None, (0, 0, 600, 400), .9, .055))
+        self.assertEqual(quick.log, plain.log)
+        self.assertFalse(any(call[0].shape[:2] != (720, 1280) for call in quick.log))
+        mask = np.full((80, 80), 255, np.uint8); mask[:40] = 0; stand, other = Recording(), Recording()
+        self.assertTrue(matcher_with(stand).search(frame, self.template, mask, (0, 0, 1280, 720), .9, .055, quick=True))
+        self.assertEqual(quick.log, plain.log)
+        self.assertFalse(any(call[0].shape[:2] != (720, 1280) for call in stand.log))
+        self.assertEqual([call[2] for call in stand.log if call[1] == (80, 80) and call[2][2:] == (1280, 720)], [(0, 0, 1280, 720)])
+
+    def test_the_half_image_of_a_screen_is_made_once(self):
+        stand = Recording(); matcher = matcher_with(stand); frame = self.frame()
+        matcher.search(frame, self.template, None, (0, 0, 1280, 720), .9, .055, quick=True)
+        matcher.search(frame, self.template[:, ::-1].copy(), None, (0, 0, 1280, 720), .9, .055, quick=True)
+        halves = [call[0] for call in stand.log if call[0].shape[:2] == (360, 640)]
+        self.assertEqual(len(halves), 2); self.assertIs(halves[0], halves[1])
+        matcher.search(frame.copy(), self.template, None, (0, 0, 1280, 720), .9, .055, quick=True)
+        thirds = [call[0] for call in stand.log if call[0].shape[:2] == (360, 640)]
+        self.assertEqual(len(thirds), 3); self.assertIsNot(thirds[2], halves[0])
+
+    def test_the_half_of_an_image_is_the_mean_of_every_2x2_block(self):
+        image = np.zeros((5, 7, 3), np.uint8); image[0, 0] = 4; image[1, 1] = 8; image[0, 2] = 12
+        self.assertEqual(half_of(image).shape, (2, 3, 3))
+        self.assertEqual(half_of(image)[0, 0].tolist(), [3, 3, 3]); self.assertEqual(half_of(image)[0, 1].tolist(), [3, 3, 3])
+        self.assertEqual(half_of(self.background).shape, (360, 640, 3))
+
+
 if __name__ == '__main__':
     unittest.main()
 ```
@@ -19367,6 +19828,7 @@ try:
     import harness
     from eabmobile.maa import matching
     from eabmobile.maa.native import NativeMatcher
+    from eabmobile.exploration.errors import RecognitionPending
     from eabmobile.maa.node_perception import NodePerception
     from eabmobile.maa.recruitment_perception import RecruitmentPerception
     from maa.toolkit import Toolkit
@@ -19598,6 +20060,81 @@ class TheRecruitmentReadsTheSame(unittest.TestCase):
         self.assertGreater(self.matcher.questions, compared)
 
 
+
+@unittest.skipUnless(np is not None and WHY is None, WHY or 'numpy and the framework required')
+class TheQuickWayPlaysTheSame(unittest.TestCase):
+    """v0.2.18, the script 차원탐사v2: the map's searches asked the quick way (half resolution first, then the windows)
+    give what the whole region gives — on a good part of the recorded screens for the forbidden items, on every
+    recorded map for the candidates and the choice, and in EAB's node replays."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not harness._initialised:
+            Toolkit.init_option(str(ROOT / 'upstream' / 'engine-test-user'))
+            harness._initialised = True
+        if not CHECKOUT or not (Path(CHECKOUT) / 'images/chaos/node_progression/raw').is_dir():
+            raise unittest.SkipTest('EAB_CHECKOUT needed for the raw screens')
+        cls.engine, cls.matcher = bound_matcher()
+
+    @classmethod
+    def tearDownClass(cls):
+        import test_exploration_run as T
+        T.Replay.matcher = T.Replay.quick = None
+
+    @staticmethod
+    def outcome(call):
+        """What `call` returns, or the kind of exception it raises."""
+        try:
+            return call()
+        except (RecognitionPending, RuntimeError) as exc:
+            return type(exc).__name__
+
+    def test_on_the_recorded_screens_the_map_s_searches_read_the_same(self):
+        """The forbidden items on the maps, the loot, shop and boss screens and every tenth screen: their fifteen
+        whole-screen searches are the slow side here, the exact way's. (The audit of v0.2.18 compared them, and the
+        arrows, on all 140 screens: no difference.) The candidates and the choice on every recorded map."""
+        halves = self.matcher.halves; screens = checked = maps = 0
+        paths = sorted((Path(CHECKOUT) / 'images/chaos/node_progression/raw').rglob('*.png'))
+        for index, path in enumerate(paths):
+            with Image.open(path) as image:
+                array = np.asarray(image.convert('RGB'))[..., ::-1]
+            if array.shape[:2] != (720, 1280):
+                continue
+            screen = np.ascontiguousarray(array); screens += 1; stem = path.stem
+            quick, exact = NodePerception(matcher=self.matcher, quick=True), NodePerception(matcher=self.matcher)
+            names = []
+            if any(word in stem for word in ('map', 'loot', 'shop', 'boss')) or index % 10 == 0:
+                names.append('forbidden'); checked += 1
+            if 'map' in stem:
+                names += ['candidates', 'choose_node']; maps += 1
+            with self.subTest(screen=stem):
+                for name in names:
+                    self.assertEqual(self.outcome(lambda: getattr(quick, name)(screen)), self.outcome(lambda: getattr(exact, name)(screen)), name)
+        self.assertEqual(screens, 140); self.assertGreaterEqual(checked, 30); self.assertGreaterEqual(maps, 8)
+        self.assertGreater(self.matcher.halves, halves); self.assertFalse(self.matcher.failed)
+
+    def test_the_node_replays_play_the_same_the_quick_way(self):
+        import test_exploration_run as T
+        if T.RAW is None:
+            raise unittest.SkipTest('EAB_CHECKOUT needed for the raw screens')
+        halves = self.matcher.halves
+        for name, names in TheNodesPlayTheSame.REPLAYS.items():
+            with self.subTest(replay=name):
+                frames = [T.bgr(T.RAW / f'{n}.png') for n in names]
+                T.Replay.matcher = T.Replay.quick = None
+                plain = T.Replay(frames, buy=False, max_nodes=1)
+                out_plain = plain.play(plain.bot.run())
+                T.Replay.matcher, T.Replay.quick = self.matcher, True
+                quick = T.Replay(frames, buy=False, max_nodes=1)
+                out_quick = quick.play(quick.bot.run())
+                T.Replay.matcher = T.Replay.quick = None
+                self.assertEqual(quick.taps, plain.taps)
+                self.assertEqual(out_quick, out_plain)
+                self.assertEqual(quick.runner.status.summary(), plain.runner.status.summary())
+        self.assertGreater(self.matcher.halves, halves)   # a map was searched the quick way
+        self.assertFalse(self.matcher.failed)
+
+
 if __name__ == '__main__':
     unittest.main()
 ```
@@ -19818,3 +20355,41 @@ class AskedCheaply(unittest.TestCase):
 if __name__ == '__main__':
     unittest.main()
 ```
+
+### Task 51: 차원탐사v2(불안정): 반 해상도로 찾기와 대기 겹치기 (v0.2.18, 설계 29)
+
+사용자: "차원탐사많이 개선됬어. 여전히 근데 사실 노드찾기나 화면인식 이런거에 개선의 여지가 많이 보이더라고 좋은방법 있는지 말해봐." → "스크립트를 하나 추가하자 기존꺼는 잘돌아가니까 차원탐사(기존)으로 냅두고 차원탐사v2(불안정)으로 하나 추가해서 가보는게 어때?"
+
+**재기.** 실제 엔진(Mac, EAB 실제 화면): 화면 읽기 한 번 0.4초(질문 136~143개 — 작은 영역 110개가 고정 비용으로 3분의 1, 대화 확인 두 번이 마스크 매칭의 5배 비용으로 5분의 1), 노드 찾기 0.95초(화면 전체 탐색 24개 = 0.88초: 금지 아이콘 3종×5배율 15개 약 0.55초, 노드 아이콘·화살표 9개 약 0.33초). 질문 하나 = 약 0.8ms 고정 + 37ns/픽셀, 마스크는 그의 5배. EAB와 답이 같은 범위에서 더 줄일 것이 거의 없다.
+
+**결정.** 차원탐사는 그대로 두고, 옆에 차원탐사v2(불안정)를 둔다. 옵션 11개는 같고 두 가지가 다르다. (1) **반 해상도로 찾기**: 30만 픽셀 이상 영역의 마스크 없는 템플릿은 화면과 템플릿을 2×2 블록 평균으로 절반으로 줄여 한 번 묻고(비용의 4분의 1), 거기 0.7 이상인 곳마다 템플릿+12px 창을 원 해상도로 묻는다. 창에서 임계값 이상인 것이 띠 절차의 씨앗이 된다(나머지는 그대로). 가정은 하나: 임계값 이상인 자리는 반 해상도에서 근처 0.7 이상이라는 것 — EAB 실제 화면 140장에서 노드 마커·화살표의 봉우리 104개가 모두 그렇다(최저 0.891). 글자 템플릿(0.75~0.78)과 화살표(23px, 이득 없음)는 종전대로. 금지 아이콘은 EAB 캡처에 한 장도 없어 합성·재생으로만 확인. (2) **대기 겹치기**: 보기를 판단한 시간을 그 뒤의 대기에 셈한다 — 두 보기가 poll만큼 떨어져 있는 규칙은 그대로, 잠만 짧아진다. 보기 재사용과 양립.
+
+**연결.** PI 작업 `ExplorationV2`(진입 `ExplorationV2Prepare`), 숫자 옵션 `ExplorationV2Numbers`(호스트가 노드의 `custom_action_param`을 통째로 바꾸므로 v2 노드가 자기 것이어야 한다), 프리셋 `ScriptExplorationV2`, 파이프라인 `ExplorationV2Prepare → ExplorationV2Launch → ExplorationV2Begin`(`ExplorationSliceV2`), `main.py` 등록, 호스트 `SCRIPTS_WITH_OPTIONS`. `GAME_NODES`에 `ExplorationLaunch`가 빠져 있던 것을 고쳤다(설치된 게임 패키지가 차원탐사의 StartApp에 적용되지 않았다).
+
+**구현.** `maa/native.py`: `half_of`, `QUICK_AREA`·`HALF_KEEP`·`HALF_REACH`, `peaks`·`search(quick=)`, `_bands(quick)`, `_quick_places`, `_half_crop`, `_small_of`, `halves`. `maa/node_perception.py`: `NodePerception(quick=)`, `_quickly()`(노드 마커와 금지 항목만), 기억 열쇠에 quick. `exploration/flow.py`: `FlowRunner(overlap=)`, `_judged`, 보기 네 항목, `_wait`의 판단 시간. `exploration/runner.py`: `overlap` 전달. `maa/action.py`: `ExplorationSliceV2`. `game.py`: `GAME_NODES`.
+
+**테스트 먼저.** `tests/test_native_matcher.py` `TheQuickWay` 6개, `tests/test_exploration_perception.py` 1개, `tests/test_flow_timing.py` `OverlappingTheWait` 5개, `tests/test_resources.py` 1개(고친 것 둘), `tests/test_readme.py` 1개, `tests/maaengine/test_exploration_slice.py` 1개, `tests/maaengine/test_native_engine.py` `TheQuickWayPlaysTheSame` 2개. 모두 구현 전에 실패하는 것을 보았다. 테스트 작성 중 기대치 실수 여섯 번(정확한 쪽 질문이 같은 기록에 섞임, 마스크 템플릿의 색 항, 빈 금지 항목, 환영 문구 줄 번호, next 노드, README 표의 굵은 글씨)과 제품 코드의 실수 한 번(`_quickly`가 겹치면 안쪽이 끝나며 꺼짐 → 이전 값 복원)을 고쳤다.
+
+**확인.** 실제 엔진: EAB 실제 화면 140장에서 화살표·금지 아이콘 quick = 정확(불일치 0), 지도 8장에서 후보·선택 같음, 노드 재생 4가지의 클릭·결과 같음. 지도 한 장(Mac): 금지 항목 582 → 165ms, 노드 후보 334 → 175ms, 노드 선택 898 → 305ms, 지도 한 번 방문(분류 2회 + 선택) 1194 → 633ms. 표준 라이브러리 601개(391개 실행) 통과, 실제 엔진 601개 전부 통과(563초). APK v0.2.18. 미검증: 폰에서의 시간, 금지 아이콘의 실제 화면.
+
+**Files:**
+- Modify: `resource-project/agent/eabmobile/maa/native.py`, `resource-project/agent/eabmobile/maa/node_perception.py`, `resource-project/agent/eabmobile/maa/action.py`, `resource-project/agent/eabmobile/exploration/flow.py`, `resource-project/agent/eabmobile/exploration/runner.py`, `resource-project/agent/eabmobile/game.py`, `resource-project/agent/main.py`, `resource-project/interface.json`, `resource-project/resource/pipeline/exploration.json`, `host-overlay/app/src/main/java/com/aliothmoon/maafw/ui/tasks/EabScriptLauncher.kt`, `README.md`, `tests/test_native_matcher.py`, `tests/test_exploration_perception.py`, `tests/test_flow_timing.py`, `tests/test_node_flow.py`, `tests/test_resources.py`, `tests/test_readme.py`, `tests/maaengine/test_exploration_slice.py`, `tests/maaengine/test_exploration_run.py`, `tests/maaengine/test_native_engine.py`
+- Modify (docs): `docs/SPECIFICATION.md`, `docs/BUILD.md`, `docs/TEST_REPORT.md`, `docs/superpowers/specs/2026-11-27-m1-foundation-design.md`
+
+### Task 52: 차원탐사v2에서 "(불안정)"을 떼다 (v0.2.18, 설계 29)
+
+사용자: "(불안정) 떼도될거같아 잘되네 다시 빌드해서 릴리즈에도 올리고 커밋도 해주라"
+
+**확인.** 사용자가 폰에서 v0.2.18 빌드(`95bc8d3b…`, 이름이 "차원탐사v2(불안정)"이던 것)을 돌려 보고 잘 된다고 했다(2026-11-30).
+
+**바꾼 것.** 이름뿐이다: 인터페이스의 작업·프리셋 라벨 "차원탐사v2", 설명에서 "실험"·"아직 실기기에서 검증하지 못했습니다"를 빼고 "더 빠릅니다"로, 환영 메시지 첫 줄을 "다섯 스크립트 모두 실기기에서 테스트했습니다"로, v2 줄을 다시 쓰고, `ExplorationSliceV2.script`와 로그 줄의 이름을 바꿨다. README의 표·줄도 같이. 숫자 옵션 `ExplorationV2Numbers`의 라벨 "차원탐사v2 수치"는 그대로.
+
+**테스트 먼저.** `tests/test_resources.py`(라벨, 설명, 인터페이스 어디에도 "불안정"이 없음, 첫 줄에 차원탐사v2), `tests/test_readme.py`(표의 다섯 행, "다섯 스크립트 모두 실기기에서 테스트했습니다", README에 "불안정" 없음). 구현 전에 실패하는 것을 보았다.
+
+**다시 빌드.** APK v0.2.18(릴리스·디버그)을 다시 만들고, 사용자가 폰에서 돌려 본 빌드와 에이전트 파일을 견뤘다: 바뀐 것은 `maa/action.py`(스크립트 이름과 로그 줄)과 `interface.json`뿐이다. 표준 라이브러리 601개(391개 실행) 통과, 실제 엔진 601개 전부 통과. main에 커밋·푸시하고 릴리즈 v0.2.18로 올렸다(v0.2.17은 릴리즈가 따로 없었으므로 노트에 펭귄런 개선을 함께 적었다).
+
+**알려 둔 것.** 호스트가 구성을 라벨로 찾으므로, 사용자의 폰에는 옛 이름 "차원탐사v2(불안정)"로 만들어진 구성이 하나 남는다(지워도 된다).
+
+**Files:**
+- Modify: `resource-project/interface.json`, `resource-project/agent/eabmobile/maa/action.py`, `README.md`, `tests/test_resources.py`, `tests/test_readme.py`, `tests/maaengine/test_exploration_slice.py`
+- Modify (docs): `docs/SPECIFICATION.md`, `docs/BUILD.md`, `docs/TEST_REPORT.md`, `docs/superpowers/specs/2026-11-27-m1-foundation-design.md`

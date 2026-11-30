@@ -28,9 +28,10 @@ class ExplorationRunner(FlowRunner):
     """`perception` is the node observer and `recruit_perception` the recruitment observer (EAB keeps two)."""
 
     def __init__(self, settings, device: Device, perception, recruit_perception, journal: Journal, clock: Clock,
-                 status=None, timings=None, recruit_config=None, node_config=None, rng=None):
+                 status=None, timings=None, recruit_config=None, node_config=None, rng=None, overlap=False):
         super().__init__(device, perception, journal, clock,
-                         status or RunStatus(session=uuid.uuid4().hex[:12], kind='exploration'), timings, recruit_perception)
+                         status or RunStatus(session=uuid.uuid4().hex[:12], kind='exploration'), timings, recruit_perception,
+                         overlap)
         self.settings = settings
         self.recruit_config, self.node_config = recruit_config or recruitment_layout(), node_config or node_layout()
         self.rng = rng

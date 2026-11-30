@@ -14,6 +14,7 @@ try:
     import harness
     from eabmobile.maa import matching
     from eabmobile.maa.native import NativeMatcher
+    from eabmobile.exploration.errors import RecognitionPending
     from eabmobile.maa.node_perception import NodePerception
     from eabmobile.maa.recruitment_perception import RecruitmentPerception
     from maa.toolkit import Toolkit
@@ -243,6 +244,81 @@ class TheRecruitmentReadsTheSame(unittest.TestCase):
         self.assertEqual(left, 0)
         self.assertFalse(self.matcher.failed)
         self.assertGreater(self.matcher.questions, compared)
+
+
+
+@unittest.skipUnless(np is not None and WHY is None, WHY or 'numpy and the framework required')
+class TheQuickWayPlaysTheSame(unittest.TestCase):
+    """v0.2.18, the script 차원탐사v2: the map's searches asked the quick way (half resolution first, then the windows)
+    give what the whole region gives — on a good part of the recorded screens for the forbidden items, on every
+    recorded map for the candidates and the choice, and in EAB's node replays."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not harness._initialised:
+            Toolkit.init_option(str(ROOT / 'upstream' / 'engine-test-user'))
+            harness._initialised = True
+        if not CHECKOUT or not (Path(CHECKOUT) / 'images/chaos/node_progression/raw').is_dir():
+            raise unittest.SkipTest('EAB_CHECKOUT needed for the raw screens')
+        cls.engine, cls.matcher = bound_matcher()
+
+    @classmethod
+    def tearDownClass(cls):
+        import test_exploration_run as T
+        T.Replay.matcher = T.Replay.quick = None
+
+    @staticmethod
+    def outcome(call):
+        """What `call` returns, or the kind of exception it raises."""
+        try:
+            return call()
+        except (RecognitionPending, RuntimeError) as exc:
+            return type(exc).__name__
+
+    def test_on_the_recorded_screens_the_map_s_searches_read_the_same(self):
+        """The forbidden items on the maps, the loot, shop and boss screens and every tenth screen: their fifteen
+        whole-screen searches are the slow side here, the exact way's. (The audit of v0.2.18 compared them, and the
+        arrows, on all 140 screens: no difference.) The candidates and the choice on every recorded map."""
+        halves = self.matcher.halves; screens = checked = maps = 0
+        paths = sorted((Path(CHECKOUT) / 'images/chaos/node_progression/raw').rglob('*.png'))
+        for index, path in enumerate(paths):
+            with Image.open(path) as image:
+                array = np.asarray(image.convert('RGB'))[..., ::-1]
+            if array.shape[:2] != (720, 1280):
+                continue
+            screen = np.ascontiguousarray(array); screens += 1; stem = path.stem
+            quick, exact = NodePerception(matcher=self.matcher, quick=True), NodePerception(matcher=self.matcher)
+            names = []
+            if any(word in stem for word in ('map', 'loot', 'shop', 'boss')) or index % 10 == 0:
+                names.append('forbidden'); checked += 1
+            if 'map' in stem:
+                names += ['candidates', 'choose_node']; maps += 1
+            with self.subTest(screen=stem):
+                for name in names:
+                    self.assertEqual(self.outcome(lambda: getattr(quick, name)(screen)), self.outcome(lambda: getattr(exact, name)(screen)), name)
+        self.assertEqual(screens, 140); self.assertGreaterEqual(checked, 30); self.assertGreaterEqual(maps, 8)
+        self.assertGreater(self.matcher.halves, halves); self.assertFalse(self.matcher.failed)
+
+    def test_the_node_replays_play_the_same_the_quick_way(self):
+        import test_exploration_run as T
+        if T.RAW is None:
+            raise unittest.SkipTest('EAB_CHECKOUT needed for the raw screens')
+        halves = self.matcher.halves
+        for name, names in TheNodesPlayTheSame.REPLAYS.items():
+            with self.subTest(replay=name):
+                frames = [T.bgr(T.RAW / f'{n}.png') for n in names]
+                T.Replay.matcher = T.Replay.quick = None
+                plain = T.Replay(frames, buy=False, max_nodes=1)
+                out_plain = plain.play(plain.bot.run())
+                T.Replay.matcher, T.Replay.quick = self.matcher, True
+                quick = T.Replay(frames, buy=False, max_nodes=1)
+                out_quick = quick.play(quick.bot.run())
+                T.Replay.matcher = T.Replay.quick = None
+                self.assertEqual(quick.taps, plain.taps)
+                self.assertEqual(out_quick, out_plain)
+                self.assertEqual(quick.runner.status.summary(), plain.runner.status.summary())
+        self.assertGreater(self.matcher.halves, halves)   # a map was searched the quick way
+        self.assertFalse(self.matcher.failed)
 
 
 if __name__ == '__main__':

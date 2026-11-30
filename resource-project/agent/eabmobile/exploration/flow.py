@@ -42,16 +42,22 @@ class FlowRunner(SessionRunner):
     """One exploration session, on top of the session every script shares. A subclass supplies `_flow()`, the whole
     run as one flow (recruitment, then the nodes), and calls run_flow from its slices."""
 
-    def __init__(self, device: Device, perception, journal, clock: Clock, status=None, timings=None, recruit_perception=None):
+    def __init__(self, device: Device, perception, journal, clock: Clock, status=None, timings=None, recruit_perception=None,
+                 overlap=False):
         super().__init__(device, perception, journal, clock, status, timings or ExplorationTimings())
         self.recruit_perception = recruit_perception   # EAB keeps a recruitment observer and a node observer apart
+        # v0.2.18, the script 차원탐사v2 (overlap): the time spent judging a look counts towards the wait that follows
+        # it, so that two looks are a poll apart in time, not a poll and a judging. What counts as seen does not change.
+        self.overlap = overlap
+        self._judged = 0.0   # seconds spent judging looks since the session began (with overlap)
         self.reads = 0   # the frames the flows have read; a journal record names the one a spend was decided on
         self.wobbles = 0   # values seen once that changed or vanished before the look that would have confirmed them
         self.wobble_phases = {}   # which waits wobbled (the phase without its attempt counter), for the log
         self.reused = 0   # waits that began from two looks already made instead of two new ones
-        # The last three looks at the screen, (seconds slept by then, inputs made by then, what was seen): a wait
-        # that begins right after another, with no input and no sleep in between, judges two of them poll_seconds
-        # apart instead of looking twice more. Time is counted by sleeps only: a clock is not read for this.
+        # The last three looks at the screen, (seconds passed by then without an input, inputs made by then, what was
+        # seen, seconds slept by then): a wait that begins right after another, with no input and no sleep in between,
+        # judges two of them poll_seconds apart instead of looking twice more. Time is counted by sleeps only: a clock
+        # is not read for this — unless the runner overlaps, when the judging of looks counts too (the first number).
         self._looks = deque(maxlen=3)
         self._slept = 0.0
         self._reuse_worth = True   # False once judging an old look cost as much as the poll a reuse would save
@@ -126,7 +132,7 @@ class FlowRunner(SessionRunner):
 
     def _shot(self, image) -> None:
         """A look at what the screen shows now is remembered (the last three are kept)."""
-        self._looks.append((self._slept, self.status.stats.clicks, image))
+        self._looks.append((self._slept + self._judged, self.status.stats.clicks, image, self._slept))
 
     def _wobble(self, phase: str) -> None:
         self.wobbles += 1
@@ -144,7 +150,7 @@ class FlowRunner(SessionRunner):
         by sleeps only, and no clock is read on a wait that cannot reuse. Returns (the value counted so far, or None)."""
         poll = config['poll_seconds']
         looks = [look for look in self._looks if look[1] == self.status.stats.clicks]
-        if not self._reuse_worth or not looks or looks[-1][0] != self._slept:
+        if not self._reuse_worth or not looks or looks[-1][3] != self._slept:
             return None, 0
         # the latest look a poll or more before the newest one (slept seconds are sums of floats: a hair of slack)
         pair = next(((older[2], looks[-1][2]) for older in reversed(looks[:-1]) if looks[-1][0] - older[0] >= poll - 1e-9), None)
@@ -189,12 +195,17 @@ class FlowRunner(SessionRunner):
         previous, count = (None, 0) if within is not None else self._reused_looks(phase, predicate, config)
         while self.clock.now() < deadline:
             pending = False
+            looked = self.clock.now() if self.overlap else None
             try:
                 value = predicate(self._capture_image())
             except RecognitionPending as exc:
                 value, pending = None, True
                 logger.info('아직 확정되지 않은 관찰 (%s): %s', phase, exc)
             self._guard()
+            # With overlap (v0.2.18) the look was taken at `looked`: what the wait still owes is the poll or the idle
+            # less the time spent judging it, and that time counts towards the distance between two looks.
+            judged = max(0.0, self.clock.now() - looked) if self.overlap else 0.0
+            self._judged += judged
             if value is not None:
                 if value == previous:
                     count += 1
@@ -210,7 +221,7 @@ class FlowRunner(SessionRunner):
                     self._wobble(phase)
                 previous, count = None, 0
             yield POLL
-            self._sleep(poll if value is not None or pending else idle)
+            self._sleep(max(0.0, (poll if value is not None or pending else idle) - judged))
         raise RecognitionTimeout(f'{phase}: 대기 시간 초과. 화면 또는 대상 영웅을 확인해 주세요.')
 
     def _tap(self, bounds, config):

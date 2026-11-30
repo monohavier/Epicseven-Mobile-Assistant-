@@ -196,6 +196,61 @@ class ReusingLooks(unittest.TestCase):
 
 
 @unittest.skipUnless(WHY is None,WHY)
+class OverlappingTheWait(unittest.TestCase):
+    """v0.2.18, the script 차원탐사v2. A runner made with overlap=True counts the time spent judging a look towards the
+    wait that follows it: the look that confirms a value comes `poll_seconds` after the first look was taken, not
+    after it was judged, and while nothing is seen the next look comes `idle_seconds` after the last one. What counts
+    as seen is EAB's rule still — the same value on two frames at least `poll_seconds` apart — and two waits in a
+    row still share their looks. A runner made without it sleeps as before (the classes above)."""
+
+    def rig(self, images, cost, every=False):
+        """Judging a look takes `cost` seconds — for every look, or only for one that sees something."""
+        self.runner,self.bot,self.device,self.clock=make(node=dict(NODE,poll_seconds=.5,timeout_seconds=30),step=0,overlap=True)
+        self.sleeps=recording(self.runner); source=iter(images); real=self.device.capture; self.at=[]
+        def capture():
+            frame=real(); self.at.append(self.clock.t)
+            return Frame(frame.seq,frame.captured_at,frame.width,frame.height,next(source))
+        self.device.capture=capture
+        def key(screen):
+            seen=screen in ('a','b')
+            if seen or every: self.clock.sleep(cost)
+            return (screen,) if seen else None
+        self.key=key
+
+    def test_the_confirming_look_comes_a_poll_after_the_first_was_taken_not_after_it_was_judged(self):
+        self.rig(['x','a','a'],.3)
+        self.assertEqual(run_flow(self.runner._wait('단계',self.key,self.bot.config)),('a',))
+        self.assertEqual([round(s,6) for s in self.sleeps],[0.2,0.2])   # nothing seen: the idle wait; seen and judged in 0.3 s: 0.2 s more makes the poll
+        self.assertAlmostEqual(self.at[2]-self.at[1],.5)   # the two looks that count are a poll apart, as EAB's rule asks
+
+    def test_a_look_that_takes_longer_than_the_poll_to_judge_is_followed_at_once(self):
+        self.rig(['x','a','a'],.8)
+        self.assertEqual(run_flow(self.runner._wait('단계',self.key,self.bot.config)),('a',))
+        self.assertEqual([round(s,6) for s in self.sleeps],[0.2,0.0])
+        self.assertAlmostEqual(self.at[2]-self.at[1],.8)   # a poll and more apart
+
+    def test_while_nothing_is_seen_the_time_judging_takes_counts_towards_the_next_look(self):
+        self.rig(['x','x','a','a'],.15,every=True)
+        self.assertEqual(run_flow(self.runner._wait('단계',self.key,self.bot.config)),('a',))
+        self.assertEqual([round(s,6) for s in self.sleeps],[0.05,0.05,0.35])
+        self.assertAlmostEqual(self.at[1]-self.at[0],.2); self.assertAlmostEqual(self.at[2]-self.at[1],.2)   # the idle pace
+        self.assertAlmostEqual(self.at[3]-self.at[2],.5)
+
+    def test_two_waits_in_a_row_still_share_their_looks(self):
+        self.rig(['x','a','a','a'],.1)
+        self.assertEqual(run_flow(self.runner._wait('첫 확인',self.key,self.bot.config)),('a',))
+        self.assertEqual(run_flow(self.runner._wait('바로 뒤의 확인',lambda screen:(screen,'b') if screen=='a' else None,self.bot.config)),('a','b'))
+        self.assertEqual([round(s,6) for s in self.sleeps],[0.2,0.4])   # the second wait slept nothing
+        self.assertEqual((self.device.captures,self.runner.reused),(4,1))
+
+    def test_a_value_seen_once_and_lost_is_still_not_taken(self):
+        """A screen that shows the value for less than a poll is not stable, judged fast or slow."""
+        self.rig(['x','a','b','b','b'],.4)
+        self.assertEqual(run_flow(self.runner._wait('단계',self.key,self.bot.config)),('b',))
+        self.assertEqual(self.runner.wobbles,1)
+
+
+@unittest.skipUnless(WHY is None,WHY)
 class WhatTheLogSays(unittest.TestCase):
     def test_the_log_says_where_a_node_s_time_went(self):
         """Once a node is done: its time, how many readings and how long they took to judge, how long was waited, the

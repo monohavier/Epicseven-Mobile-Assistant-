@@ -21,6 +21,7 @@ import hashlib
 import json
 import re
 from collections import OrderedDict
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -87,7 +88,7 @@ class NodePerception:
     """EAB's NodeObserver. `ocr` is a reader with `line(image) -> (text, score) or None` (one line, recognition
     only) for the three numbers EAB reads; without one no number is read."""
 
-    def __init__(self, data=DATA, layout=NODE_LAYOUT, recruit_layout=RECRUIT_LAYOUT, ocr=None, matcher=None):
+    def __init__(self, data=DATA, layout=NODE_LAYOUT, recruit_layout=RECRUIT_LAYOUT, ocr=None, matcher=None, quick=False):
         self.config = json.loads(Path(layout).read_text(encoding='utf-8'))
         self.templates = load_templates(data, 'n_')
         self.blocked = [(name, pair[0]) for name, pair in sorted(load_templates(data, 'blocked_').items())]
@@ -95,6 +96,8 @@ class NodePerception:
         self.outline = menu_outline()
         self.ocr = ocr
         self.matcher = matcher   # a NativeMatcher: every search is asked of it first (None: NumPy alone)
+        self._quick = bool(quick)   # v0.2.18, the script 차원탐사v2: the map's searches are asked of the matcher the quick way
+        self._asking_quick = False
         self._frame, self._found = None, {}  # the frame last read, and what each lookup found on it
         self.remembered = 0   # lookups answered from what their region showed before
         self._seen = OrderedDict()   # a search or a reading -> [(what its region showed, what it answered, the frame it was answered on), ...]
@@ -233,6 +236,17 @@ class NodePerception:
                 self._template_digests.popitem(last=False)
         return made[1]
 
+    @contextmanager
+    def _quickly(self):
+        """Within it, the searches are asked the quick way when the observer was made for the script 차원탐사v2: the
+        node markers and the forbidden items on a map or a loot screen, and only they (the module docstring of
+        maa/native.py says what the quick way assumes)."""
+        previous, self._asking_quick = self._asking_quick, self._quick   # one may lie inside another: the candidates inside the choice
+        try:
+            yield
+        finally:
+            self._asking_quick = previous
+
     def _matches(self, screen, pair, region, threshold=.9, max_error=.055):
         """The search, or what the same search found on a region that showed the same pixels (or nearly: see _reviser).
         Kept per template, mask, region, threshold and colour error; a search that cannot hold its template is
@@ -242,12 +256,13 @@ class NodePerception:
             return matches(screen, template, mask, region, threshold, max_error)
         self._reading(screen)
         region = tuple(int(value) for value in region)
-        key = ('search', self._digest_of(template), None if mask is None else self._digest_of(mask), region, threshold, max_error)
+        quick = self._asking_quick and self.matcher is not None
+        key = ('search', self._digest_of(template), None if mask is None else self._digest_of(mask), region, threshold, max_error, quick)
         shown = self._shown(screen, region)
         big = self.matcher is None and region[2] * region[3] >= REVISED_AREA   # with a matcher a big region is cheap to ask again
         def whole():
             if self.matcher is not None:
-                asked = self.matcher.search(screen, template, mask, region, threshold, max_error)
+                asked = self.matcher.search(screen, template, mask, region, threshold, max_error, quick)
                 if asked is not None:
                     return list(asked)
             if not big:
@@ -1054,23 +1069,26 @@ class NodePerception:
         """Every forbidden item on the screen as (name, bounds). Shop icons are smaller than the loot-card
         references: that footprint is searched only inside a verified display."""
         found = []
-        shop_display = bool(self.all(screen, 'shop_frame') and self.all(screen, 'shop_display_base'))
-        for name, template in self.blocked:
-            searches = [(scale, [0, 0, 1280, 720]) for scale in (1., .85, .9, .8, 1.1)]
-            if shop_display:
-                searches.append((64 / max(template.shape[:2]), [380, 80, 780, 520]))
-            for scale, region in searches:
-                scaled = self._scaled_pixels.get(('forbidden', name, scale))
-                if scaled is None:
-                    scaled = self._scaled_pixels[('forbidden', name, scale)] = resized(template, scale)
-                for bounds in self._matches(screen, (scaled, None), region, .88, .18):
-                    x, y, w, h = bounds
-                    if not any(old_name == name and abs(ox + ow / 2 - x - w / 2) < max(w, ow) / 2
-                               and abs(oy + oh / 2 - y - h / 2) < max(h, oh) / 2 for old_name, (ox, oy, ow, oh) in found):
-                        found.append((name, bounds))
+        with self._quickly():
+            shop_display = bool(self.all(screen, 'shop_frame') and self.all(screen, 'shop_display_base'))
+            for name, template in self.blocked:
+                searches = [(scale, [0, 0, 1280, 720]) for scale in (1., .85, .9, .8, 1.1)]
+                if shop_display:
+                    searches.append((64 / max(template.shape[:2]), [380, 80, 780, 520]))
+                for scale, region in searches:
+                    scaled = self._scaled_pixels.get(('forbidden', name, scale))
+                    if scaled is None:
+                        scaled = self._scaled_pixels[('forbidden', name, scale)] = resized(template, scale)
+                    for bounds in self._matches(screen, (scaled, None), region, .88, .18):
+                        x, y, w, h = bounds
+                        if not any(old_name == name and abs(ox + ow / 2 - x - w / 2) < max(w, ow) / 2
+                                   and abs(oy + oh / 2 - y - h / 2) < max(h, oh) / 2 for old_name, (ox, oy, ow, oh) in found):
+                            found.append((name, bounds))
         return found
 
     def arrows(self, screen):
+        # Not asked the quick way: the arrows are 23 pixels wide, and their half look leaves as many small questions to
+        # check as it saves (measured: 97 ms either way on EAB's maps).
         arrows = list(self.all(screen, 'arrow'))
         for bounds in self.all(screen, 'arrow_boss'):
             if not any(abs(bounds[0] - old[0]) < 15 and abs(bounds[1] - old[1]) < 15 for old in arrows):
@@ -1091,7 +1109,8 @@ class NodePerception:
 
     def candidates(self, screen):
         arrows = self.arrows(screen)
-        nodes = [(name, bounds) for name in self.config['priority'] + ['boss'] for bounds in self.all(screen, 'node_' + name)]
+        with self._quickly():
+            nodes = [(name, bounds) for name in self.config['priority'] + ['boss'] for bounds in self.all(screen, 'node_' + name)]
         return self._pair_candidates(arrows, nodes)
 
     def choose_node(self, screen):

@@ -6,7 +6,7 @@ from typing import Optional
 # because the ONE store and Galaxy Store builds use different names.
 PREFERRED_GAME_PACKAGES = ('com.stove.epic7.google',)
 GAME_PACKAGE_HINTS = ('epic7', 'epicseven')
-GAME_NODES = ('LaunchEpicSeven', 'SecretShopLaunch', 'PenguinLaunch')
+GAME_NODES = ('LaunchEpicSeven', 'SecretShopLaunch', 'PenguinLaunch', 'ExplorationLaunch', 'ExplorationV2Launch')
 
 
 def installed_game_package(list_output: str) -> Optional[str]:

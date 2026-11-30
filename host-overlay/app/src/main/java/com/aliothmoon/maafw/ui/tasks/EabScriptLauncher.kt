@@ -34,7 +34,7 @@ import com.aliothmoon.maafw.theme.MaaDesignTokens
  * 설정이 있는 스크립트에는 옵션 버튼을 둔다. 누르면 그 스크립트의 구성을 활성화하고
  * [onOptions] 로 호스트의 옵션 편집 창을 요청한다. 순서는 "옵션을 정하고 실행"이다.
  */
-private val SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration")
+private val SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration", "ScriptExplorationV2")
 @Composable
 fun EabScriptLauncher(
     state: SessionUiState,

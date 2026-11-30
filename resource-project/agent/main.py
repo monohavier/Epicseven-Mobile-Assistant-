@@ -29,7 +29,7 @@ def main():
     from maa.agent.agent_server import AgentServer
     from maa.custom_action import CustomAction
     from maa.toolkit import Toolkit
-    from eabmobile.maa.action import EnterLobby, ExplorationSlice, GamePrepare, PenguinSlice, SecretShopSlice, ShopNavigate
+    from eabmobile.maa.action import EnterLobby, ExplorationSlice, ExplorationSliceV2, GamePrepare, PenguinSlice, SecretShopSlice, ShopNavigate
     @AgentServer.custom_action('EabPrototypeSmoke')
     class Smoke(CustomAction):
         def run(self, context, argv):
@@ -43,6 +43,7 @@ def main():
     AgentServer.register_custom_action('SecretShopSlice',SecretShopSlice())
     AgentServer.register_custom_action('PenguinSlice',PenguinSlice())
     AgentServer.register_custom_action('ExplorationSlice',ExplorationSlice())
+    AgentServer.register_custom_action('ExplorationSliceV2',ExplorationSliceV2())
     Toolkit.init_option('./')
     configure_logging()
     if AgentServer.start_up(sys.argv[-1]) is False: raise SystemExit('AgentServer failed')

@@ -98,14 +98,15 @@ RECRUIT={'timeout_seconds':.01,'poll_seconds':0,'stable_frames':2,'filter_settle
 PARTY=[{'id':'shadow_rose','name':'그림자 로제'},{'id':'wukong','name':'오공'},{'id':'destina','name':'데스티나'},{'id':'jenua','name':'제뉴아'}]
 
 
-def make(perception=None, recruit_perception=None, node=NODE, step=0.001, settings=None):
+def make(perception=None, recruit_perception=None, node=NODE, step=0.001, settings=None, overlap=False):
     """A runner with Mock observers (as EAB's scripted tests), its round's flows, the device and the clock."""
     perception=perception or Mock()
     recruit_perception=recruit_perception or Mock()
     recruit_perception.heroes=PARTY
     device, clock = FakeDevice(), FakeClock(step)
     runner=ExplorationRunner(settings or ExplorationSettings(),device,perception,recruit_perception,
-                             Journal(Path(tempfile.mkdtemp())/'journal.jsonl'),clock,node_config=dict(node),recruit_config=dict(RECRUIT))
+                             Journal(Path(tempfile.mkdtemp())/'journal.jsonl'),clock,node_config=dict(node),recruit_config=dict(RECRUIT),
+                             overlap=overlap)
     runner._new_round()
     return runner, runner.nodes, device, clock
 

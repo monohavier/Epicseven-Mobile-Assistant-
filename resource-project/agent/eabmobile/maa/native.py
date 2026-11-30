@@ -41,6 +41,19 @@ The recruitment observer's searches (matching.find_unique, find_best, find_portr
 whole screen for the theme card) are answered the same way from the same peaks; each returns CANNOT where NumPy
 must decide.
 
+The quick way (v0.2.18, the script 차원탐사v2; design 29). A whole-screen search costs what its area costs —
+30 to 40 ms on a Mac whatever the template — and choosing a node makes 24 of them. Asked the quick way (search and
+peaks with quick=True, which the node observer does for the map's searches alone), a region of QUICK_AREA pixels
+or more is not asked at full resolution (the node observer asks it so for the node markers and the forbidden items;
+the arrows, 23 pixels wide, gain nothing there and stay exact). It is asked once at half resolution, the region reduced to the mean of
+every 2x2 block and the template likewise (half_of), which costs a quarter; every place that scores HALF_KEEP
+there is looked at again at full resolution in a window of the template and HALF_REACH pixels about twice its
+place; and what reaches the threshold in a window is what the whole region's list would have held, so the band
+procedure goes on from there exactly as before. The way rests on one assumption, that a place at or above the
+threshold scores HALF_KEEP at half resolution nearby. Measured on the 140 recorded EAB screens: every one of the
+104 such places of the node markers and arrows did, the lowest 0.89; templates of lettering score lower there
+(0.75 to 0.78) and are not asked the quick way. A masked template is never: a mask at half size is not EAB's.
+
 Where it may run. On the Android emulator of an Apple Mac the framework's OpenCV (in the host app's process)
 chooses SVE instructions the machine does not execute: the first template match kills the process with SIGILL (seen
 there in the app's service process). So no template is asked of it where /proc/cpuinfo tells Apple's implementer
@@ -66,8 +79,22 @@ CACHE = 'eabmobile-cache'  # under the resource's image folder: the templates as
 LIMIT = 100  # EAB takes at most this many peaks of a map
 BAND_AREA = 60_000  # a region at least this big (pixels) is asked by bands, not again whole after every peak
 REPORT = 200  # after this many questions the log says what a question costs on this device
+QUICK_AREA = 300_000  # the quick way is for regions at least this big (pixels): the whole-screen searches of the map
+HALF_KEEP = 0.7  # what a place must score at half resolution to be looked at again at full resolution
+HALF_REACH = 6  # the full-resolution place lies within this many pixels of twice the half-resolution one
 
 logger = logging.getLogger('eabmobile')
+
+
+def half_of(image):
+    """The image reduced to the mean of every 2x2 block, in whole units; an odd last row or column is left out."""
+    height, width = image.shape[:2]
+    height, width = height - height % 2, width - width % 2
+    blocks = image[0:height:2, 0:width:2].astype(np.uint16)
+    blocks += image[1:height:2, 0:width:2]
+    blocks += image[0:height:2, 1:width:2]
+    blocks += image[1:height:2, 1:width:2]
+    return (blocks >> 2).astype(np.uint8)
 
 
 def cpu_implementer(text):
@@ -156,15 +183,18 @@ class NativeMatcher:
         self._ask = ask
         self._recognize = None   # the task context's run_recognition_direct: the framework in the host app
         self._names = {}   # (template, mask) digest -> the PNG the framework knows it by
+        self._half = (None, None, {})   # the screen last asked the quick way about: it, its half, and its half crops by region
+        self._small = {}   # each template's half by the template's array (held, so an id is not reused)
         self.failed = ask is None and directory is None
         self.questions = 0
         self.seconds = 0.0
+        self.halves = 0   # questions asked at half resolution (the quick way)
 
     def bind(self, recognize):
         """Each call of the host arrives with a new context: the recognizer follows it, as the OCR reader does."""
         self._recognize = recognize
 
-    def peaks(self, screen, template, mask, region, threshold, limit=LIMIT):
+    def peaks(self, screen, template, mask, region, threshold, limit=LIMIT, quick=False):
         """EAB's peaks of `template` over `region` as (score, x, y): at or above the threshold, the highest first, each
         outside the half-template box of every one before it, at most `limit`; the colour is not looked at. CANNOT
         where the framework's answer is not EAB's: a masked template whose shape reaches the threshold where its
@@ -176,14 +206,17 @@ class NativeMatcher:
         if mask is not None and (h, w) == (th, tw):
             return CANNOT
         if w * h >= BAND_AREA:
-            return self._bands(screen, template, mask, x, y, w, h, threshold, limit)
+            return self._bands(screen, template, mask, x, y, w, h, threshold, limit,
+                               quick and mask is None and w * h >= QUICK_AREA)
         return self._peaks(screen, template, mask, [(x, y, w - tw + 1, h - th + 1)], threshold, limit)
 
-    def search(self, screen, template, mask, region, threshold=.9, max_error=.055):
+    def search(self, screen, template, mask, region, threshold=.9, max_error=.055, quick=False):
         """EAB NodeObserver.matches (matching.matches): the boxes (x, y, tw, th) of `region` where `template` is found,
         the highest first; a peak whose colour error is over max_error is not found. None, not CANNOT, where NumPy
-        must decide (the node observer's convention)."""
-        peaks = self.peaks(screen, template, mask, region, threshold)
+        must decide (the node observer's convention). With quick, a region of QUICK_AREA pixels or more and an
+        unmasked template are asked the quick way (the module's docstring); the answer is EAB's where the half look
+        does not miss a place, which it did not on the recorded screens."""
+        peaks = self.peaks(screen, template, mask, region, threshold, quick=quick)
         if peaks is CANNOT:
             return None
         th, tw = template.shape[:2]
@@ -283,7 +316,7 @@ class NativeMatcher:
         th, tw = template.shape[:2]
         return x < 0 or y < 0 or x + w > width or y + h > height or w < tw or h < th
 
-    def _bands(self, screen, template, mask, x, y, w, h, threshold, limit):
+    def _bands(self, screen, template, mask, x, y, w, h, threshold, limit, quick=False):
         """EAB's peaks of a region too big to be asked again whole for every peak of it (exact, by the shapes of the two
         suppressions: the framework's reaches 0.8 of a template in a band of its own keeping, EAB's box half a template).
 
@@ -312,9 +345,14 @@ class NativeMatcher:
             return bx - half_x, by - half_y, tw, th
 
         listed = {}   # (x, y) relative to the region -> score: every place at or above the threshold asked for so far
-        todo = [(0, 0, right, bottom)]
-        asked = set()
+        todo, asked = [], set()
         try:
+            if quick:   # the quick way: the region's list is read from the windows of the half look instead of one whole question
+                for score, bx, by in self._quick_places(screen, template, x, y, w, h, threshold, right, bottom):
+                    listed[bx, by] = score
+                    todo += clipped(_without([(bx - reach_x, by - reach_y, 2 * reach_x + 1, 2 * reach_y + 1)], box(bx, by)))
+            else:
+                todo = [(0, 0, right, bottom)]
             while todo:
                 px, py, pw, ph = todo.pop()
                 if (px, py, pw, ph) in asked:
@@ -357,6 +395,45 @@ class NativeMatcher:
                                    for bx, by in taken):
             return CANNOT
         return [(listed[bx, by], x + bx, y + by) for bx, by in taken]
+    def _quick_places(self, screen, template, x, y, w, h, threshold, right, bottom):
+        """(score, x, y) relative to the region of every place at or above the threshold the quick way finds. The region
+        at half resolution is asked once with the template at half resolution; about twice every place that scores
+        HALF_KEEP there, a window of the template and HALF_REACH pixels is asked at full resolution. What the half
+        look does not score HALF_KEEP is not found: the way's one assumption."""
+        th, tw = template.shape[:2]
+        crop = self._half_crop(screen, (x, y, w, h))
+        self.halves += 1
+        found = {}
+        for score, cx, cy in self._results(crop, self._small_of(template), None, (0, 0, crop.shape[1], crop.shape[0]), HALF_KEEP):
+            if score < HALF_KEEP:
+                continue
+            bx = min(max(0, 2 * (x // 2 + cx) - x - HALF_REACH), max(0, right - 1 - 2 * HALF_REACH))
+            by = min(max(0, 2 * (y // 2 + cy) - y - HALF_REACH), max(0, bottom - 1 - 2 * HALF_REACH))
+            for found_score, ax, ay in self._results(screen, template, None, (x + bx, y + by, tw + 2 * HALF_REACH, th + 2 * HALF_REACH), threshold):
+                if found_score >= threshold:
+                    found[ax - x, ay - y] = found_score
+        return [(score, bx, by) for (bx, by), score in found.items()]
+
+    def _half_crop(self, screen, region):
+        """The region of the screen at half resolution: the screen's half is made once while it is the screen asked
+        about, and each region's crop of it once."""
+        if self._half[0] is not screen:
+            self._half = (screen, half_of(screen), {})
+        x, y, w, h = region
+        box = (x // 2, y // 2, (x + w) // 2, (y + h) // 2)
+        crop = self._half[2].get(box)
+        if crop is None:
+            small = self._half[1]
+            crop = self._half[2][box] = np.ascontiguousarray(small[box[1]:box[3], box[0]:box[2]])
+        return crop
+
+    def _small_of(self, template):
+        """The template at half resolution, made once."""
+        kept = self._small.get(id(template))
+        if kept is None or kept[0] is not template:
+            kept = self._small[id(template)] = (template, half_of(template))
+        return kept[1]
+
     def _peaks(self, screen, template, mask, pieces, threshold, limit):
         """EAB's peaks among the positions of `pieces` (rectangles of positions): the best of them all is the first,
         then the best of what is left once its box is taken out, and so on. CANNOT where the framework cannot be

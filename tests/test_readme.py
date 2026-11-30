@@ -42,6 +42,19 @@ class Readme(unittest.TestCase):
         self.assertIn('펭귄 둥지', README)
         self.assertIn('탐사 시작 화면', README)
 
+    def test_the_v2_script_is_listed_as_the_faster_exploration_among_the_tested_scripts(self):
+        """v0.2.18. 차원탐사v2 is the exploration made faster in its node finding and its waits; the README says so and
+        where it starts (the exploration's own screen), counts it among the scripts tested on a real device, and no
+        longer calls it unstable (the user ran it and had the word taken off)."""
+        rows = [line for line in self.lines() if line.startswith('| **')]
+        self.assertEqual([row.split('|')[1].strip().strip('*') for row in rows],
+                         ['게임 실행', '비밀상점 자동 구매', '펭귄런', '차원탐사', '차원탐사v2'])
+        row = rows[-1]
+        self.assertIn('탐사 시작 화면', row); self.assertIn('11개', row)
+        self.assertTrue(any(line.startswith('- **차원탐사v2**') and '더 빠' in line for line in self.lines()))
+        self.assertIn('다섯 스크립트 모두 **실기기에서 테스트했습니다**', README)
+        self.assertNotIn('불안정', README)
+
 
 class License(unittest.TestCase):
     """The license check of 2026-11-29: EAB is GPL-3.0-only, MaaFramework LGPL-3.0, the host MaaFwApp AGPL-3.0. The

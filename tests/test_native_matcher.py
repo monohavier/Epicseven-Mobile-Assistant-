@@ -7,7 +7,7 @@ sys.path.insert(0, str(ROOT / 'resource-project' / 'agent'))
 try:
     import numpy as np
     from eabmobile.maa import cv, matching
-    from eabmobile.maa.native import BAND_AREA, CANNOT, NATIVE, NUMPY, NativeMatcher, cpu_implementer, decides
+    from eabmobile.maa.native import BAND_AREA, CANNOT, HALF_KEEP, HALF_REACH, NATIVE, NUMPY, QUICK_AREA, NativeMatcher, cpu_implementer, decides, half_of
     WHY = None
 except ImportError as exc:
     np = None
@@ -402,6 +402,111 @@ class WhereItRuns(unittest.TestCase):
         stand = StandIn(); frame = screen()
         template = frame[630:684, 500:712].copy()
         self.assertEqual(matcher_with(stand).search(frame, template, None, (400, 600, 400, 100), .9, .055), [(500, 630, 212, 54)])
+
+
+class Recording(StandIn):
+    """A stand-in that keeps every question: the image, the template's size, the rectangle, the threshold."""
+
+    def __init__(self):
+        super().__init__()
+        self.log = []
+
+    def ask(self, frame, template, mask, rect, threshold):
+        self.log.append((frame, template.shape[:2], tuple(rect), threshold))
+        return super().ask(frame, template, mask, rect, threshold)
+
+
+@unittest.skipUnless(np is not None, WHY or 'numpy required')
+class TheQuickWay(unittest.TestCase):
+    """v0.2.18, the script 차원탐사v2. A search asked the quick way over a region of QUICK_AREA pixels or more does not ask
+    the whole region at full resolution. It asks it once at half resolution — the region reduced to the mean of every
+    2x2 block, the template likewise — and looks again at full resolution, in a window of the template and HALF_REACH
+    pixels about twice every place that scored HALF_KEEP there. What reaches the threshold in a window seeds the band
+    procedure, as the whole region's list does otherwise; the rest is the same. What the half look does not score
+    HALF_KEEP is not found: the way's one assumption, measured on EAB's screens by the engine tests. Masked templates
+    and smaller regions are asked as before."""
+
+    def setUp(self):
+        self.background = screen()   # a real victory screen
+        self.template = screen('english_entry_20261024', 'map')[257:337, 790:870].copy()   # the map's battle node icon, 80x80
+        self.places = [(790, 257), (190, 310), (1090, 467)]
+
+    def frame(self):
+        frame = self.background.copy()
+        for x, y in self.places:
+            frame[y:y + 80, x:x + 80] = self.template
+        return frame
+
+    def test_the_region_is_asked_at_half_resolution_and_each_place_read_again_at_full(self):
+        frame = self.frame(); stand = Recording(); matcher = matcher_with(stand)
+        found = matcher.search(frame, self.template, None, (0, 0, 1280, 720), .9, .055, quick=True)
+        self.assertEqual(found, matcher_with(Recording()).search(frame, self.template, None, (0, 0, 1280, 720), .9, .055))
+        self.assertEqual(sorted(map(tuple, found)), sorted(map(tuple, matching.matches(frame, self.template, None, (0, 0, 1280, 720), .9, .055))))
+        half = stand.log[0]
+        self.assertEqual((half[0].shape[:2], half[1], half[2], half[3]), ((360, 640), (40, 40), (0, 0, 640, 360), HALF_KEEP))
+        windows = [call[2] for call in stand.log[1:] if call[0].shape[:2] == (720, 1280) and call[1] == (80, 80) and call[2][2:] == (92, 92)]
+        self.assertEqual(len(windows), 3, stand.log)
+        for x, y in self.places:   # a window holds the template and HALF_REACH pixels about where the place is
+            self.assertTrue(any(wx <= x <= wx + 2 * HALF_REACH and wy <= y <= wy + 2 * HALF_REACH for wx, wy, _, _ in windows), (x, y, windows))
+        self.assertFalse(any(call[2] == (0, 0, 1280, 720) for call in stand.log))   # never the whole region at full resolution
+
+    def test_two_peaks_the_half_look_merges_are_both_found_by_the_band(self):
+        """Two places 0.6 of a template apart are two peaks for EAB. At half resolution the higher hides the lower from
+        the framework's suppression (as at full): the window reads the higher, its band finds the lower."""
+        full_peaks, half_peaks = [(300, 300, .99), (348, 300, .95)], [(150, 150, .95), (174, 150, .93)]
+        def maps(template, rect):
+            x, y, w, h = rect; th, tw = template.shape[:2]
+            scores = np.zeros((h - th + 1, w - tw + 1))
+            for px, py, score in (full_peaks if tw == 80 else half_peaks):
+                if x <= px < x + w - tw + 1 and y <= py < y + h - th + 1:
+                    scores[py - y, px - x] = score
+            return scores
+        stand = Recording(); stand.maps = maps
+        template = np.zeros((80, 80, 3), np.uint8)
+        self.assertEqual(matcher_with(stand).peaks(self.background, template, None, (0, 0, 1280, 720), .9, quick=True), [(0.99, 300, 300), (0.95, 348, 300)])
+
+    def test_what_the_half_look_does_not_score_the_keep_is_not_looked_at_again(self):
+        full_peaks, half_peaks = [(300, 300, .99)], [(150, 150, .6)]
+        def maps(template, rect):
+            x, y, w, h = rect; th, tw = template.shape[:2]
+            scores = np.zeros((h - th + 1, w - tw + 1))
+            for px, py, score in (full_peaks if tw == 80 else half_peaks):
+                if x <= px < x + w - tw + 1 and y <= py < y + h - th + 1:
+                    scores[py - y, px - x] = score
+            return scores
+        stand = Recording(); stand.maps = maps
+        template = np.zeros((80, 80, 3), np.uint8)
+        self.assertEqual(matcher_with(stand).peaks(self.background, template, None, (0, 0, 1280, 720), .9, quick=True), [])
+        self.assertEqual([(call[0].shape[:2], call[1]) for call in stand.log], [((360, 640), (40, 40))])
+
+    def test_a_masked_template_and_a_smaller_region_are_asked_as_before(self):
+        frame = self.frame()
+        quick, plain = Recording(), Recording()
+        self.assertEqual(matcher_with(quick).search(frame, self.template, None, (0, 0, 600, 400), .9, .055, quick=True),
+                         matcher_with(plain).search(frame, self.template, None, (0, 0, 600, 400), .9, .055))
+        self.assertEqual(quick.log, plain.log)
+        self.assertFalse(any(call[0].shape[:2] != (720, 1280) for call in quick.log))
+        mask = np.full((80, 80), 255, np.uint8); mask[:40] = 0; stand, other = Recording(), Recording()
+        self.assertTrue(matcher_with(stand).search(frame, self.template, mask, (0, 0, 1280, 720), .9, .055, quick=True))
+        self.assertEqual(quick.log, plain.log)
+        self.assertFalse(any(call[0].shape[:2] != (720, 1280) for call in stand.log))
+        self.assertEqual([call[2] for call in stand.log if call[1] == (80, 80) and call[2][2:] == (1280, 720)], [(0, 0, 1280, 720)])
+
+    def test_the_half_image_of_a_screen_is_made_once(self):
+        stand = Recording(); matcher = matcher_with(stand); frame = self.frame()
+        matcher.search(frame, self.template, None, (0, 0, 1280, 720), .9, .055, quick=True)
+        matcher.search(frame, self.template[:, ::-1].copy(), None, (0, 0, 1280, 720), .9, .055, quick=True)
+        halves = [call[0] for call in stand.log if call[0].shape[:2] == (360, 640)]
+        self.assertEqual(len(halves), 2); self.assertIs(halves[0], halves[1])
+        matcher.search(frame.copy(), self.template, None, (0, 0, 1280, 720), .9, .055, quick=True)
+        thirds = [call[0] for call in stand.log if call[0].shape[:2] == (360, 640)]
+        self.assertEqual(len(thirds), 3); self.assertIsNot(thirds[2], halves[0])
+
+    def test_the_half_of_an_image_is_the_mean_of_every_2x2_block(self):
+        image = np.zeros((5, 7, 3), np.uint8); image[0, 0] = 4; image[1, 1] = 8; image[0, 2] = 12
+        self.assertEqual(half_of(image).shape, (2, 3, 3))
+        self.assertEqual(half_of(image)[0, 0].tolist(), [3, 3, 3]); self.assertEqual(half_of(image)[0, 1].tolist(), [3, 3, 3])
+        self.assertEqual(half_of(self.background).shape, (360, 640, 3))
 
 
 if __name__ == '__main__':

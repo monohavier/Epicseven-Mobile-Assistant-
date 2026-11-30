@@ -309,6 +309,34 @@ class Rules(unittest.TestCase):
         map_=frames('english_entry_20261024')['map']; asked.clear()
         self.assertEqual(NodePerception(matcher=NativeMatcher(ask=stand_in)).candidates(map_),NodePerception().candidates(map_))
         self.assertTrue(any(w*h>100000 for x,y,w,h in asked))   # the map's big regions are asked of it too, not revised with NumPy
+    def test_with_the_quick_way_the_map_s_searches_are_asked_of_the_matcher_the_quick_way(self):
+        """v0.2.18 (차원탐사v2). NodePerception(quick=True) asks the matcher for the map's searches — the arrows, the node
+        markers and the forbidden items — with quick=True (a region of QUICK_AREA pixels or more is looked for at half
+        resolution first), and every other search as before; what it reads is the NumPy rule's. Without it nothing is
+        asked the quick way."""
+        from eabmobile.maa import matching
+        from eabmobile.maa.native import NativeMatcher, QUICK_AREA
+        def stand_in(frame, template, mask, rect, threshold):
+            x, y, w, h = rect
+            scores = matching.ncc_map(frame[y:y + h, x:x + w], template, mask) if mask is not None else matching.score_map(frame[y:y + h, x:x + w], template)
+            return [(float(scores[r, c]), x + c, y + r) for r, c in zip(*np.nonzero(scores >= 0.1))]
+        asked=[]
+        class Asked(NativeMatcher):
+            def search(self, screen, template, mask, region, threshold=.9, max_error=.055, quick=False):
+                asked.append((tuple(int(v) for v in region),bool(quick)))
+                return super().search(screen, template, mask, region, threshold, max_error, quick)
+        map_=frames('english_entry_20261024')['map']; plain=NodePerception()
+        arrows=[tuple(plain.config['markers'][name].get('region',[0,0,1280,720])) for name in ('arrow','arrow_boss')]
+        for name,call in (('forbidden',lambda see:see.forbidden(map_)),('candidates',lambda see:see.candidates(map_))):
+            wanted=call(plain)
+            asked.clear(); self.assertEqual(call(NodePerception(matcher=Asked(ask=stand_in),quick=True)),wanted,name)
+            self.assertTrue(wanted or asked,name)
+            self.assertFalse(any(flag and region in arrows for region,flag in asked),name)   # the arrows stay the exact way
+            asked.clear(); self.assertEqual(call(NodePerception(matcher=Asked(ask=stand_in))),wanted,name)
+            self.assertFalse(any(flag for _,flag in asked),name)
+        for call in (lambda see:see.arrows(map_),lambda see:see.classify(map_)):
+            asked.clear(); self.assertEqual(call(NodePerception(matcher=Asked(ask=stand_in),quick=True)),call(plain))
+            self.assertTrue(asked); self.assertFalse(any(flag for _,flag in asked))   # the arrows, and a classification, are asked as before
     def test_candidates_must_pair_every_arrow_with_one_node(self):
         with self.assertRaises(RecognitionPending): self.see._pair_candidates([(500,400,20,20)],[])
 
