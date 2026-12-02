@@ -178,8 +178,11 @@ class NodeProgression(EventHandlers):
                 logger.warning('%s: 화면 인식 재시도 %d/%d (입력 없음)', phase, attempt + 1, attempts)
                 self.r._sleep(config.get('recognition_retry_seconds', 1))
 
-    def _tap(self, bounds):
-        yield from self.r._tap(bounds, self.config)
+    def _tap(self, bounds, *, again=None):
+        if again is None:
+            yield from self.r._tap(bounds, self.config)
+        else:
+            yield from self.r._tap(bounds, self.config, again=again)
 
     def _state(self, phase, allowed):
         """The next screen in `allowed`. A recognition retry never replays a previous screen's coordinates."""
@@ -188,7 +191,7 @@ class NodeProgression(EventHandlers):
             self._verified_noncombat_node = None
         return state
 
-    def _guarded_tap(self, phase, state, marker, *, exiting=False, followups=None, defer_markers=()):
+    def _guarded_tap(self, phase, state, marker, *, exiting=False, followups=None, defer_markers=(), watch=True):
         """Tap `marker` on the screen `state`, once the screen has been seen to be exactly that with the control at
         the same place twice, and no forbidden item on it (a forbidden item stops everything unless the tap is the
         way out). A screen that turned into a follow-up, or still shows a deferred marker, is left to the loop.
@@ -216,7 +219,10 @@ class NodeProgression(EventHandlers):
                     else:
                         logger.info('%s: 닫기 전 화면 전환 확인 (%s → %s), 새 화면 처리', phase, state, bounds[1])
                     return bounds[1]
-                yield from self._tap(bounds)
+                if watch and followups is None:
+                    yield from self._tap(bounds, again=lambda s, b=bounds: ready(s) == b)
+                else:
+                    yield from self._tap(bounds)
                 return None
             self.r._guard()
             logger.warning('%s: 클릭 직전 화면 변경, 입력 없이 재확인', phase)
@@ -278,13 +284,13 @@ class NodeProgression(EventHandlers):
                 after_input()
             sent_at = clock.now()
 
-    def _tap_with_verify(self, bounds, phase, predicate, max_retries=3, wait_seconds=1.2, expected_state=None):
+    def _tap_with_verify(self, bounds, phase, predicate, max_retries=3, wait_seconds=1.2, expected_state=None, again=None):
         """Tap once on a verified screen and wait until `predicate(after, before)` says it took."""
         before = self._capture()
         state = self.classify(before)
         if state is None or (expected_state is not None and state != expected_state):
             raise RecognitionTimeout(f'{phase}: 입력 전 화면 미확인')
-        yield from self._tap(bounds)
+        yield from self._tap(bounds, again=again)
 
         def confirmed(after):
             if self.classify(after) is None:
@@ -331,14 +337,19 @@ class NodeProgression(EventHandlers):
 
     # ---- battle ----------------------------------------------------------------------------------------------
     def battle(self):
-        """Wait for the battle to end by itself. Auto is switched on at most once, when nothing has progressed
-        for `initial_stall_seconds` and the portraits show no auto controls; it is never switched on again.
-        `battle_stall_seconds` without progress, or `battle_timeout_seconds` in all, end the run."""
+        """Wait for the battle to end by itself. Auto is switched on when nothing has progressed for
+        `initial_stall_seconds` and the portraits show no auto controls; if that tap took no notice (no progress and
+        still no auto controls for `retap_after` seconds), it is retried up to `retaps` times more (3 in all,
+        v0.2.23). Once auto controls appear on the portraits, auto is never tapped again. `battle_stall_seconds`
+        without progress, or `battle_timeout_seconds` in all, end the run."""
         self.stats.phase = '전투 진행 확인'
         clock, config, see = self.r.clock, self.config, self.see
         start = last_progress = clock.now()
         reference = None
         progress_hits = 0
+        auto_taps = 0
+        auto_tapped_at = None
+        auto_on_seen = False
         while clock.now() - start < config['battle_timeout_seconds']:
             screen = self._capture()
             state = self.classify(screen)
@@ -377,16 +388,29 @@ class NodeProgression(EventHandlers):
                     progress_hits += 1
                     if progress_hits >= 2:
                         self.auto_verified = self.stats.auto_verified = True
-                if not self.auto_verified and not self.auto_tapped and now - last_progress >= config['initial_stall_seconds']:
+                if auto_taps > 0 and not self.auto_verified and not auto_on_seen and see.find(screen, 'auto_controls'):
+                    auto_on_seen = True
+                    self.stats.phase = '자동 전투 진행 신호 대기'
+                first_due = not self.auto_verified and not self.auto_tapped and now - last_progress >= config['initial_stall_seconds']
+                retry_due = (not self.auto_verified and 0 < auto_taps < 1 + self.r.timings.retaps and not auto_on_seen
+                             and now - auto_tapped_at >= self.r.timings.retap_after
+                             and now - last_progress >= self.r.timings.retap_after)
+                if first_due or retry_due:
                     # The portrait controls are a second protection against switching an active auto off.
                     if not see.find(screen, 'auto_controls'):
-                        # For the log (v0.2.9): when the screen stood still on this device, and how long was waited.
-                        logger.info('첫 전투: 전투 시작 %.1f초 뒤부터 화면 변화가 없어 %d초 더 기다린 뒤 자동 전투를 켭니다',
-                                    last_progress - start, int(now - last_progress))
-                        yield from self._guarded_tap('첫 전투 정체: 자동 전투 한 번 켜기', 'battle', 'auto')
+                        if first_due:
+                            # For the log (v0.2.9): when the screen stood still on this device, and how long was waited.
+                            logger.info('첫 전투: 전투 시작 %.1f초 뒤부터 화면 변화가 없어 %d초 더 기다린 뒤 자동 전투를 켭니다',
+                                        last_progress - start, int(now - last_progress))
+                        else:
+                            logger.warning('첫 전투: 자동 전투 표시가 보이지 않아 다시 누릅니다 (%d/%d)',
+                                           auto_taps, self.r.timings.retaps)
+                        yield from self._guarded_tap('첫 전투 정체: 자동 전투 한 번 켜기', 'battle', 'auto', watch=False)
                         self.auto_tapped = True
-                        last_progress = clock.now()
+                        auto_taps += 1
+                        auto_tapped_at = last_progress = clock.now()
                     else:
+                        auto_on_seen = True
                         self.stats.phase = '자동 전투 진행 신호 대기'
                 if now - last_progress >= config['battle_stall_seconds']:
                     raise EabError(Reason.ERR_RECOGNITION, '전투 진행 신호 없음 — 자동 전투를 다시 누르지 않고 중지합니다.')
@@ -434,12 +458,23 @@ class NodeProgression(EventHandlers):
     def rankup(self):
         """Rank up the hero the priority names: tap the row, see its gold outline and the active button, tap
         the button, close the result."""
-        target = yield from self._wait('우선순위 랭크 확인', self.rank_target)
-        if self.rank_target(self._capture()) != target:
+        for _ in range(self.config.get('recognition_attempts', 3)):
+            target = yield from self._wait('우선순위 랭크 확인', self.rank_target)
+            try:
+                if self.rank_target(self._capture()) == target:
+                    break
+            except RecognitionPending as exc:
+                logger.info('아직 확정되지 않은 관찰 (우선순위 랭크 확인): %s', exc)
+                self.r._guard()
+                continue
             raise EabError(Reason.ERR_RECOGNITION, '랭크업 대상이 변경됐습니다.')
+        else:
+            raise RecognitionTimeout('우선순위 랭크 확인: 클릭 직전 판독 보류가 반복되어 중지했습니다.')
         hero, old_rank, *bounds = target
-        yield from self._tap(bounds)
         see = self.see
+        yield from self._tap(bounds, again=lambda s, h=hero, b=tuple(bounds): (
+            see.classify(s) == 'rank_menu' and not see.forbidden(s)
+            and not see.rank_hero_selected(s, h) and see.find(s, h) == b))
 
         def selected(screen):
             if see.classify(screen) != 'rank_menu':
@@ -495,12 +530,22 @@ class NodeProgression(EventHandlers):
             if not allowed:
                 raise EabError(Reason.ERR_RECOGNITION, '모든 전리품이 금지 항목입니다. 선택 없이 중지합니다.')
             return allowed[0]
-        target = yield from self._wait('금지 전리품 제외 후 선택', choice)
-        screen = self._capture()
-        if choice(screen) != target:
+        for _ in range(self.config.get('recognition_attempts', 3)):
+            target = yield from self._wait('금지 전리품 제외 후 선택', choice)
+            screen = self._capture()
+            try:
+                if choice(screen) == target:
+                    break
+            except RecognitionPending as exc:
+                logger.info('아직 확정되지 않은 관찰 (전리품 선택 확인): %s', exc)
+                self.r._guard()
+                continue
             raise EabError(Reason.ERR_RECOGNITION, '전리품 후보가 변경됐습니다.')
+        else:
+            raise RecognitionTimeout('전리품 선택 확인: 클릭 직전 판독 보류가 반복되어 중지했습니다.')
         if see.selected_loot(screen) != target:
-            yield from self._tap(target)
+            yield from self._tap(target, again=lambda s, t=target: (
+                see.classify(s) == 'loot' and t in see.loot_choices(s) and see.selected_loot(s) != t))
 
         def confirmed(screen):
             if see.classify(screen) != 'loot':
@@ -511,10 +556,19 @@ class NodeProgression(EventHandlers):
             if see.selected_loot(screen) != target:
                 return None
             return see.find(screen, 'loot_button')
-        button = yield from self._wait('허용 전리품 선택 상태 확인', confirmed)
-        if confirmed(self._capture()) != button:
+        for _ in range(self.config.get('recognition_attempts', 3)):
+            button = yield from self._wait('허용 전리품 선택 상태 확인', confirmed)
+            try:
+                if confirmed(self._capture()) == button:
+                    break
+            except RecognitionPending as exc:
+                logger.info('아직 확정되지 않은 관찰 (전리품 수령 확인): %s', exc)
+                self.r._guard()
+                continue
             raise EabError(Reason.ERR_RECOGNITION, '전리품 확정 직전 화면 변경')
-        yield from self._tap(button)
+        else:
+            raise RecognitionTimeout('전리품 수령 확인: 클릭 직전 판독 보류가 반복되어 중지했습니다.')
+        yield from self._tap(button, again=lambda s, b=button: confirmed(s) == b)
 
         def after_claim(frame):
             state = self.classify(frame)
@@ -535,7 +589,9 @@ class NodeProgression(EventHandlers):
                 cancel = buttons.get('cancel') if isinstance(buttons, dict) else None
             if not cancel:
                 raise RecognitionTimeout('보급 경고 취소 버튼 미확인 — 고정 좌표 입력 없이 중지')
-            yield from self._tap(cancel)
+            yield from self._tap(cancel, again=lambda s, c=cancel: (
+                self.find_control(s, 'story_cancel') == c
+                and (self.classify(s) in ('unclaimed_reward', 'story_confirm') or bool(self.find_control(s, 'story_confirm')))))
             self.r._sleep(0.5)
             screen = self._capture()
 
@@ -606,7 +662,10 @@ class NodeProgression(EventHandlers):
             raise RecognitionTimeout('보급 떠나기 직전 화면 변경 — 입력 없이 중지')
         self._supply_exit_confirmation_pending = True
         try:
-            yield from self._tap(leave)
+            yield from self._tap(leave, again=lambda s, l=leave: (
+                self.classify(s) == 'supply' and bool(self.find_control(s, 'supply_done'))
+                and self.find_control(s, 'leave') == l
+                and not self.find_control(s, 'unclaimed_dialog') and not self.find_control(s, 'story_confirm')))
 
             def after_leave(s):
                 state = self.classify(s)
@@ -622,7 +681,8 @@ class NodeProgression(EventHandlers):
 
                 def popup_closed(after, before):
                     return (self.classify(after) == 'map' or not self.find_control(after, 'story_confirm')), None
-                yield from self._tap_with_verify(confirm, '미획득 전리품 팝업 확인', popup_closed)
+                yield from self._tap_with_verify(confirm, '미획득 전리품 팝업 확인', popup_closed,
+                                                 again=lambda s, c=confirm: self.find_control(s, 'story_confirm') == c)
                 yield from self._state('팝업 확인 후 지도 복귀', {'map'})
         finally:
             self._supply_exit_confirmation_pending = False
@@ -655,18 +715,29 @@ class NodeProgression(EventHandlers):
         written before the tap that confirms it, CONFIRMED once the balance's digits have changed and settled,
         UNCERTAIN when the outcome cannot be read (never tapped again)."""
         see, clock, config = self.see, self.r.clock, self.config
-        offer = yield from self._wait('미래 투자 상품·가격·재화 확인', see.shop_investment_offer)
-        if offer[0] == 'skip':
-            logger.info('미래 투자 구매 생략: 미진열·구매 완료·금지·재화 부족')
-            return
-        before = self._capture()
-        if see.shop_investment_offer(before) != offer:
+        for _ in range(self.config.get('recognition_attempts', 3)):
+            offer = yield from self._wait('미래 투자 상품·가격·재화 확인', see.shop_investment_offer)
+            if offer[0] == 'skip':
+                logger.info('미래 투자 구매 생략: 미진열·구매 완료·금지·재화 부족')
+                return
+            before = self._capture()
+            try:
+                if see.shop_investment_offer(before) == offer:
+                    break
+            except RecognitionPending as exc:
+                logger.info('아직 확정되지 않은 관찰 (미래 투자 선택 확인): %s', exc)
+                self.r._guard()
+                continue
             raise RecognitionTimeout('미래 투자 선택 직전 상품 또는 재화 변경')
+        else:
+            raise RecognitionTimeout('미래 투자 선택 확인: 클릭 직전 판독 보류가 반복되어 중지했습니다.')
         currency_before = see.shop_currency_mask(before)
         if currency_before is None:
             raise RecognitionTimeout('구매 전 파편 숫자 표시 미확인 — 구매 입력 없이 중지')
         _, price, balance, x, y, *button = offer
-        yield from self._tap(button)
+        yield from self._tap(button, again=lambda s, o=offer: (
+            self.classify(s) == 'shop' and not see.find(s, 'shop_insufficient_notice')
+            and see.shop_investment_offer(s) == o))
 
         def opened(screen):
             state = self.classify(screen)
@@ -789,23 +860,33 @@ class NodeProgression(EventHandlers):
                 return None
             kind, bounds = see.choose_node(screen)
             return (kind, *bounds)
-        target = yield from self._wait('진입 가능한 노드와 금지 이미지 확인', choose)
-        kind = target[0]
-        if kind not in self.config['supported_nodes']:
-            label = UNSUPPORTED_LABEL.get(kind, kind)
-            self.status, self.reason = 'stopped', f'{label} 노드 내부 규칙 미구현 — 진입 전 중지'
-            self.stats.phase = '지원 범위 끝'
-            return False
-        current = choose(self._capture())
-        if not current:
-            self.r._sleep(0.2)
-            current = choose(self._capture())
-        if not current or current[0] != kind or abs(current[1] - target[1]) > 10 or abs(current[2] - target[2]) > 10:
-            raise EabError(Reason.ERR_RECOGNITION, '노드 후보 변경')
+        for _ in range(self.config.get('recognition_attempts', 3)):
+            target = yield from self._wait('진입 가능한 노드와 금지 이미지 확인', choose)
+            kind = target[0]
+            if kind not in self.config['supported_nodes']:
+                label = UNSUPPORTED_LABEL.get(kind, kind)
+                self.status, self.reason = 'stopped', f'{label} 노드 내부 규칙 미구현 — 진입 전 중지'
+                self.stats.phase = '지원 범위 끝'
+                return False
+            try:
+                current = choose(self._capture())
+                if not current:
+                    self.r._sleep(0.2)
+                    current = choose(self._capture())
+            except RecognitionPending as exc:
+                logger.info('아직 확정되지 않은 관찰 (노드 선택 확인): %s', exc)
+                self.r._guard()
+                continue
+            if not current or current[0] != kind or abs(current[1] - target[1]) > 10 or abs(current[2] - target[2]) > 10:
+                raise EabError(Reason.ERR_RECOGNITION, '노드 후보 변경')
+            break
+        else:
+            raise RecognitionTimeout('진입 가능한 노드 확인: 클릭 직전 판독 보류가 반복되어 중지했습니다.')
         self.current_node_kind = kind
         logger.info('차원탐사 선택 노드: %s', kind)
         self.event_context = kind == 'event'
-        yield from self._tap(target[1:])
+        yield from self._tap(target[1:], again=lambda s, k=kind, t=target: (
+            (c := choose(s)) is not None and c[0] == k and abs(c[1] - t[1]) <= 10 and abs(c[2] - t[2]) <= 10))
         yield from self._state('노드 상세 대기', {kind + '_detail'})
         return (yield from self.enter_confirmed_node(kind))
 
@@ -824,7 +905,7 @@ class NodeProgression(EventHandlers):
         if entry(self._capture()) != enter:
             raise RecognitionTimeout('노드 진입 직전 상세 종류 또는 버튼 위치 변경')
         self._verified_noncombat_node = kind if kind in NONCOMBAT else None
-        yield from self._tap(enter)
+        yield from self._tap(enter, again=lambda s, e=enter: entry(s) == e)
         self._event_intro_pending = kind == 'event'
         target_state = {'battle': 'battle_setup', 'elite': 'battle_setup', 'boss': 'battle_setup', 'rest': 'rest',
                         'supply': 'supply', 'shop': 'shop', 'event': 'event'}[kind]
@@ -928,7 +1009,8 @@ class NodeProgression(EventHandlers):
 
                     def closed(after, before):
                         return (self.see.find(after, 'story_confirm') is None), None
-                    yield from self._tap_with_verify(confirm, '미획득 보상 확인', closed)
+                    yield from self._tap_with_verify(confirm, '미획득 보상 확인', closed,
+                                                     again=lambda s, c=confirm: self.see.find(s, 'story_confirm') == c)
                     yield from self._state('보상 확인 후 복귀', {'map', 'story', 'story_confirm', 'expedition_summary', 'exploration_entry',
                                                              'event', 'unknown_event', 'event_result', 'unknown_event_result', 'event_loot_popup',
                                                              'recruit_reward', 'rank_result', 'levelup', 'event_loot_consume'})

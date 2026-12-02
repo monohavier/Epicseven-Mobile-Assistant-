@@ -241,19 +241,25 @@ class PartyRecruitment:
                 active = active + 1 if button == previous else 1
                 previous, disabled = button, 0
                 if active >= config.get('stable_frames', 2):
+                    self.r._untaken = None
                     logger.info('차원탐사: %s 카드 금색 선택 테두리 및 영입 버튼 확인 완료', self.hero_name)
                     return ('active', button)
             elif self.selected_portrait(screen):
                 active, previous = 0, None
                 disabled += 1
                 if disabled >= 3:
+                    self.r._untaken = None
                     logger.warning("영웅 '%s' 선택 확인되었으나 영입 버튼 비활성화 (파티 코스트 초과 감지)", self.hero_name)
                     return ('cost_exceeded', None)
             else:
                 disabled = 0
                 active, previous = 0, None
+                if (yield from self.r._watch_untaken(f'{self.hero_name} 선택 및 영입 버튼 확인', screen)):
+                    deadline = clock.now() + config.get('timeout_seconds', 30)
+                    continue
             yield POLL
             self.r._sleep(config.get('poll_seconds', 0.3))
+        self.r._untaken = None
         raise RecognitionTimeout(f'{self.hero_name} 선택 및 영입 버튼 확인: 대기 시간 초과.')
 
     def _switch_to_fallback(self, fallback, why):
@@ -304,6 +310,7 @@ class PartyRecruitment:
                 count = count + 1 if portrait == previous else 1
                 previous, missing = portrait, 0
                 if count >= stable:
+                    self.r._untaken = None
                     return portrait
             else:
                 previous, count = None, 0
@@ -311,6 +318,7 @@ class PartyRecruitment:
                     missing += 1
                     if missing >= max(3, stable):
                         if swipes >= len(directions):
+                            self.r._untaken = None
                             return None
                         yield from self.scroll_hero_list(reverse=directions[swipes])
                         swipes += 1
@@ -318,8 +326,12 @@ class PartyRecruitment:
                         missing = 0
                 else:
                     missing = 0
+                    if (yield from self.r._watch_untaken(f'{self.hero_name} 목록 탐색', screen)):
+                        deadline = clock.now() + config.get('timeout_seconds', 30)
+                        continue
             yield POLL
             self.r._sleep(config.get('poll_seconds', 0.3))
+        self.r._untaken = None
         raise RecognitionTimeout(f'{self.hero_name} 목록 탐색: 대기 시간 초과.')
 
     def handle_hero_not_found(self):
@@ -335,15 +347,16 @@ class PartyRecruitment:
     def recruit_one(self):
         """EAB _recruit_one: one class, from its card to the completion marker."""
         self._selection_target = None
-        yield from self.r._tap((yield from self.r._wait(f'{self.hero_name}: 직업 영입권 확인', self.class_button, self.config)), self.config)
+        card = yield from self.r._wait(f'{self.hero_name}: 직업 영입권 확인', self.class_button, self.config)
+        yield from self.r._tap(card, self.config, again=lambda s, c=card: self.class_button(s) == c and not self.current_completed(s))
         yield from self.configure_element_filter()
-        yield from self.r._point('filter_dismiss_point', self.config)
+        yield from self.r._point('filter_dismiss_point', self.config, again=lambda s: bool(self.see.find(s, 'filter_panel')))
         portrait = yield from self.wait_hero_portrait()
         if portrait is None:
             yield from self.handle_hero_not_found()
             return
         self._selection_target = portrait
-        yield from self.r._tap(portrait, self.config)
+        yield from self.r._tap(portrait, self.config, again=lambda s, p=portrait: self.target_portrait(s) == p and not self.selected_portrait(s))
         action = yield from self.wait_recruit_action()
         if action[0] == 'cost_exceeded':
             yield from self.handle_cost_exceeded()
@@ -375,16 +388,17 @@ class PartyRecruitment:
         if entry[0] != 'done':
             if entry[0] in ('start', 'theme'):
                 if entry[0] == 'start':
-                    yield from self.r._tap(entry[1:], self.config)
+                    yield from self.r._tap(entry[1:], self.config, again=lambda s, e=entry: self.entry(s) == e)
                 theme = yield from self.r._wait('고용 서약서 화면 대기', self.theme_ready, self.config)
                 if theme[0] == 'popup':
-                    yield from self.r._point('popup_dismiss_point', self.config)
+                    yield from self.r._point('popup_dismiss_point', self.config, again=lambda s: bool(self.see.find(s, 'unlock')))
                     theme = yield from self.r._wait('해금 팝업 닫힘 확인',
                                                     lambda screen: None if self.see.find(screen, 'unlock') else self.theme_ready(screen),
                                                     self.config)
                 if theme[0] == 'unselected':
-                    yield from self.r._tap(theme[1:], self.config)
-                yield from self.r._tap((yield from self.r._wait('고용 서약서 선택 완료 확인', self.theme_confirm, self.config)), self.config)
+                    yield from self.r._tap(theme[1:], self.config, again=lambda s, t=theme: self.theme_ready(s) == t)
+                confirm = yield from self.r._wait('고용 서약서 선택 완료 확인', self.theme_confirm, self.config)
+                yield from self.r._tap(confirm, self.config, again=lambda s, c=confirm: self.theme_confirm(s) == c)
             yield from self.recruit_all()
         self.r.status.stats.recruited = len(self.see.heroes)
         self.r.status.stats.phase = '영웅 4명 영입 완료'

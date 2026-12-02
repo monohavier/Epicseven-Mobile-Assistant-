@@ -123,7 +123,7 @@ class ExplorationRunner(FlowRunner):
             bounds = see.find(screen, 'enter')
             if not bounds:
                 raise EabError(Reason.ERR_RECOGNITION, '탐사 입장 버튼 없음')
-            yield from self.nodes._tap(bounds)
+            yield from self.nodes._tap(bounds, again=lambda s, b=bounds: self.recruit.see.completed(s) and see.find(s, 'enter') == b)
             self.account(reset=True)   # from here a line is written for each node
         if state in ('rest', 'supply', 'shop', 'event', 'unknown_event'):
             kind = 'event' if state == 'unknown_event' else state

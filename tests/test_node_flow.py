@@ -251,9 +251,11 @@ class NodeRules(unittest.TestCase):
         self.bot.auto_verified=verified
         return clock
     def test_a_stall_switches_auto_on_once_and_never_again(self):
+        # v0.2.23: when auto_controls never appears (dropped auto tap), auto may be retried up to 3 taps in all;
+        # once auto_controls is visible on the portraits, auto is never tapped again (test_untaken_taps.AutoInBattle).
         self.battle()
         with self.assertRaisesRegex(EabError,'다시 누르지'): run_flow(self.bot.battle())
-        self.bot._guarded_tap.assert_called_once()
+        self.assertEqual(self.bot._guarded_tap.call_count,3)
     def test_a_running_battle_is_never_touched(self):
         self.battle(progress=True)
         run_flow(self.bot.battle())
