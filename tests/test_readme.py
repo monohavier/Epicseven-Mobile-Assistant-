@@ -49,18 +49,18 @@ class Readme(unittest.TestCase):
         self.assertIn('잔액 자동 인식',row)
         self.assertTrue(any(line.startswith('- ') and '잔액 자동 인식' in line and '직접' in line for line in self.lines()))
 
-    def test_the_v2_script_is_listed_as_the_faster_exploration_among_the_tested_scripts(self):
-        """v0.2.18. 차원탐사v2 is the exploration made faster in its node finding and its waits; the README says so and
-        where it starts (the exploration's own screen), counts it among the scripts tested on a real device, and no
-        longer calls it unstable (the user ran it and had the word taken off)."""
+    def test_the_exploration_row_says_the_options_open_first_and_what_it_needs(self):
+        """v0.2.21. One exploration script (the quick ways are its), four scripts tested on a real device; its row says
+        that 실행 opens the options first and where to press, and a line says the heroes chosen must be in the game's
+        recruitment list."""
         rows = [line for line in self.lines() if line.startswith('| **')]
         self.assertEqual([row.split('|')[1].strip().strip('*') for row in rows],
-                         ['게임 실행', '비밀상점 자동 구매', '펭귄런', '차원탐사', '차원탐사v2'])
+                         ['게임 실행', '비밀상점 자동 구매', '펭귄런', '차원탐사'])
         row = rows[-1]
-        self.assertIn('탐사 시작 화면', row); self.assertIn('11개', row)
-        self.assertTrue(any(line.startswith('- **차원탐사v2**') and '더 빠' in line for line in self.lines()))
-        self.assertIn('다섯 스크립트 모두 **실기기에서 테스트했습니다**', README)
-        self.assertNotIn('불안정', README)
+        self.assertIn('탐사 시작', row); self.assertIn('11개', row); self.assertIn('옵션 창이 먼저', row)
+        self.assertTrue(any(line.startswith('- ') and '모집 목록' in line and '탐사 시작' in line for line in self.lines()))
+        self.assertIn('네 스크립트 모두 **실기기에서 테스트했습니다**', README)
+        self.assertNotIn('차원탐사v2', README)
 
 
 class License(unittest.TestCase):

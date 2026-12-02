@@ -41,7 +41,7 @@ The recruitment observer's searches (matching.find_unique, find_best, find_portr
 whole screen for the theme card) are answered the same way from the same peaks; each returns CANNOT where NumPy
 must decide.
 
-The quick way (v0.2.18, the script 차원탐사v2; design 29). A whole-screen search costs what its area costs —
+The quick way (v0.2.18, tried beside 차원탐사 as 차원탐사v2 and 차원탐사's own since v0.2.21; design 29). A whole-screen search costs what its area costs —
 30 to 40 ms on a Mac whatever the template — and choosing a node makes 24 of them. Asked the quick way (search and
 peaks with quick=True, which the node observer does for the map's searches alone), a region of QUICK_AREA pixels
 or more is not asked at full resolution (the node observer asks it so for the node markers and the forbidden items;
