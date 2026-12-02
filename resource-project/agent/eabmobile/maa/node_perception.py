@@ -113,8 +113,8 @@ class NodePerception:
         self.outline = menu_outline()
         self.ocr = ocr
         self.matcher = matcher   # a NativeMatcher: every search is asked of it first (None: NumPy alone)
-        self._quick = bool(quick)   # v0.2.18, the script 차원탐사v2: the map's searches are asked of the matcher the quick way
-        self._hinting = bool(hint)   # v0.2.20, the script 차원탐사v2: the kind named last is looked for before the event markers
+        self._quick = bool(quick)   # v0.2.18 (차원탐사v2; 차원탐사's since v0.2.21): the map's searches are asked of the matcher the quick way
+        self._hinting = bool(hint)   # v0.2.20 (차원탐사v2; 차원탐사's since v0.2.21): the event markers are looked for last
         self._hint = None   # the kind the last classification named (None: none, or none named)
         self._asking_quick = False
         self._frame, self._found = None, {}  # the frame last read, and what each lookup found on it
@@ -257,7 +257,7 @@ class NodePerception:
 
     @contextmanager
     def _quickly(self):
-        """Within it, the searches are asked the quick way when the observer was made for the script 차원탐사v2: the
+        """Within it, the searches are asked the quick way when the observer was made for the exploration script: the
         node markers and the forbidden items on a map or a loot screen, and only they (the module docstring of
         maa/native.py says what the quick way assumes)."""
         previous, self._asking_quick = self._asking_quick, self._quick   # one may lie inside another: the candidates inside the choice
@@ -426,7 +426,7 @@ class NodePerception:
 
     def classify(self, screen):
         """The kind of screen, the first of EAB's conditions that holds; None for a screen that is none of them, or
-        one EAB leaves unnamed on purpose. With the hint (v0.2.20, the script 차원탐사v2), when the kind named last is
+        one EAB leaves unnamed on purpose. With the hint (v0.2.20; 차원탐사's since v0.2.21), when the kind named last is
         one EAB looks for after the event markers (a battle setup, a node pane, the map, a battle), the markers are
         looked for last: the screen, read again or changed to another of those, is named without the several dozen
         event markers. The answer is EAB's unless the screen is both a known event and one of those kinds."""
@@ -444,8 +444,8 @@ class NodePerception:
 
     # EAB's conditions in EAB's order: what each names when it holds, MISS when it does not. EAB looks for the event
     # markers before the battle setup, the node panes, the map and the battle, refuting every one of the markers on
-    # those screens; the conditions are a table so that the v2 script's observer can look for the kind it named last
-    # first among those (the hint).
+    # those screens; the conditions are a table so that the exploration's observer can look for the event markers
+    # last (the hint).
     CONDITIONS = (
         ('battle_unclaimed_reward', lambda n, s: 'battle_unclaimed_reward' if n.battle_unclaimed_cancel(s) else MISS),
         ('shop_purchase_confirm', lambda n, s: 'shop_purchase_confirm' if n.find(s, 'shop_purchase_dialog') else MISS),

@@ -137,7 +137,7 @@ class Resources(unittest.TestCase):
         names=sorted({node['custom_action'] for node in pipeline_nodes().values() if node.get('action')=='Custom'})
         source=(R/'agent'/'main.py').read_text(encoding='utf-8')
         for name in names: self.assertIn(f"'{name}'",source)
-        self.assertEqual(names,['EabPrototypeSmoke','EnterLobby','ExplorationSlice','ExplorationSliceV2','GamePrepare','PenguinSlice','SecretShopSlice','ShopNavigate'])
+        self.assertEqual(names,['EabPrototypeSmoke','EnterLobby','ExplorationSlice','GamePrepare','PenguinSlice','SecretShopSlice','ShopNavigate'])
     def test_tasks_read_as_steps_in_korean(self):
         pi=load(R/'interface.json'); by_name={task['name']:task for task in pi['task']}
         self.assertEqual(by_name['LaunchProbe']['entry'],'GameLaunchPrepare'); self.assertEqual(by_name['SecretShop']['entry'],'SecretShopPrepare')
@@ -154,6 +154,7 @@ class Resources(unittest.TestCase):
         # promises no way in from the lobby, in the task, in the preset and in the welcome's step for it.
         preset={entry['name']:entry for entry in pi['preset']}['ScriptExploration']
         self.assertTrue(any('잔액 자동 인식' in line and '직접' in line for line in pi['welcome']),pi['welcome'][4])   # v0.2.19: the way out of a misread header
+        self.assertFalse([line for line in pi['welcome'] if line.startswith('차원탐사v2')],pi['welcome'])   # v0.2.21: the v2 script is gone
         step=[line for line in pi['welcome'] if '차원탐사' in line and '영웅' in line]
         self.assertEqual(len(step),1,pi['welcome'])
         for text in (by_name['Exploration']['description'],preset['description'],step[0]):
@@ -167,7 +168,7 @@ class Resources(unittest.TestCase):
     def test_one_preset_per_script(self):
         pi=load(R/'interface.json'); tasks={task['name']:task for task in pi['task']}
         presets={preset['name']:preset for preset in pi['preset']}
-        self.assertEqual(sorted(presets),['ScriptExploration','ScriptExplorationV2','ScriptGameLaunch','ScriptPenguin','ScriptSecretShop'])
+        self.assertEqual(sorted(presets),['ScriptExploration','ScriptGameLaunch','ScriptPenguin','ScriptSecretShop'])
         self.assertEqual(([t['name'] for t in presets['ScriptExploration']['task']],presets['ScriptExploration']['label']),(['Exploration'],'차원탐사'))
         self.assertEqual([t['name'] for t in presets['ScriptGameLaunch']['task']],['LaunchProbe'])
         self.assertEqual([t['name'] for t in presets['ScriptSecretShop']['task']],['SecretShop'])
@@ -176,33 +177,30 @@ class Resources(unittest.TestCase):
             for task in preset['task']: self.assertIn(task['name'],tasks)
         # the launcher finds a script's configuration by its label, so labels must be unique
         self.assertEqual(len({preset['label'] for preset in presets.values()}),len(presets))
-    def test_the_v2_script_is_the_exploration_with_its_own_entry_and_the_same_options(self):
-        """v0.2.18. 차원탐사v2: the exploration with its map searches asked the quick way and its waits overlapped — a task, an entry, a begin node and a number option of its own (the host replaces a node's custom_action_param whole, so the v2 node cannot borrow 차원탐사's), and the other ten options, their carriers and defaults shared with 차원탐사. It went out to the user as 차원탐사v2(불안정); the user ran it on the phone and had the word taken off."""
-        pi=load(R/'interface.json'); nodes=pipeline_nodes()
-        tasks={task['name']:task for task in pi['task']}; options=pi['option']
-        self.assertEqual((tasks['ExplorationV2']['entry'],tasks['ExplorationV2']['label']),('ExplorationV2Prepare','차원탐사v2'))
-        self.assertEqual(tasks['ExplorationV2']['option'],tasks['Exploration']['option'][:-1]+['ExplorationV2Numbers'])
-        v2=dict(options['ExplorationNumbers'],label='차원탐사v2 수치'); v2['pipeline_override']={'ExplorationV2Begin':{'custom_action_param':{'target_clears':'{target_clears}'}}}
-        self.assertEqual(options['ExplorationV2Numbers'],v2)
-        self.assertEqual((nodes['ExplorationV2Prepare']['action'],nodes['ExplorationV2Prepare']['custom_action'],nodes['ExplorationV2Prepare']['next']),('Custom','GamePrepare',['ExplorationV2Launch']))
-        self.assertEqual((nodes['ExplorationV2Launch']['action'],nodes['ExplorationV2Launch']['package'],nodes['ExplorationV2Launch']['next']),('StartApp','com.stove.epic7.google',['ExplorationV2Begin']))
-        begin,old=nodes['ExplorationV2Begin'],nodes['ExplorationBegin']
-        self.assertEqual({k:v for k,v in begin.items() if k not in ('custom_action','next')},{k:v for k,v in old.items() if k not in ('custom_action','next')})
-        self.assertEqual((begin['custom_action'],begin['next']),('ExplorationSliceV2',['ExplorationV2Begin']))
-        preset={entry['name']:entry for entry in pi['preset']}['ScriptExplorationV2']
-        self.assertEqual(([t['name'] for t in preset['task']],preset['label']),(['ExplorationV2'],'차원탐사v2'))
-        for text in (preset['description'],tasks['ExplorationV2']['description']): self.assertIn('더 빠릅니다',text); self.assertIn('탐사 시작',text)
-        self.assertNotIn('불안정',json.dumps(pi,ensure_ascii=False))   # the word the user had taken off is nowhere in the interface
-        # the game package found on the device goes to every node that starts the game, the v2's too
+    def test_the_exploration_is_one_script_that_starts_from_its_options_and_says_what_it_needs(self):
+        """v0.2.21 (user: the speed patch worked, so the plain script goes and the quick ways are 차원탐사's; pressing 실행
+        opens the options first; people mistake the hero option and where to press). No v2 task, preset, option, node or
+        action is left; the one task's Begin node runs ExplorationSlice, registered once. The task's description, the four
+        hero options and the welcome's step say where to press (the screen with the 탐사 시작 button), that the heroes
+        chosen must be in the game's recruitment list, and that 실행 opens the options first."""
+        pi=load(R/'interface.json'); nodes=pipeline_nodes(); source=(R/'agent'/'main.py').read_text(encoding='utf-8')
+        everywhere=json.dumps(pi,ensure_ascii=False)+json.dumps(nodes)+source
+        for name in ('ExplorationV2','ScriptExplorationV2','ExplorationV2Numbers','ExplorationSliceV2','차원탐사v2'): self.assertNotIn(name,everywhere,name)
+        self.assertEqual((nodes['ExplorationBegin']['custom_action'],source.count("register_custom_action('ExplorationSlice'")),('ExplorationSlice',1))
+        tasks={task['name']:task for task in pi['task']}; preset={entry['name']:entry for entry in pi['preset']}['ScriptExploration']
+        self.assertEqual(([t['name'] for t in preset['task']],preset['label']),(['Exploration'],'차원탐사'))
+        step=[line for line in pi['welcome'] if '차원탐사' in line and '영웅' in line]; self.assertEqual(len(step),1,pi['welcome'])
+        for text in (tasks['Exploration']['description'],step[0]):
+            self.assertIn('탐사 시작',text); self.assertIn('모집 목록',text); self.assertIn('옵션 창',text)
+        for name,option in pi['option'].items():
+            if name.startswith('ExplorationHero'):
+                self.assertIn('모집 목록',option['description'],name); self.assertIn('실패',option['description'],name)
+        self.assertEqual([name for name in pi['option'] if name.startswith('ExplorationHero')],['ExplorationHeroKnight','ExplorationHeroWarrior','ExplorationHeroSoulWeaver','ExplorationHeroThief'])
+        for text in (tasks['Exploration']['description'],preset['description']):
+            self.assertIn('탐사 시작',text); self.assertNotIn('전투 메뉴',text); self.assertIn('직접',text)
+        # the game package found on the device goes to every node that starts the game
         from eabmobile.game import GAME_NODES
         self.assertEqual(sorted(GAME_NODES),sorted(name for name,node in nodes.items() if node.get('action')=='StartApp' and node.get('package')=='com.stove.epic7.google'))
-        # the host's script panel gives a script with options an options button: the v2's options are the exploration's
-        launcher=(ROOT/'host-overlay'/'app'/'src'/'main'/'java'/'com'/'aliothmoon'/'maafw'/'ui'/'tasks'/'EabScriptLauncher.kt').read_text(encoding='utf-8')
-        self.assertEqual(sorted(re.findall(r'"(Script\w+)"',launcher)),['ScriptExploration','ScriptExplorationV2','ScriptPenguin','ScriptSecretShop'])
-        self.assertEqual(sorted(name for name,task in tasks.items() if task.get('option')),['Exploration','ExplorationV2','PenguinRun','SecretShop'])
-        # the welcome says the v2 script is the one still being tried
-        self.assertEqual([line for line in pi['welcome'] if line.startswith('차원탐사v2')],pi['welcome'][6:7])   # its own line after the exploration's step
-        self.assertIn('차원탐사v2',pi['welcome'][0]); self.assertIn('실기기',pi['welcome'][0])   # tested on a real device like the others
     def test_switch_cases_have_korean_labels(self):
         pi=load(R/'interface.json')
         self.assertEqual([(case['name'],case.get('label')) for case in pi['option']['ShopFreeRefreshOnly']['cases']],[('Yes','예'),('No','아니요')])

@@ -12,7 +12,7 @@ try:
     from PIL import Image
     from harness import Engine, background
     from eabmobile.exploration.settings import ExplorationSettings
-    from eabmobile.maa.action import GamePrepare, ExplorationSlice, ExplorationSliceV2
+    from eabmobile.maa.action import GamePrepare, ExplorationSlice
     from eabmobile.maa.exploration_perception import NodePerception
     WHY=None
 except ImportError as exc:
@@ -103,27 +103,18 @@ class ExplorationSliceTests(unittest.TestCase):
         self.assertEqual(self.sessions()[0]['settings'],expected.as_dict())
         finish=self.sessions()[-1]['result']
         self.assertEqual((finish['state'],finish['reason']),( 'CANCELLED','USER_STOP'))
-    def test_the_v2_slice_runs_the_quick_way_and_the_overlapping_waits_and_ends_the_same(self):
-        """v0.2.18. 차원탐사v2: its own begin node and action; the session is the exploration's — the same outcome and
-        the click here — with the node observer's map searches asked the quick way and the runner's waits overlapping.
-        차원탐사 asks nothing the quick way and does not overlap."""
+    def test_the_slice_asks_the_quick_way_overlaps_its_waits_and_hints(self):
+        """v0.2.21. The exploration is one script since the plain one went, and it runs the ways tried as 차원탐사v2: the node
+        observer's map searches are asked the quick way and its classification hints, the runner's waits overlap."""
         from unittest.mock import patch
         from eabmobile.maa import action
-        root=Path(self.tmp.name)
-        self.engine.resource.register_custom_action('ExplorationSliceV2',ExplorationSliceV2(data_dir=root,log_path=root/'eabmobile-v2.log'))
-        patches=[{'ExplorationV2Begin':{'custom_action_param':{'target_clears':'1'}}}]
         with patch.object(action,'NodePerception',wraps=action.NodePerception) as seen,patch.object(action,'ExplorationRunner',wraps=action.ExplorationRunner) as made:
             with self.assertLogs('eabmobile',level='INFO') as logged:
-                detail=self.engine.run('ExplorationV2Begin',patches)
+                detail=self.engine.run('ExplorationBegin',host('1'))
             self.assertTrue(detail.status.succeeded,detail.status)
-            self.assertTrue(any('차원탐사v2' in line for line in logged.output),logged.output[:2])
-            v2=(seen.call_args.kwargs.get('quick',False),made.call_args.kwargs.get('overlap',False))
-            start,finish=self.sessions()[-2:]
-            self.assertEqual((finish['result']['state'],finish['result']['reason']),('COMPLETED','TARGET_REACHED'))
-            seen.reset_mock(); made.reset_mock(); self.show(self.summary)
-            detail=self.engine.run('ExplorationBegin',host('1')); self.assertTrue(detail.status.succeeded,detail.status)
-            plain=(seen.call_args.kwargs.get('quick',False),made.call_args.kwargs.get('overlap',False))
-        self.assertEqual((v2,plain),((True,True),(False,False)))
+            self.assertTrue(any(line.startswith('INFO:eabmobile:차원탐사: ') and '반 해상도' in line for line in logged.output),logged.output[:3])
+            self.assertEqual((seen.call_args.kwargs.get('quick'),seen.call_args.kwargs.get('hint'),made.call_args.kwargs.get('overlap')),(True,True,True))
+        self.assertFalse(hasattr(action,'ExplorationSliceV2'))
     def test_stop_during_the_run_ends_the_session_and_nothing_is_sent_afterwards(self):
         job=self.run_until(lambda: len(self.engine.device.clicks())>=1,host('5'))   # the summary was closed; more clears to go
         requested=time.monotonic(); self.engine.tasker.post_stop().wait(); job.wait()

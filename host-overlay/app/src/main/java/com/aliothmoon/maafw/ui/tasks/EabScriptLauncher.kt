@@ -34,7 +34,16 @@ import com.aliothmoon.maafw.theme.MaaDesignTokens
  * 설정이 있는 스크립트에는 옵션 버튼을 둔다. 누르면 그 스크립트의 구성을 활성화하고
  * [onOptions] 로 호스트의 옵션 편집 창을 요청한다. 순서는 "옵션을 정하고 실행"이다.
  */
-private val SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration", "ScriptExplorationV2")
+private val SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration")
+/** v0.2.21 (user): these scripts start from their options — 실행 makes or picks the configuration and opens the
+ *  options sheet, whose "여기서부터 실행" starts the run — so the heroes are chosen before anything is pressed in
+ *  the game. The row of such a script has no 옵션 button of its own. */
+private val SCRIPTS_OPTIONS_FIRST = setOf("ScriptExploration")
+/** What a script's row says under its name while it is not running (user: people mistook where to press, and that
+ *  the heroes chosen must be in the game's list). */
+private val SCRIPT_NOTES = mapOf(
+    "ScriptExploration" to "'탐사 시작' 버튼이 보이는 화면에서 실행하세요. 실행을 누르면 옵션 창이 먼저 열립니다.",
+)
 @Composable
 fun EabScriptLauncher(
     state: SessionUiState,
@@ -62,17 +71,19 @@ fun EabScriptLauncher(
             val configuration = state.configurationList.firstOrNull { it.name == template.label }
             val mine = configuration != null && configuration.id == runningId
             val waiting = template.name in requested
+            val optionsFirst = template.name in SCRIPTS_OPTIONS_FIRST
             EabScriptRow(
                 title = template.label,
                 note = when {
                     mine -> "실행 중"
                     !item.applicable -> "이 기기에서는 실행할 수 없습니다"
+                    SCRIPT_NOTES[template.name] != null -> SCRIPT_NOTES[template.name]
                     configuration == null -> "처음 실행할 때 구성을 만듭니다"
                     else -> null
                 },
                 running = mine,
                 primaryEnabled = !waiting && (mine || (!busy && item.applicable)),
-                onOptions = if (template.name in SCRIPTS_WITH_OPTIONS) {
+                onOptions = if (template.name in SCRIPTS_WITH_OPTIONS && template.name !in SCRIPTS_OPTIONS_FIRST) {
                     {
                         when {
                             configuration == null -> onIntent(
@@ -104,6 +115,11 @@ fun EabScriptLauncher(
                             )
                         }
                         !configuration.isActive -> onIntent(SessionIntent.SelectConfiguration(configuration.id))
+                    }
+                    if (optionsFirst) {
+                        // v0.2.21: the options first. The sheet's "여기서부터 실행" starts the run with what was chosen there.
+                        onOptions(template.label)
+                        return@EabScriptRow
                     }
                     // 구성의 작업 목록(체크박스)은 보이지 않으므로 다시 켤 곳이 없다: 전에 꺼 둔 작업이 있으면 켜고 시작한다.
                     configuration?.tasks?.filter { !it.enabled }?.forEach {

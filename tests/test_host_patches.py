@@ -183,5 +183,26 @@ class PatchesApplyInOrder(unittest.TestCase):
                 subprocess.run(['git', '-C', str(HOST), 'worktree', 'remove', '--force', tmp], check=True, capture_output=True)
 
 
+
+
+class ScriptLauncher(unittest.TestCase):
+    def test_the_exploration_row_opens_its_options_first_and_says_where_to_press(self):
+        """v0.2.21 (user: pressing 실행 opens the options first; people mistake the hero option and where to press). The
+        exploration's 실행 creates or picks its configuration and opens the options sheet, whose "여기서부터 실행" starts
+        the run; the row of such a script has no separate 옵션 button, and under its name it says where to press."""
+        text=LAUNCHER.read_text(encoding='utf-8')
+        self.assertIn('SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration")',text)
+        self.assertRegex(text,r'SCRIPTS_OPTIONS_FIRST = setOf\("ScriptExploration"\)')
+        self.assertRegex(text,r'"ScriptExploration" to "[^"]*탐사 시작[^"]*옵션 창[^"]*"')
+        self.assertIn('SCRIPT_NOTES[template.name]',text)
+        # such a row has no options button of its own: its 실행 is the way to the options
+        self.assertIn('template.name in SCRIPTS_WITH_OPTIONS && template.name !in SCRIPTS_OPTIONS_FIRST',text)
+        # and after the configuration is made or picked, 실행 asks for the options instead of starting
+        self.assertIn('if (optionsFirst) {',text)
+        after=text[text.index('if (optionsFirst) {'):]
+        self.assertIn('onOptions(template.label)',after[:after.index('}')+1])
+        self.assertNotIn('차원탐사v2',text)
+
+
 if __name__ == '__main__':
     unittest.main()

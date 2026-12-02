@@ -198,7 +198,12 @@ class SecretShopSlice(ScriptSlice):
 
 
 class ExplorationSlice(ScriptSlice):
-    """차원탐사 한 세션: 모집과 노드 진행을 하나의 흐름으로(exploration/runner.py). 조각마다 최대 240초."""
+    """차원탐사 한 세션: 모집과 노드 진행을 하나의 흐름으로(exploration/runner.py). 조각마다 최대 240초.
+
+    Since v0.2.21 the one exploration script runs the ways that were tried beside it as 차원탐사v2 (v0.2.18 to
+    v0.2.20, on the user's phone): the map's searches asked the quick way and the classification hinted
+    (NodePerception), the waits overlapping the judging of their looks (ExplorationRunner). The user had the plain
+    script taken off."""
 
     script = '차원탐사'
 
@@ -208,9 +213,13 @@ class ExplorationSlice(ScriptSlice):
         # The observers' searches go to MaaFramework's own matcher where the device can run it, and to NumPy for what
         # it cannot answer; the node observer's OCR reader follows each call's context. One matcher serves both.
         matcher = native_matcher()
-        self._perception = NodePerception(ocr=MaaOcr(), matcher=matcher)
+        self._perception = NodePerception(ocr=MaaOcr(), matcher=matcher, quick=True, hint=True)
         party = RecruitmentPerception(hero_ids=settings.heroes(), matcher=matcher)
-        self._runner = ExplorationRunner(settings, self._device, self._perception, party, self._journal(), RealClock())
+        self._runner = ExplorationRunner(settings, self._device, self._perception, party, self._journal(), RealClock(), overlap=True)
+        logger.info('차원탐사: 지도 찾기는 반 해상도로 먼저 찾고, 화면을 판단하는 동안의 시간을 다음 보기의 대기에 겹치며, '
+                    '같은 화면을 다시 읽을 때는 이벤트 마커를 나중에 봅니다.')
+        if matcher is None:
+            logger.info('차원탐사: 이 기기에서는 MaaFramework의 매처를 쓰지 않아 지도 찾기는 화면 전체에서 찾습니다.')
 
 
 class PenguinSlice(ScriptSlice):
@@ -221,22 +230,3 @@ class PenguinSlice(ScriptSlice):
         self._device = MaaDevice(context.tasker.controller, lambda: context.tasker.stopping)
         self._perception = MaaPenguinPerception()
         self._runner = PenguinRunner(settings, self._device, self._perception, self._journal(), RealClock())
-
-
-class ExplorationSliceV2(ExplorationSlice):
-    """차원탐사v2 (v0.2.18): the exploration made faster in two ways — the map's searches asked the quick way
-    (maa/native.py) and the waits overlapping the judging of their looks (exploration/flow.py). The script 차원탐사
-    (ExplorationSlice) keeps EAB's ways; this one is beside it to be compared with it on the device."""
-
-    script = '차원탐사v2'
-
-    def _start(self, context, argv):
-        settings = load_exploration_settings(context, argv.custom_action_param)
-        self._device = MaaDevice(context.tasker.controller, lambda: context.tasker.stopping)
-        matcher = native_matcher()
-        self._perception = NodePerception(ocr=MaaOcr(), matcher=matcher, quick=True, hint=True)
-        party = RecruitmentPerception(hero_ids=settings.heroes(), matcher=matcher)
-        self._runner = ExplorationRunner(settings, self._device, self._perception, party, self._journal(), RealClock(), overlap=True)
-        logger.info('차원탐사v2: 지도 찾기는 반 해상도로 먼저 찾고, 화면을 판단하는 동안의 시간을 다음 보기의 대기에 겹치며, 같은 화면을 다시 읽을 때는 전번에 알아본 화면부터 봅니다.')
-        if matcher is None:
-            logger.info('차원탐사v2: 이 기기에서는 MaaFramework의 매처를 쓰지 않아 지도 찾기는 차원탐사와 같은 방식입니다.')

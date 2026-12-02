@@ -46,7 +46,7 @@ class FlowRunner(SessionRunner):
                  overlap=False):
         super().__init__(device, perception, journal, clock, status, timings or ExplorationTimings())
         self.recruit_perception = recruit_perception   # EAB keeps a recruitment observer and a node observer apart
-        # v0.2.18, the script 차원탐사v2 (overlap): the time spent judging a look counts towards the wait that follows
+        # v0.2.18 (tried as 차원탐사v2; 차원탐사's since v0.2.21, overlap): the time spent judging a look counts towards the wait that follows
         # it, so that two looks are a poll apart in time, not a poll and a judging. What counts as seen does not change.
         self.overlap = overlap
         self._judged = 0.0   # seconds spent judging looks since the session began (with overlap)
