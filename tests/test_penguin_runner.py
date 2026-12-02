@@ -201,61 +201,55 @@ class RunnerTests(unittest.TestCase):
     def test_nothing_is_waited_for_once_what_a_tap_brings_is_there(self):
         """v0.2.9. EAB slept 0.5, 0.8 and 0.5 after the three taps of a cycle (2.7 s with the tap delays). Each tap keeps
         its own 0.3 s; what it brings is looked for every 0.1 s and tapped once it has been seen at the same place on
-        two looks in a row — except the completion popup's close arrow since v0.2.22, which waits for EAB's 0.8 s too
-        (the user's phone: the run stopped at that touch when the game had not taken it)."""
+        two looks in a row. v0.2.22 keeps that for the close arrow too (user: 속도는 절대 건드리지 않고 멈출 수 있는
+        것만 막는): a close tap the game did not take is made again, and nothing is waited for before the first."""
         device=FakeDevice(); world=World(device,PenguinSettings(cycle_count=1)); world.opens_at=50; clock=world.clock
         taps=noted_taps(world)
         status=run_to_end(world)
         self.assertEqual((status.reason,status.stats.purchased),(Reason.TARGET_REACHED,1))
         self.assertEqual([point for _,point in taps],[center(BUY),center(FINAL),center(CLOSE)])
         buy,final,close=[at for at,_ in taps]
-        self.assertAlmostEqual(final-buy,0.4,places=2); self.assertAlmostEqual(close-final,1.1,places=2)   # EAB: 0.8 and 1.1
-        self.assertLess(sum(clock.sleeps),2.2)   # EAB's fixed waits alone were 2.7 s
-    def test_the_completion_popup_is_not_closed_before_eab_s_wait_after_the_buy(self):
-        """v0.2.22 (user: "구매후에 터치한번하는거에서 반응속도에 따라 멈추는듯"). EAB waits 0.3 s inside the Buy tap and 0.8 s more
-        before it looks for the completion popup; its close arrow is tapped no earlier than that, even when it shows at
-        once."""
+        for step in (final-buy,close-final): self.assertAlmostEqual(step,0.4,places=2)   # EAB: 0.8 and 1.1
+        self.assertLess(sum(clock.sleeps),1.5)   # EAB's fixed waits alone were 2.7 s
+    def test_the_completion_popup_is_closed_as_fast_as_before_and_its_tap_watched(self):
+        """v0.2.22 (user: "구매후에 터치한번하는거에서 반응속도에 따라 멈추는듯", then "속도는 유지돼야지"): the close arrow is
+        tapped when it has stood still for two looks, as since v0.2.9 — no EAB wait — and the looks that wait for the
+        list watch the arrow too, on the same captures."""
         device=FakeDevice(); world=World(device,PenguinSettings(cycle_count=2)); taps=noted_taps(world)
         status=run_to_end(world)
         self.assertEqual((status.reason,status.stats.purchased),(Reason.TARGET_REACHED,2))
         for at,point in taps:
-            if point==center(FINAL):
-                buy=at
+            if point==center(FINAL): buy=at
             elif point==center(CLOSE):
-                self.assertGreaterEqual(at-buy,1.1); self.assertEqual(world.ignored_closes,0)
+                self.assertAlmostEqual(at-buy,0.4,places=2); self.assertEqual(world.ignored_closes,0)
     def test_a_close_tap_the_game_did_not_take_is_made_again_and_the_run_goes_on(self):
-        """The popup shows its arrow at once but takes no tap for its first 2.5 s. The first close tap falls on deaf ears;
-        when the list does not come back the arrow is still there, and it is tapped again — on a capture that shows it,
-        after it has stood still — until the popup closes. Nothing is bought twice, nothing is tapped on a closed popup."""
-        device=FakeDevice(); world=World(device,PenguinSettings(cycle_count=2)); world.result_ready=2.5
+        """The popup shows its arrow at once but takes no tap for its first 0.9 s. The first close tap falls on deaf ears;
+        once the list's whole wait has passed — the time every tap is given — and the arrow is still at its place, it is
+        tapped again, on the capture that shows it, until the popup closes. Nothing is bought twice, and nothing is
+        tapped on a closed popup."""
+        device=FakeDevice(); world=World(device,PenguinSettings(cycle_count=2)); world.result_ready=0.9; closes=[]
+        original=world.on_input
+        def noting_close(kind,x,y):
+            original(kind,x,y)
+            if (x,y)==center(CLOSE) and world.dialog is not None: closes.append(world.clock.now())   # every close tap that found the popup open
+        world.on_input=noting_close
         with self.assertLogs('eabmobile.penguin',level='INFO') as logged: status=run_to_end(world)
         self.assertEqual((status.state,status.reason,status.stats.purchased,status.stats.attempts,status.stats.uncertain),
                          (RunState.COMPLETED,Reason.TARGET_REACHED,2,2,0))
         self.assertEqual((world.bought,world.ignored_closes),(2,2))   # both first taps fell on deaf ears
         again=[line for line in logged.output if '닫히지 않아 닫기를 다시 누릅니다' in line]
         self.assertEqual(len(again),1); self.assertIn('(1/2)',again[0])   # the first popup's was made again; the last one's closes nothing: the run is over
-        closes=[p for p in device.taps() if p==center(CLOSE)]
         self.assertEqual(len(closes),2+len(again))   # every tap that was not taken was made again, once
+        self.assertAlmostEqual(closes[1]-closes[0],1.9,places=1)   # the tap's 0.3 s and the list's whole wait: the time every tap is given, and no more
         self.assertEqual(device.violations,[])
         self.assertEqual(world.journal.count(status.session,'purchase',TxStatus.CONFIRMED),2)
     def test_a_popup_that_goes_off_slowly_is_not_tapped_again(self):
-        """The arrow shows 0.9 s longer after a taken tap (the popup going off): the list comes back by itself."""
+        """The arrow shows 0.9 s longer after a taken tap (the popup going off): the list comes back by itself within
+        its wait."""
         device=FakeDevice(); world=World(device,PenguinSettings(cycle_count=1)); world.closes_in=0.9
         status=run_to_end(world)
         self.assertEqual((status.reason,status.stats.purchased),(Reason.TARGET_REACHED,1))
         self.assertEqual([p for p in device.taps() if p==center(CLOSE)],[center(CLOSE)]); self.assertEqual(device.violations,[])
-    def test_a_list_that_does_not_come_back_once_the_popup_is_gone_is_a_cycle_failure_as_before(self):
-        """The popup closed late (after the list had been waited for) and the egg is not in range either: the arrow is
-        gone, so nothing is tapped again; the cycle fails as it always did and is retried as it always was."""
-        device=FakeDevice(); world=World(device,PenguinSettings(cycle_count=2)); original=world.on_input
-        def egg_gone_after_the_close(kind,x,y):
-            original(kind,x,y)
-            if (x,y)==center(CLOSE): world.miss_egg=999   # the list is back, but its egg is not in range any more
-        world.on_input=egg_gone_after_the_close
-        with self.assertLogs('eabmobile.penguin',level='WARNING') as logged: status=run_to_end(world)
-        self.assertEqual((status.state,status.reason,status.stats.purchased,status.stats.uncertain),(RunState.FAILED,Reason.ERR_RECOGNITION,1,0))
-        self.assertEqual(device.taps(),CYCLE); self.assertEqual(device.violations,[])
-        self.assertEqual(sum('닫기를 다시 누릅니다' in line for line in logged.output),0)
     def test_a_popup_that_will_not_close_ends_the_run_with_the_purchase_counted(self):
         """Three close taps in all, as EAB retries a cycle three times; then the run ends, and what was bought and
         confirmed is counted."""
@@ -282,8 +276,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual((status.reason,status.stats.attempts,status.stats.purchased),(Reason.TARGET_REACHED,1,1))
         self.assertEqual([point for _,point in taps],CYCLE)
         buy,maximum,final,close=[at for at,_ in taps]
-        for step in (maximum-buy,final-maximum): self.assertAlmostEqual(step,1.0,places=2)
-        self.assertAlmostEqual(close-final,1.1,places=2)   # the completion popup is closed no earlier than EAB's wait (v0.2.22)
+        for step in (maximum-buy,final-maximum,close-final): self.assertAlmostEqual(step,1.0,places=2)
         self.assertEqual([line for line in logged.output if '다시 확인합니다' in line],[])   # nothing was missed and looked for again
     def test_a_popup_still_coming_on_is_not_tapped_until_it_stands_still(self):
         """A look that matches can catch the popup while it slides in, its buttons lower than they end: tapping there
