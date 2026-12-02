@@ -15,7 +15,7 @@ import logging
 import re
 from collections import deque
 
-from ..errors import EabError, Reason
+from ..errors import EabError, Reason, StopRequested
 from ..journal import TxStatus
 from ..machine import RunState
 from ..ports import Clock, Device, Frame
@@ -36,6 +36,10 @@ class ExplorationTimings:
     # the same on two frames poll_seconds apart). The layouts are EAB's files and are not added to.
     after_tap_seconds: float = 0.3   # before the screen is looked at after an input (EAB: poll_seconds, 0.5 in the node stage)
     idle_seconds: float = 0.2        # between two looks at a screen that has not changed yet (EAB: poll_seconds)
+    # v0.2.23: an opted-in tap whose screen stays unchanged for `retap_after` seconds (EAB's popup/recruit retry wait)
+    # across two consecutive looks is sent again up to `retaps` extra times (3 taps in all). Nothing is checked earlier.
+    retap_after: float = 3.0
+    retaps: int = 2
 
 
 class FlowRunner(SessionRunner):
@@ -61,7 +65,12 @@ class FlowRunner(SessionRunner):
         self._looks = deque(maxlen=3)
         self._slept = 0.0
         self._reuse_worth = True   # False once judging an old look cost as much as the poll a reuse would save
+        self._untaken = None       # [bounds, tapped_at, made, again, seen, config] while watching an opted-in tap
         self._account()
+
+    @property
+    def untaken(self):
+        return self._untaken
 
     def run_flow(self, flow, deadline: float) -> bool:
         """Run `flow` until it ends or a step boundary falls at or after `deadline`. True when the flow ended."""
@@ -178,6 +187,42 @@ class FlowRunner(SessionRunner):
         self._slept += seconds
         self._waited += self.clock.now() - started
 
+    def _watch_untaken(self, phase, screen):
+        """If the last tap was opted in and `retap_after` seconds have passed with `again(screen)` holding on two
+        consecutive looks, send the same tap again (at most `retaps` extra times). Nothing is evaluated before
+        `retap_after` elapses, so a tap the game takes pays nothing. Returns True when a re-tap was sent."""
+        record = self._untaken
+        if record is None:
+            return False
+        bounds, tapped_at, made, again, seen, tap_config = record
+        if self.clock.now() - tapped_at < self.timings.retap_after:
+            record[4] = 0
+            return False
+        try:
+            stayed = bool(again(screen))
+        except StopRequested:
+            raise
+        except Exception:  # noqa: BLE001 - an unreadable or changed screen is not a screen that stayed
+            stayed = False
+        if not stayed:
+            record[4] = 0
+            return False
+        record[4] = seen + 1
+        if record[4] < 2:
+            return False
+        base = re.sub(r' \(\d+/\d+\)$', '', phase)
+        limit = self.timings.retaps
+        if made >= limit:
+            logger.warning('%s: %d번 눌렀지만 화면이 바뀌지 않아 더 누르지 않고 기다립니다.', base, 1 + limit)
+            self._untaken = None
+            return False
+        record[2] = made + 1
+        record[4] = 0
+        logger.warning('%s: 누른 화면이 그대로여 다시 누릅니다 (%d/%d)', base, record[2], limit)
+        yield from self._send(bounds, tap_config)
+        record[1] = self.clock.now()
+        return True
+
     def _wait(self, phase, predicate, config, until=None, within=None):
         """EAB _wait, as a flow: the first value `predicate` returns the same way on `stable_frames` frames in a
         row (a stable outcome must be at the same position, not just any match). RecognitionPending is nothing
@@ -196,8 +241,10 @@ class FlowRunner(SessionRunner):
         while self.clock.now() < deadline:
             pending = False
             looked = self.clock.now() if self.overlap else None
+            screen = None
             try:
-                value = predicate(self._capture_image())
+                screen = self._capture_image()
+                value = predicate(screen)
             except RecognitionPending as exc:
                 value, pending = None, True
                 logger.info('아직 확정되지 않은 관찰 (%s): %s', phase, exc)
@@ -207,6 +254,8 @@ class FlowRunner(SessionRunner):
             judged = max(0.0, self.clock.now() - looked) if self.overlap else 0.0
             self._judged += judged
             if value is not None:
+                if self._untaken is not None:
+                    self._untaken[4] = 0
                 if value == previous:
                     count += 1
                 else:
@@ -215,18 +264,22 @@ class FlowRunner(SessionRunner):
                     previous, count = value, 1
                 if count >= config['stable_frames'] and (until is None or until(value)
                                                          or settle_by is not None and self.clock.now() >= settle_by):
+                    self._untaken = None
                     return value
             else:
                 if previous is not None:
                     self._wobble(phase)
                 previous, count = None, 0
+                if not pending and (yield from self._watch_untaken(phase, screen)):
+                    deadline = self.clock.now() + config['timeout_seconds']
+                    continue
             yield POLL
             self._sleep(max(0.0, (poll if value is not None or pending else idle) - judged))
+        self._untaken = None
         raise RecognitionTimeout(f'{phase}: 대기 시간 초과. 화면 또는 대상 영웅을 확인해 주세요.')
 
-    def _tap(self, bounds, config):
-        """EAB _tap, as a flow: the centre of `bounds`, once, on the frame last captured. An input is never
-        repeated because the first might have failed: what happens next is observed."""
+    def _send(self, bounds, config):
+        """Send one tap at the centre of `bounds` on the frame last captured, then wait `after_tap_seconds`."""
         self._guard()
         x, y, w, h = bounds
         px, py = int(x + w // 2), int(y + h // 2)
@@ -239,13 +292,23 @@ class FlowRunner(SessionRunner):
         self._sleep(min(self.timings.after_tap_seconds, config.get('poll_seconds', self.timings.after_tap_seconds)))
         yield STEP
 
-    def _point(self, name, config):
+    def _tap(self, bounds, config, *, again=None):
+        """EAB _tap, as a flow: the centre of `bounds`, once, on the frame last captured. A tap without `again` is
+        never repeated; an opted-in tap (`again(screen)` true iff the screen still shows what was tapped) may be
+        sent again if the following wait sees no change for `retap_after` seconds across two consecutive looks."""
+        self._untaken = None
+        yield from self._send(bounds, config)
+        if again is not None:
+            self._untaken = [tuple(bounds), self.clock.now(), 0, again, 0, config]
+
+    def _point(self, name, config, *, again=None):
         """A fixed point of the layout (x, y), tapped as a box of nothing."""
         x, y = config[name]
-        yield from self._tap((x, y, 0, 0), config)
+        yield from self._tap((x, y, 0, 0), config, again=again)
 
     def _swipe(self, start, end, duration_ms, settle, what):
         """One swipe on the frame last captured, then the time the layout gives the screen to settle."""
+        self._untaken = None
         self._guard()
         self.device.swipe(int(start[0]), int(start[1]), int(end[0]), int(end[1]), int(duration_ms), self._last)
         self.status.stats.clicks += 1

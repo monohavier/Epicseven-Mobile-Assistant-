@@ -58,7 +58,7 @@ class Replay:
             self.see.summary_boss_count=lambda screen: boss_count
         self.party=RecruitmentPerception(hero_ids=['shadow_rose','wukong','destina','jenua'])
         layout=json.loads((ROOT/'resource-project/agent/eabmobile/exploration/data/node_layout.json').read_text(encoding='utf-8'))
-        config=dict(layout,poll_seconds=0,**overrides)
+        config={**layout,'poll_seconds':0,**overrides}
         # Two seconds a reading: a 30 s recognition window is a handful of looks, as it is for EAB in real time.
         # Time passes in steps of an eighth of a recognition window: a wait looks a few times before it gives up,
         # as it does for EAB in real time, without thousands of looks on a timeout path.
@@ -76,7 +76,7 @@ class Replay:
         image=self.frames[min(self.index,len(self.frames)-1)]
         self.runner._shot(image)   # as a real capture would, so that a wait may reuse it
         return image
-    def tap(self,bounds,config):
+    def tap(self,bounds,config,again=None):
         if self.index>=len(self.frames)-1: raise ReplayOver()
         self.taps.append(tuple(bounds)); self.index+=1
         yield from ()
@@ -148,9 +148,9 @@ class ShopPurchase(unittest.TestCase):
         replay=Replay(frames)
         pending=[]
         real_tap=replay.runner._tap
-        def tap(bounds,config):
+        def tap(bounds,config,again=None):
             if replay.taps.__len__()==1: pending.append(replay.transactions())   # what the journal holds as the confirm is sent
-            yield from real_tap(bounds,config)
+            yield from real_tap(bounds,config,again=again)
         replay.runner._tap=tap
         from eabmobile.exploration.errors import RecognitionTimeout
         with self.assertRaisesRegex(RecognitionTimeout,'구매 재입력 없이 중지'): replay.play(replay.bot.purchase_future_investment())
@@ -331,7 +331,7 @@ class EventHeroMenu(unittest.TestCase):
         """The frames advance on taps (`captures`, if given, decides what each capture shows); taps are recorded."""
         replay=self.make(frames); taps=[]
         replay.runner._capture_image=(lambda: captures.pop(0)) if captures else replay.capture
-        def tap(bounds,config):
+        def tap(bounds,config,again=None):
             taps.append(tuple(bounds)); replay.index+=1
             yield from ()
         replay.runner._tap=tap
@@ -434,6 +434,96 @@ class EventHeroMenu(unittest.TestCase):
         self.choose(replay,TARGET)
         with self.assertRaises(RecognitionTimeout): replay.play(replay.bot.event_hero_menu())
         self.assertEqual(len(taps),2)
+
+
+@unittest.skipUnless(np is not None and WHY is None,WHY or '.venv with maafw and numpy required')
+class UntakenTapReplays(unittest.TestCase):
+    """Real EAB screens played through the real FlowRunner._tap (not stubbed) with a device that drops selected
+    first taps (v0.2.23). Proves dropped non-spending taps recover without slowdown, and a dropped spend confirm
+    never repeats."""
+
+    def live_replay(self, *names, drop_at=(), buy=False, max_nodes=1, timeout=15):
+        frames = [bgr(RAW / f'{name}.png') for name in names]
+        replay = Replay(frames, buy=buy, max_nodes=max_nodes, timeout_seconds=timeout, poll_seconds=0.5, recognition_attempts=1)
+        replay.runner.clock = FakeClock(0.0)   # exact sleep-driven clock, no artificial jumps
+        # Restore the real FlowRunner._tap so _watch_untaken and device.tap run for real
+        replay.runner._tap = FlowRunner._tap.__get__(replay.runner, ExplorationRunner)
+        replay.runner._capture_image = FlowRunner._capture_image.__get__(replay.runner, ExplorationRunner)
+        from eabmobile.ports import Frame
+        def capture():
+            replay.device.captures += 1
+            img = frames[min(replay.index, len(frames) - 1)]
+            replay.device.latest = Frame(replay.device.captures, float(replay.device.captures), 1280, 720, img)
+            return replay.device.latest
+        replay.device.capture = capture
+        remaining = {idx: count for idx, count in drop_at}
+        def on_tap(x, y):
+            if remaining.get(replay.index, 0) > 0:
+                remaining[replay.index] -= 1
+                return
+            if replay.index >= len(frames) - 1:
+                raise ReplayOver()
+            replay.index += 1
+        replay.device.on_tap = on_tap
+        base_guard = FlowRunner._guard.__get__(replay.runner, ExplorationRunner)
+        def stop_at_max():
+            if max_nodes is not None and replay.runner.status.stats.nodes >= max_nodes:
+                raise ReplayOver()
+            base_guard()
+        replay.runner._guard = stop_at_max
+        return replay
+
+    def test_a_dropped_shop_exit_tap_is_retapped_and_returns_to_map(self):
+        replay = self.live_replay('shop/shop_full', 'map_after_rest_live', drop_at=[(0, 1)])
+        with self.assertLogs('eabmobile.exploration', level='WARNING') as logged:
+            replay.play(replay.bot.run())
+        self.assertEqual(replay.runner.status.stats.nodes, 1)
+        self.assertEqual(len(replay.device.taps), 2)
+        self.assertEqual(replay.device.taps[0], replay.device.taps[1])
+        self.assertEqual(replay.device.violations, [])
+        self.assertTrue(any('누른 화면이 그대로여 다시 누릅니다 (1/2)' in line for line in logged.output), logged.output)
+
+    def test_a_dropped_event_result_arrow_is_retapped_and_advances(self):
+        replay = self.live_replay('event_mushroom_result_live', 'event_mushroom_end_live', 'map_after_rest_live', drop_at=[(0, 1)])
+        with self.assertLogs('eabmobile.exploration', level='WARNING'):
+            replay.play(replay.bot.run())
+        self.assertEqual(replay.runner.status.stats.nodes, 1)
+        self.assertEqual(len(replay.device.taps), 3)
+        self.assertEqual(replay.device.taps[0], replay.device.taps[1])
+        self.assertEqual(replay.device.violations, [])
+
+    def test_a_dropped_battle_start_and_continue_taps_are_retapped(self):
+        names = ['event_magic_circle_live', 'battle_setup_live', 'battle/auto_off_live',
+                 'battle/victory_live', 'event_magic_result_live', 'map_after_rest_live']
+        replay = self.live_replay(*names, drop_at=[(1, 1), (3, 1)])   # drop battle_start and victory continue
+        def skip_battle():
+            replay.index = 3
+            return None
+        replay.bot.battle = lambda: returns(skip_battle())()
+        with self.assertLogs('eabmobile.exploration', level='WARNING'):
+            replay.play(replay.bot.run())
+        self.assertEqual(replay.runner.status.stats.nodes, 1)
+        self.assertEqual(len(replay.device.taps), 6)   # 4 normal taps + 2 recovered dropped taps
+        self.assertEqual(replay.device.violations, [])
+
+    def test_a_dropped_purchase_confirm_tap_is_never_retapped_and_stays_uncertain(self):
+        """The shop confirm tap spends currency and is journaled before the tap: even if dropped, it MUST NOT repeat."""
+        replay = self.live_replay('shop/future_investment_available', 'shop/future_investment_confirm',
+                                  'shop/future_investment_purchased', drop_at=[(1, 99)], buy=True, timeout=6)
+        with self.assertRaisesRegex(RecognitionTimeout, '구매 재입력 없이 중지'):
+            replay.play(replay.bot.purchase_future_investment())
+        self.assertEqual(len(replay.device.taps), 2)   # offer tap once + confirm tap ONCE (never retapped)
+        self.assertEqual(replay.runner.status.stats.shop_purchases, 0)
+        self.assertEqual([t['status'] for t in replay.transactions()], ['uncertain'])
+
+    def test_normal_replay_adds_zero_wait_and_zero_extra_captures(self):
+        """With zero dropped taps, watching opted-in taps adds zero extra captures and zero extra sleep time."""
+        def measure(retap_after):
+            replay = self.live_replay('event_mushroom_result_live', 'event_mushroom_end_live', 'map_after_rest_live')
+            replay.runner.timings.retap_after = retap_after
+            replay.play(replay.bot.run())
+            return replay.device.taps, replay.device.captures, round(replay.runner._waited, 6)
+        self.assertEqual(measure(3.0), measure(9999.0))
 
 
 if __name__=='__main__': unittest.main()

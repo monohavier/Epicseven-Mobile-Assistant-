@@ -186,7 +186,10 @@ class EventHandlers:
             if (not same_slots(screen) or not see.loot_consume_selection_matches(screen, icons)
                     or not see.matches(screen, icon, None, (x - 22, y - 22, 44, 44), .90, .15)):
                 raise RecognitionTimeout('소모 전리품 선택 전 슬롯 또는 후보 변경')
-            yield from self._tap((x, y, 0, 0))
+            before_icons = list(icons)
+            yield from self._tap((x, y, 0, 0), again=lambda f, prev=before_icons, ix=x, iy=y, ic=icon: (
+                bool(same_slots(f)) and see.loot_consume_selection_matches(f, prev)
+                and bool(see.matches(f, ic, None, (ix - 22, iy - 22, 44, 44), .90, .15))))
             icons.append(icon)
 
             def selected(frame, icons=icons):
@@ -228,7 +231,7 @@ class EventHandlers:
             raise RecognitionTimeout('이벤트 경고 화면 변경')
         if failed_target is not None:
             self.rejected_event_choices.add(tuple(failed_target))
-        yield from self._tap(cancel)
+        yield from self._tap(cancel, again=lambda s, c=cancel: cancel_ready(s) == c)
         # Back to the common policy: never a random choice inside a popup handler.
         allowed = EVENT_FOLLOWUPS - {'event_warning', 'unclaimed_reward'}
         if choice_warning:
@@ -310,7 +313,9 @@ class EventHandlers:
             raise RecognitionTimeout('이벤트 선택지가 계속 변경됩니다 — 추가 입력 없이 중지')
         logger.info('이벤트 선택 확정: 후보=%d개, 위치=%s', len(available), target)
         self._last_event_choice_bounds = target
-        yield from self._tap(target)
+        yield from self._tap(target, again=lambda s, cs=cards, sig=signature, t=target: (
+            not see.event_choice_warning_controls(s) and ready(s) == (cs, sig)
+            and t in see.available_event_cards(s, cs)))
         state = yield from self.event_transition(signature, choice_warning=True)
         choice_warning = True
         while state in ('event_loot_consume', 'event_warning', 'unclaimed_reward'):
@@ -344,7 +349,8 @@ class EventHandlers:
             _, y, _, _ = target
             portrait = screen[y + 6:y + 71, 510:630].copy()
             logger.info('이벤트 영웅 무작위 선택: 남은 후보=%d명, 카드=%s', len(remaining) + 1, target)
-            yield from self._tap(target)
+            yield from self._tap(target, again=lambda f, t=target, p=portrait: (
+                candidates(f) == cards and see.event_hero_selected(f, t, p) is None))
 
             def selected(frame):
                 return see.event_hero_selected(frame, target, portrait)
@@ -393,7 +399,8 @@ class EventHandlers:
             raise RecognitionTimeout('이벤트 설명 입력 전 화면 변경')
         text = self.see.event_intro_text_mask(screen)
         logger.info('이벤트 진입 설명창 확인 — 본문을 한 번 눌러 다음 화면 확인')
-        yield from self._tap((640, 490, 0, 0))
+        yield from self._tap((640, 490, 0, 0), again=lambda f: (
+            self.classify(f) == 'event_intro' and int((self.see.event_intro_text_mask(f) != text).sum()) < 200))
 
         def changed(frame):
             state = self.classify(frame)
@@ -441,7 +448,10 @@ class EventHandlers:
         else:
             raise RecognitionTimeout('이벤트 결과 화면 변경 반복 — 입력 없이 중지')
         identity = self.see.event_result_marker(screen)
-        yield from self._tap(advance)
+        yield from self._tap(advance, again=lambda f: (
+            ready(f) == ('ready',)
+            and not ((identity and (cur := self.see.event_result_marker(f)) and identity != cur)
+                     or self.see.event_result_page_changed(screen, f))))
 
         def changed(frame):
             state = self.classify(frame)
@@ -564,7 +574,14 @@ class EventHandlers:
                 if result[0] == 'followup':
                     return result[1]
                 logger.info('추가 영웅 보상 건너뛰기 직후 확인·취소 버튼 확인 — 확인을 눌러 계속 탐사')
-                yield from self._tap(result[1:5])
+                confirm_box = result[1:5]
+
+                def skip_confirm_still_open(s, c=confirm_box):
+                    if see.find(s, 'story_confirm') == c and see.find(s, 'story_cancel'):
+                        return True
+                    buttons = see.recruit_skip_buttons(s)
+                    return isinstance(buttons, dict) and buttons.get('confirm') == c
+                yield from self._tap(confirm_box, again=skip_confirm_still_open)
                 self._recruit_skip_confirmation_pending = False
                 return (yield from self._state('영웅 보상 건너뛰기 이후 화면', allowed - {'unclaimed_reward', 'event_warning'}))
             raise RecognitionTimeout('영웅 영입 건너뛰기 확인창 변경 — 입력 없이 중지')
