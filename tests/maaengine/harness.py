@@ -327,9 +327,11 @@ class ScriptedPenguin:
     FINAL = (614, 590)
     CLOSE = (612, 508)
 
-    def __init__(self, device, at_maximum=True, max_works=True, result=True):
+    def __init__(self, device, at_maximum=True, max_works=True, result=True, close_ignored=0):
+        """`close_ignored`: how many close taps, from the first, the game takes no notice of (v0.2.22)."""
         with np.load(FIXTURE_PENGUIN, allow_pickle=False) as fixture:
             listing, popup = fixture['listing'].copy(), fixture['popup'].copy()
+        self.close_ignored = close_ignored
         below = popup.copy()
         below[415:452, 591:687] = 0  # the quantity text is gone: the same popup at 1/50
         close = PENGUIN_TEMPLATES['close_bgr']
@@ -358,6 +360,9 @@ class ScriptedPenguin:
             self.bought += 1
             self.screen = 'result' if self.result else 'popup'
         elif point == self.CLOSE and self.screen == 'result':
+            if self.close_ignored > 0:
+                self.close_ignored -= 1
+                return
             self.screen = 'listing'
 
 

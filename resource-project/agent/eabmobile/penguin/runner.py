@@ -4,7 +4,8 @@ Differences from upstream: no input after a stop; a journal record before the ta
 whose result popup cannot be read is recorded as uncertain and ends the run instead of being retried (a retry
 would tap the list again without knowing what the previous one bought); bounded slices because the host limits
 one CustomAction call to ten minutes; and no fixed wait after a tap (v0.2.9): what the tap should bring is looked
-for at once and tapped once it has stood still for two looks.
+for at once and tapped once it has stood still for two looks — except the completion popup's close arrow (v0.2.22):
+EAB's wait after the Buy tap is kept before it, and a popup that outlives its tap is closed again.
 """
 import logging
 import uuid
@@ -39,6 +40,8 @@ class PenguinRunner(SessionRunner):
                          status or RunStatus(session=uuid.uuid4().hex[:12], kind='penguin'),
                          timings or PenguinTimings())
         self._tapped_at = None   # when the last tap went out: what it brings is waited for from there
+        self._completion_open = False   # v0.2.22: a purchase's completion popup was closed a tap ago and the list is not back yet
+        self._closes_made = 0   # v0.2.22: how many times that popup's close arrow has been tapped again
 
     def _slice(self) -> None:
         if self.status.state is RunState.IDLE:
@@ -91,7 +94,7 @@ class PenguinRunner(SessionRunner):
         # Each look at a state that is settled sees the same thing twice: an element that is tapped is not tapped
         # where it was caught while still coming on. The list is looked at once more for the button under the egg,
         # on a frame after the egg had stood still.
-        found = self._wait_for('펭귄 알', see.find_egg, timing.list_wait, timing.list_looks, settled=True)
+        found = self._wait_for_list()
         if found is None:
             return f'지정한 X축 범위({EGG_MIN_X}~{EGG_MAX_X}) 안에서 펭귄 알을 찾지 못했습니다.'
         egg = found[1]
@@ -132,8 +135,42 @@ class PenguinRunner(SessionRunner):
             return self._unconfirmed('구매 완료 팝업의 아래 화살표를 찾지 못했습니다.')
         self.journal.close_transaction(self._pending, TxStatus.CONFIRMED)
         self._pending = None
+        # v0.2.22 (user: the run stopped at this touch, depending on how fast the game took it). EAB waits 0.3 s in
+        # the Buy tap and 0.8 s more before it looks for the completion popup, its screenshot taking longer still; the
+        # arrow is not tapped before that has passed since the Buy tap.
+        left = timing.result_settle - (self.clock.now() - self._tapped_at)
+        if left > 0:
+            self._sleep(left)
         self._tap_hit(result, 0.0)
+        self._completion_open, self._closes_made = True, 0
         return None
+
+    def _wait_for_list(self):
+        """The list with its egg. After a purchase it is what the close tap brings; a completion popup that outlives
+        its close tap (the game did not take the tap) is closed again, on a capture that shows its arrow standing
+        still — at most `close_attempts` taps in all, as EAB retries a cycle three times. A popup that will not
+        close ends the run with what was bought counted (v0.2.22)."""
+        timing, see = self.timings, self.perception
+        while True:
+            found = self._wait_for('펭귄 알', see.find_egg, timing.list_wait, timing.list_looks, settled=True)
+            if found is not None:
+                self._completion_open = False
+                return found
+            if not self._completion_open:
+                return None
+            again = self._wait_for('닫히지 않은 구매 완료 팝업', see.find_close, timing.close_wait, timing.close_looks, settled=True,
+                                   late=False)
+            if again is None:
+                # closed after all, later than the list was waited for, or the list is missing for a reason of its own:
+                # from here it is a cycle like any other, and what it does is the cycle's own retry
+                self._completion_open = False
+                return None
+            if self._closes_made >= timing.close_attempts - 1:
+                raise EabError(Reason.ERR_RECOGNITION,
+                               f'구매 완료 팝업이 닫히지 않아 중지합니다. 팝업을 직접 닫은 뒤 다시 실행하세요. (펭귄 구매 {self.status.stats.purchased}회)')
+            self._closes_made += 1
+            logger.warning('구매 완료 팝업이 닫히지 않아 닫기를 다시 누릅니다 (%d/%d).', self._closes_made, timing.close_attempts - 1)
+            self._tap_hit(again, 0.0)
 
     def _unconfirmed(self, failure: str) -> NoReturn:
         """The tap that spent Stigma went out and its result could not be read. Never retry: stop with the record."""
@@ -156,7 +193,7 @@ class PenguinRunner(SessionRunner):
         found = see.max_box(popup[0])
         return (popup[0], found) if found is not None else None
 
-    def _wait_for(self, label: str, find, seconds: float, looks: int, ready=None, settled: bool = False):
+    def _wait_for(self, label: str, find, seconds: float, looks: int, ready=None, settled: bool = False, late: bool = True):
         """What a tap should bring: looked for every `poll_interval`, for up to `seconds` and at least `looks` times,
         as long as EAB waited in all (a fixed sleep, then three to five looks 0.7 s apart), so that the time goes
         where the device needs it. Returns the frame and what was found on it, so that a tap rides on the frame it
@@ -181,9 +218,9 @@ class PenguinRunner(SessionRunner):
             if made >= looks and self.clock.now() >= deadline:
                 return None
             self._sleep(timing.poll_interval)
-        late = self.clock.now() - since
-        if settled and late >= timing.late_seconds:   # what a tap brings; a lookup on the frame after it is not news
-            logger.info('%s이(를) 누른 뒤 %.1f초 만에 확인했습니다.', label, late)
+        taken = self.clock.now() - since
+        if settled and late and taken >= timing.late_seconds:   # what a tap brings; a lookup on the frame after it is not news
+            logger.info('%s이(를) 누른 뒤 %.1f초 만에 확인했습니다.', label, taken)
         return frame, hit
 
     def _tap(self, frame: Frame, point, delay: float) -> None:
