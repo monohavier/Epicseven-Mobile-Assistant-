@@ -3174,9 +3174,11 @@ class ScriptedPenguin:
     FINAL = (614, 590)
     CLOSE = (612, 508)
 
-    def __init__(self, device, at_maximum=True, max_works=True, result=True):
+    def __init__(self, device, at_maximum=True, max_works=True, result=True, close_ignored=0):
+        """`close_ignored`: how many close taps, from the first, the game takes no notice of (v0.2.22)."""
         with np.load(FIXTURE_PENGUIN, allow_pickle=False) as fixture:
             listing, popup = fixture['listing'].copy(), fixture['popup'].copy()
+        self.close_ignored = close_ignored
         below = popup.copy()
         below[415:452, 591:687] = 0  # the quantity text is gone: the same popup at 1/50
         close = PENGUIN_TEMPLATES['close_bgr']
@@ -3205,6 +3207,9 @@ class ScriptedPenguin:
             self.bought += 1
             self.screen = 'result' if self.result else 'popup'
         elif point == self.CLOSE and self.screen == 'result':
+            if self.close_ignored > 0:
+                self.close_ignored -= 1
+                return
             self.screen = 'listing'
 
 
@@ -4009,10 +4014,10 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
   "interface_version": 2,
   "name": "EABMobilePrototype",
   "label": "에픽세븐 어시스턴트",
-  "version": "v0.2.21",
+  "version": "v0.2.22",
   "license": "LICENSE",
   "welcome": [
-    "에픽세븐 어시스턴트 v0.2.21 — 게임 실행·비밀상점·펭귄런·차원탐사 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
+    "에픽세븐 어시스턴트 v0.2.22 — 게임 실행·비밀상점·펭귄런·차원탐사 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
     "[사용 방법]",
     "1. 홈 화면에서 Shizuku 권한을 허용합니다. 실행 모드는 백그라운드로 둡니다(백그라운드 모드 해상도는 720P로 고정돼 있습니다).",
     "2. 작업 탭의 스크립트 목록에서 \"게임 실행\"의 실행을 누릅니다. 미리보기에 게임이 뜨고, 타이틀 화면의 Tap 문구를 기다렸다가 눌러 로비까지 들어갑니다. 구성 만들기나 작업 추가는 필요 없습니다.",
@@ -6636,6 +6641,14 @@ class PenguinTimings:
     result_wait: float = 3.3   # the result popup after the final Buy: EAB's 0.8 and four more looks
     result_looks: int = 5
     settle_px: int = 6
+    # v0.2.22 (user: the run stopped at the touch after a purchase, depending on how fast the game took it). The
+    # completion popup's close arrow is not tapped before this has passed since the Buy tap: EAB's 0.3 s inside the tap
+    # and the 0.8 s it slept before it looked for the popup. When the list does not come back after a close tap, the
+    # arrow is looked for this long and, found standing still, tapped again — at most so many taps in all.
+    result_settle: float = 1.1
+    close_wait: float = 0.5
+    close_looks: int = 2
+    close_attempts: int = 3
     late_seconds: float = 1.5  # what showed itself later than this after its tap is said in the log
     cycle_attempts: int = 3
     cycle_retry_delay: float = 0.7
@@ -6687,7 +6700,8 @@ Differences from upstream: no input after a stop; a journal record before the ta
 whose result popup cannot be read is recorded as uncertain and ends the run instead of being retried (a retry
 would tap the list again without knowing what the previous one bought); bounded slices because the host limits
 one CustomAction call to ten minutes; and no fixed wait after a tap (v0.2.9): what the tap should bring is looked
-for at once and tapped once it has stood still for two looks.
+for at once and tapped once it has stood still for two looks — except the completion popup's close arrow (v0.2.22):
+EAB's wait after the Buy tap is kept before it, and a popup that outlives its tap is closed again.
 """
 import logging
 import uuid
@@ -6722,6 +6736,8 @@ class PenguinRunner(SessionRunner):
                          status or RunStatus(session=uuid.uuid4().hex[:12], kind='penguin'),
                          timings or PenguinTimings())
         self._tapped_at = None   # when the last tap went out: what it brings is waited for from there
+        self._completion_open = False   # v0.2.22: a purchase's completion popup was closed a tap ago and the list is not back yet
+        self._closes_made = 0   # v0.2.22: how many times that popup's close arrow has been tapped again
 
     def _slice(self) -> None:
         if self.status.state is RunState.IDLE:
@@ -6774,7 +6790,7 @@ class PenguinRunner(SessionRunner):
         # Each look at a state that is settled sees the same thing twice: an element that is tapped is not tapped
         # where it was caught while still coming on. The list is looked at once more for the button under the egg,
         # on a frame after the egg had stood still.
-        found = self._wait_for('펭귄 알', see.find_egg, timing.list_wait, timing.list_looks, settled=True)
+        found = self._wait_for_list()
         if found is None:
             return f'지정한 X축 범위({EGG_MIN_X}~{EGG_MAX_X}) 안에서 펭귄 알을 찾지 못했습니다.'
         egg = found[1]
@@ -6815,8 +6831,42 @@ class PenguinRunner(SessionRunner):
             return self._unconfirmed('구매 완료 팝업의 아래 화살표를 찾지 못했습니다.')
         self.journal.close_transaction(self._pending, TxStatus.CONFIRMED)
         self._pending = None
+        # v0.2.22 (user: the run stopped at this touch, depending on how fast the game took it). EAB waits 0.3 s in
+        # the Buy tap and 0.8 s more before it looks for the completion popup, its screenshot taking longer still; the
+        # arrow is not tapped before that has passed since the Buy tap.
+        left = timing.result_settle - (self.clock.now() - self._tapped_at)
+        if left > 0:
+            self._sleep(left)
         self._tap_hit(result, 0.0)
+        self._completion_open, self._closes_made = True, 0
         return None
+
+    def _wait_for_list(self):
+        """The list with its egg. After a purchase it is what the close tap brings; a completion popup that outlives
+        its close tap (the game did not take the tap) is closed again, on a capture that shows its arrow standing
+        still — at most `close_attempts` taps in all, as EAB retries a cycle three times. A popup that will not
+        close ends the run with what was bought counted (v0.2.22)."""
+        timing, see = self.timings, self.perception
+        while True:
+            found = self._wait_for('펭귄 알', see.find_egg, timing.list_wait, timing.list_looks, settled=True)
+            if found is not None:
+                self._completion_open = False
+                return found
+            if not self._completion_open:
+                return None
+            again = self._wait_for('닫히지 않은 구매 완료 팝업', see.find_close, timing.close_wait, timing.close_looks, settled=True,
+                                   late=False)
+            if again is None:
+                # closed after all, later than the list was waited for, or the list is missing for a reason of its own:
+                # from here it is a cycle like any other, and what it does is the cycle's own retry
+                self._completion_open = False
+                return None
+            if self._closes_made >= timing.close_attempts - 1:
+                raise EabError(Reason.ERR_RECOGNITION,
+                               f'구매 완료 팝업이 닫히지 않아 중지합니다. 팝업을 직접 닫은 뒤 다시 실행하세요. (펭귄 구매 {self.status.stats.purchased}회)')
+            self._closes_made += 1
+            logger.warning('구매 완료 팝업이 닫히지 않아 닫기를 다시 누릅니다 (%d/%d).', self._closes_made, timing.close_attempts - 1)
+            self._tap_hit(again, 0.0)
 
     def _unconfirmed(self, failure: str) -> NoReturn:
         """The tap that spent Stigma went out and its result could not be read. Never retry: stop with the record."""
@@ -6839,7 +6889,7 @@ class PenguinRunner(SessionRunner):
         found = see.max_box(popup[0])
         return (popup[0], found) if found is not None else None
 
-    def _wait_for(self, label: str, find, seconds: float, looks: int, ready=None, settled: bool = False):
+    def _wait_for(self, label: str, find, seconds: float, looks: int, ready=None, settled: bool = False, late: bool = True):
         """What a tap should bring: looked for every `poll_interval`, for up to `seconds` and at least `looks` times,
         as long as EAB waited in all (a fixed sleep, then three to five looks 0.7 s apart), so that the time goes
         where the device needs it. Returns the frame and what was found on it, so that a tap rides on the frame it
@@ -6864,9 +6914,9 @@ class PenguinRunner(SessionRunner):
             if made >= looks and self.clock.now() >= deadline:
                 return None
             self._sleep(timing.poll_interval)
-        late = self.clock.now() - since
-        if settled and late >= timing.late_seconds:   # what a tap brings; a lookup on the frame after it is not news
-            logger.info('%s이(를) 누른 뒤 %.1f초 만에 확인했습니다.', label, late)
+        taken = self.clock.now() - since
+        if settled and late and taken >= timing.late_seconds:   # what a tap brings; a lookup on the frame after it is not news
+            logger.info('%s이(를) 누른 뒤 %.1f초 만에 확인했습니다.', label, taken)
         return frame, hit
 
     def _tap(self, frame: Frame, point, delay: float) -> None:
@@ -7184,10 +7234,13 @@ class World:
     """A tiny model of the Penguin Nest tab: the list, the popup taps open, and what the runner sees.
     The popup opens at `opens_at` of 50 (1 unless a test says the player already has the maximum); Max takes it to 50.
     `lag` is how long a tap takes to show what it brings (a slow device); `slide` is how many looks after the popup
-    opened still see its Buy button lower than it ends (the popup coming on)."""
+    opened still see its Buy button lower than it ends (the popup coming on). `result_ready` is how long after the
+    purchase's result popup has shown its close arrow takes no tap yet (the game still busy with it; v0.2.22), `closes_in`
+    how long after a taken close tap the arrow still shows (the popup going off)."""
     def __init__(self,device,settings=None):
         self.device=device; self.dialog=None; self.opens_at=1; self.quantity=1
         self.lag=0.0; self.slide=0; self._due=None; self._due_at=0.0
+        self.result_ready=0.0; self.closes_in=0.0; self.result_at=None; self.ignored_closes=0
         # misses start at capture 2: the first capture is the runner's own "is this the Penguin Nest tab" check
         self.egg_visible=True; self.miss_egg=0; self.miss_buy=0; self.buy_opens=True; self.max_works=True
         self.result=True; self.error=None; self.bought=0
@@ -7201,7 +7254,7 @@ class World:
         if self.lag: self._due,self._due_at=effect,self.clock.now()+self.lag
         else: effect()
     def _bought(self):
-        self.bought+=1; self.dialog='result' if self.result else 'popup'
+        self.bought+=1; self.dialog='result' if self.result else 'popup'; self.result_at=self.clock.now()
     def on_input(self,kind,x,y):
         if kind!='tap': return
         point=(x,y)
@@ -7209,7 +7262,9 @@ class World:
             self._bring(lambda: (setattr(self,'dialog','popup'),setattr(self,'quantity',self.opens_at)))
         elif point==center(MAX) and self.dialog=='popup' and self.max_works: self._bring(lambda: setattr(self,'quantity',50))
         elif point==center(FINAL) and self.dialog=='popup': self._bring(self._bought)
-        elif point==center(CLOSE) and self.dialog=='result': self._bring(lambda: setattr(self,'dialog',None))
+        elif point==center(CLOSE) and self.dialog=='result':
+            if self.clock.now()<self.result_at+self.result_ready: self.ignored_closes+=1; return   # still coming on: the tap falls on deaf ears
+            self._due,self._due_at=(lambda: setattr(self,'dialog',None)),self.clock.now()+self.lag+self.closes_in
     def find_egg(self,frame):
         if self.error: raise self.error
         self._settle()
@@ -7331,15 +7386,78 @@ class RunnerTests(unittest.TestCase):
     def test_nothing_is_waited_for_once_what_a_tap_brings_is_there(self):
         """v0.2.9. EAB slept 0.5, 0.8 and 0.5 after the three taps of a cycle (2.7 s with the tap delays). Each tap keeps
         its own 0.3 s; what it brings is looked for every 0.1 s and tapped once it has been seen at the same place on
-        two looks in a row."""
+        two looks in a row — except the completion popup's close arrow since v0.2.22, which waits for EAB's 0.8 s too
+        (the user's phone: the run stopped at that touch when the game had not taken it)."""
         device=FakeDevice(); world=World(device,PenguinSettings(cycle_count=1)); world.opens_at=50; clock=world.clock
         taps=noted_taps(world)
         status=run_to_end(world)
         self.assertEqual((status.reason,status.stats.purchased),(Reason.TARGET_REACHED,1))
         self.assertEqual([point for _,point in taps],[center(BUY),center(FINAL),center(CLOSE)])
         buy,final,close=[at for at,_ in taps]
-        for step in (final-buy,close-final): self.assertAlmostEqual(step,0.4,places=2)   # EAB: 0.8 and 1.1
-        self.assertLess(sum(clock.sleeps),1.5)   # EAB's fixed waits alone were 2.7 s
+        self.assertAlmostEqual(final-buy,0.4,places=2); self.assertAlmostEqual(close-final,1.1,places=2)   # EAB: 0.8 and 1.1
+        self.assertLess(sum(clock.sleeps),2.2)   # EAB's fixed waits alone were 2.7 s
+    def test_the_completion_popup_is_not_closed_before_eab_s_wait_after_the_buy(self):
+        """v0.2.22 (user: "구매후에 터치한번하는거에서 반응속도에 따라 멈추는듯"). EAB waits 0.3 s inside the Buy tap and 0.8 s more
+        before it looks for the completion popup; its close arrow is tapped no earlier than that, even when it shows at
+        once."""
+        device=FakeDevice(); world=World(device,PenguinSettings(cycle_count=2)); taps=noted_taps(world)
+        status=run_to_end(world)
+        self.assertEqual((status.reason,status.stats.purchased),(Reason.TARGET_REACHED,2))
+        for at,point in taps:
+            if point==center(FINAL):
+                buy=at
+            elif point==center(CLOSE):
+                self.assertGreaterEqual(at-buy,1.1); self.assertEqual(world.ignored_closes,0)
+    def test_a_close_tap_the_game_did_not_take_is_made_again_and_the_run_goes_on(self):
+        """The popup shows its arrow at once but takes no tap for its first 2.5 s. The first close tap falls on deaf ears;
+        when the list does not come back the arrow is still there, and it is tapped again — on a capture that shows it,
+        after it has stood still — until the popup closes. Nothing is bought twice, nothing is tapped on a closed popup."""
+        device=FakeDevice(); world=World(device,PenguinSettings(cycle_count=2)); world.result_ready=2.5
+        with self.assertLogs('eabmobile.penguin',level='INFO') as logged: status=run_to_end(world)
+        self.assertEqual((status.state,status.reason,status.stats.purchased,status.stats.attempts,status.stats.uncertain),
+                         (RunState.COMPLETED,Reason.TARGET_REACHED,2,2,0))
+        self.assertEqual((world.bought,world.ignored_closes),(2,2))   # both first taps fell on deaf ears
+        again=[line for line in logged.output if '닫히지 않아 닫기를 다시 누릅니다' in line]
+        self.assertEqual(len(again),1); self.assertIn('(1/2)',again[0])   # the first popup's was made again; the last one's closes nothing: the run is over
+        closes=[p for p in device.taps() if p==center(CLOSE)]
+        self.assertEqual(len(closes),2+len(again))   # every tap that was not taken was made again, once
+        self.assertEqual(device.violations,[])
+        self.assertEqual(world.journal.count(status.session,'purchase',TxStatus.CONFIRMED),2)
+    def test_a_popup_that_goes_off_slowly_is_not_tapped_again(self):
+        """The arrow shows 0.9 s longer after a taken tap (the popup going off): the list comes back by itself."""
+        device=FakeDevice(); world=World(device,PenguinSettings(cycle_count=1)); world.closes_in=0.9
+        status=run_to_end(world)
+        self.assertEqual((status.reason,status.stats.purchased),(Reason.TARGET_REACHED,1))
+        self.assertEqual([p for p in device.taps() if p==center(CLOSE)],[center(CLOSE)]); self.assertEqual(device.violations,[])
+    def test_a_list_that_does_not_come_back_once_the_popup_is_gone_is_a_cycle_failure_as_before(self):
+        """The popup closed late (after the list had been waited for) and the egg is not in range either: the arrow is
+        gone, so nothing is tapped again; the cycle fails as it always did and is retried as it always was."""
+        device=FakeDevice(); world=World(device,PenguinSettings(cycle_count=2)); original=world.on_input
+        def egg_gone_after_the_close(kind,x,y):
+            original(kind,x,y)
+            if (x,y)==center(CLOSE): world.miss_egg=999   # the list is back, but its egg is not in range any more
+        world.on_input=egg_gone_after_the_close
+        with self.assertLogs('eabmobile.penguin',level='WARNING') as logged: status=run_to_end(world)
+        self.assertEqual((status.state,status.reason,status.stats.purchased,status.stats.uncertain),(RunState.FAILED,Reason.ERR_RECOGNITION,1,0))
+        self.assertEqual(device.taps(),CYCLE); self.assertEqual(device.violations,[])
+        self.assertEqual(sum('닫기를 다시 누릅니다' in line for line in logged.output),0)
+    def test_a_popup_that_will_not_close_ends_the_run_with_the_purchase_counted(self):
+        """Three close taps in all, as EAB retries a cycle three times; then the run ends, and what was bought and
+        confirmed is counted."""
+        device=FakeDevice(); world=World(device,PenguinSettings(cycle_count=3)); world.result_ready=999
+        with self.assertLogs('eabmobile.penguin',level='INFO') as logged: status=run_to_end(world)
+        self.assertEqual((status.state,status.reason),(RunState.FAILED,Reason.ERR_RECOGNITION))
+        self.assertIn('구매 완료 팝업이 닫히지 않아',status.detail)
+        self.assertEqual((status.stats.purchased,status.stats.uncertain,world.bought),(1,0,1))
+        self.assertEqual(device.taps(),CYCLE[:-1]+[center(CLOSE)]*3); self.assertEqual(device.violations,[])
+        self.assertEqual(world.journal.count(status.session,'purchase',TxStatus.CONFIRMED),1)
+        self.assertEqual(sum('닫히지 않아 닫기를 다시 누릅니다' in line for line in logged.output),2)
+    def test_a_first_egg_that_never_comes_is_not_a_popup_to_close(self):
+        """Before anything was bought there is no completion popup to close again: the egg is looked for as before."""
+        device=FakeDevice(); world=World(device,PenguinSettings(cycle_count=1)); world.miss_egg=999
+        status=run_to_end(world)
+        self.assertEqual((status.state,status.reason,status.stats.purchased),(RunState.FAILED,Reason.ERR_RECOGNITION,0))
+        self.assertEqual(device.taps(),[]); self.assertNotIn('닫히지',status.detail)
     def test_something_that_takes_its_time_is_found_the_moment_it_comes(self):
         """A slow device (the user's needs 0.5-1.0 s a transition): the popup opens 0.9 s after the tap. EAB looked once
         at 0.8 s, missed it and came back 0.7 s later; here it is looked for every 0.1 s and tapped as soon as it is there."""
@@ -7349,7 +7467,8 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual((status.reason,status.stats.attempts,status.stats.purchased),(Reason.TARGET_REACHED,1,1))
         self.assertEqual([point for _,point in taps],CYCLE)
         buy,maximum,final,close=[at for at,_ in taps]
-        for step in (maximum-buy,final-maximum,close-final): self.assertAlmostEqual(step,1.0,places=2)
+        for step in (maximum-buy,final-maximum): self.assertAlmostEqual(step,1.0,places=2)
+        self.assertAlmostEqual(close-final,1.1,places=2)   # the completion popup is closed no earlier than EAB's wait (v0.2.22)
         self.assertEqual([line for line in logged.output if '다시 확인합니다' in line],[])   # nothing was missed and looked for again
     def test_a_popup_still_coming_on_is_not_tapped_until_it_stands_still(self):
         """A look that matches can catch the popup while it slides in, its buttons lower than they end: tapping there
@@ -7497,6 +7616,29 @@ class PenguinActionTests(unittest.TestCase):
         self.world(at_maximum=False)
         self.assertTrue(self.engine.run('PenguinLaunch',host_patches(cycle_count=2)).status.succeeded)
         self.assertEqual(self.engine.device.clicks(),[LIST,MAX,FINAL,CLOSE]*2); self.assertEqual(self.shop.bought,2)
+    def test_a_close_tap_the_game_did_not_take_is_made_again(self):
+        """v0.2.22 (user: the run stopped at the touch after a purchase, depending on how fast the game took it). The game
+        takes no notice of the first close tap: the completion popup outlives it, the list does not come back, and the
+        arrow is tapped again. Both purchases are made and nothing twice."""
+        self.world(at_maximum=True,close_ignored=1)
+        detail=self.engine.run('PenguinLaunch',host_patches(cycle_count=2))
+        self.assertTrue(detail.status.succeeded,detail.status)
+        self.assertEqual(self.engine.device.clicks(),[LIST,FINAL,CLOSE,CLOSE]+[LIST,FINAL,CLOSE]); self.assertEqual(self.shop.bought,2)
+        finish=self.sessions()[-1]['result']
+        self.assertEqual((finish['state'],finish['reason'],finish['stats']),( 'COMPLETED','TARGET_REACHED',{'purchased':2,'attempts':2,'uncertain':0}))
+        self.assertEqual([(t['item'],t['status']) for t in self.transactions()],[('penguin_egg','confirmed')]*2)
+    def test_a_popup_that_will_not_close_ends_the_run_with_what_was_bought_counted(self):
+        """v0.2.22. Three close taps in all, then the run ends; the purchase it confirmed is counted and the record says confirmed."""
+        self.world(at_maximum=True,close_ignored=99)
+        with self.assertLogs('eabmobile.penguin',level='WARNING') as logged:
+            detail=self.engine.run('PenguinLaunch',host_patches(cycle_count=3))
+        self.assertTrue(detail.status.failed)
+        self.assertEqual(self.engine.device.clicks(),[LIST,FINAL]+[CLOSE]*3); self.assertEqual(self.shop.bought,1)
+        self.assertEqual(sum('닫히지 않아 닫기를 다시 누릅니다' in line for line in logged.output),2)
+        finish=self.sessions()[-1]['result']
+        self.assertEqual((finish['state'],finish['reason'],finish['stats']),( 'FAILED','ERR_RECOGNITION',{'purchased':1,'attempts':1,'uncertain':0}))
+        self.assertIn('구매 완료 팝업이 닫히지',finish['detail'])
+        self.assertEqual([(t['item'],t['status']) for t in self.transactions()],[('penguin_egg','confirmed')])
     def test_failed_max_change_never_clicks_final_purchase(self):
         self.world(at_maximum=False,max_works=False)
         detail=self.engine.run('PenguinLaunch',host_patches(cycle_count=1))
@@ -20724,4 +20866,20 @@ if __name__ == '__main__':
 
 **Files:**
 - Modify: `resource-project/agent/eabmobile/maa/action.py`, `resource-project/agent/main.py`, `resource-project/agent/eabmobile/game.py`, `resource-project/agent/eabmobile/maa/native.py`, `resource-project/agent/eabmobile/maa/node_perception.py`, `resource-project/agent/eabmobile/exploration/flow.py`, `resource-project/interface.json`, `resource-project/resource/pipeline/exploration.json`, `host-overlay/app/src/main/java/com/aliothmoon/maafw/ui/tasks/EabScriptLauncher.kt`, `README.md`, `tests/test_resources.py`, `tests/test_readme.py`, `tests/test_host_patches.py`, `tests/maaengine/test_exploration_slice.py`
+- Modify (docs): `docs/SPECIFICATION.md`, `docs/BUILD.md`, `docs/TEST_REPORT.md`, `docs/superpowers/specs/2026-11-27-m1-foundation-design.md`
+
+### Task 56: 펭귄런: 구매 뒤 닫기 터치 — EAB의 대기를 되돌리고, 안 닫히면 다시 누르기 (v0.2.22, 설계 33)
+
+사용자: "펭귄런 관련해서 멈추더라고 보니까 구매후에 터치한번하는거에서 반응속도에 따라 멈추는듯"
+
+**있었던 일.** 완료 팝업의 닫기 화살표를 한 번 누르고 넘어간다. 누름이 게임에 걸리지 않으면 팝업이 남고 다음 회차가 알을 못 찾아 3번 재시도 뒤 `ERR_RECOGNITION`. v0.2.9가 고정 대기를 없애면서 닫기도 최종 구매 0.4~0.6초 뒤에 누르게 되었고, EAB는 1.1초 + 스크린샷 뒤에 누른다. 화면은 받지 못했다(로그를 요구하지 않는다).
+
+**고친 것.** `PenguinTimings`에 `result_settle = 1.1`(닫기 화살표는 최종 구매 탭 뒤 이 시간 전에 누르지 않는다: EAB의 0.3 + 0.8), `close_wait = 0.5`, `close_looks = 2`, `close_attempts = 3`. `PenguinRunner._wait_for_list`: 닫기를 누른 뒤 목록이 돌아오지 않으면(`_completion_open`) 화살표가 제자리에 있는지 보고 있으면 다시 누른다(최대 3번, 첫 누름 포함); 다 안 닫히면 `ERR_RECOGNITION`("구매 완료 팝업이 닫히지 않아 중지합니다…"). 화살표가 없으면 전처럼 회차 실패로 넘어간다(무한 반복 없음). `_wait_for`의 `late=False`.
+
+**테스트 먼저.** `tests/test_penguin_runner.py` 7개(가짜 세계의 `result_ready`·`closes_in`), 고친 기대치 셋; `tests/maaengine/test_penguin.py` 2개(하네스 `close_ignored`). 구현 중 고친 것 둘(구매 이중 집계, 화살표를 못 찾은 쪽의 무한 반복).
+
+**확인.** 표준 라이브러리 623개(400개 실행) 통과, 실제 엔진 623개 전부 통과. APK v0.2.22. 커밋·릴리즈는 사용자가 말할 때 한다.
+
+**Files:**
+- Modify: `resource-project/agent/eabmobile/penguin/runner.py`, `resource-project/agent/eabmobile/penguin/settings.py`, `resource-project/interface.json`, `README.md`, `tests/test_penguin_runner.py`, `tests/maaengine/harness.py`, `tests/maaengine/test_penguin.py`
 - Modify (docs): `docs/SPECIFICATION.md`, `docs/BUILD.md`, `docs/TEST_REPORT.md`, `docs/superpowers/specs/2026-11-27-m1-foundation-design.md`
