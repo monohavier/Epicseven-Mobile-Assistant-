@@ -4,7 +4,7 @@
 
 | 항목 | 값 |
 |---|---|
-| APK | **`dist/app-release.apk` v0.2.22 (릴리스: R8 축소·서명, 95,127,563바이트 = 90.7MiB)**, `dist/app-debug.apk` v0.2.22 (debug, 171,012,792바이트 = 163.1MiB);
+| APK | **`dist/app-release.apk` v0.2.22 (릴리스: R8 축소·서명, 95,127,643바이트 = 90.7MiB)**, `dist/app-debug.apk` v0.2.22 (debug, 171,012,868바이트 = 163.1MiB);
 | 호스트 | MaaFwApp `1736e50deef562dc7bc0addf7c232a64897b55ac` |
 | 프레임워크 | MaaFramework v5.16.1 (SHA-256 GitHub digest 일치) |
 | 에이전트 코어 | `3.13.15-maafw5.16.1`, CPython 3.13.15, 바인딩 5.16.1 (SHA-256 일치) |
