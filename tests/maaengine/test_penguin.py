@@ -66,6 +66,29 @@ class PenguinActionTests(unittest.TestCase):
         self.world(at_maximum=False)
         self.assertTrue(self.engine.run('PenguinLaunch',host_patches(cycle_count=2)).status.succeeded)
         self.assertEqual(self.engine.device.clicks(),[LIST,MAX,FINAL,CLOSE]*2); self.assertEqual(self.shop.bought,2)
+    def test_a_close_tap_the_game_did_not_take_is_made_again(self):
+        """v0.2.22 (user: the run stopped at the touch after a purchase, depending on how fast the game took it). The game
+        takes no notice of the first close tap: the completion popup outlives it, the list does not come back, and the
+        arrow is tapped again. Both purchases are made and nothing twice."""
+        self.world(at_maximum=True,close_ignored=1)
+        detail=self.engine.run('PenguinLaunch',host_patches(cycle_count=2))
+        self.assertTrue(detail.status.succeeded,detail.status)
+        self.assertEqual(self.engine.device.clicks(),[LIST,FINAL,CLOSE,CLOSE]+[LIST,FINAL,CLOSE]); self.assertEqual(self.shop.bought,2)
+        finish=self.sessions()[-1]['result']
+        self.assertEqual((finish['state'],finish['reason'],finish['stats']),( 'COMPLETED','TARGET_REACHED',{'purchased':2,'attempts':2,'uncertain':0}))
+        self.assertEqual([(t['item'],t['status']) for t in self.transactions()],[('penguin_egg','confirmed')]*2)
+    def test_a_popup_that_will_not_close_ends_the_run_with_what_was_bought_counted(self):
+        """v0.2.22. Three close taps in all, then the run ends; the purchase it confirmed is counted and the record says confirmed."""
+        self.world(at_maximum=True,close_ignored=99)
+        with self.assertLogs('eabmobile.penguin',level='WARNING') as logged:
+            detail=self.engine.run('PenguinLaunch',host_patches(cycle_count=3))
+        self.assertTrue(detail.status.failed)
+        self.assertEqual(self.engine.device.clicks(),[LIST,FINAL]+[CLOSE]*3); self.assertEqual(self.shop.bought,1)
+        self.assertEqual(sum('닫히지 않아 닫기를 다시 누릅니다' in line for line in logged.output),2)
+        finish=self.sessions()[-1]['result']
+        self.assertEqual((finish['state'],finish['reason'],finish['stats']),( 'FAILED','ERR_RECOGNITION',{'purchased':1,'attempts':1,'uncertain':0}))
+        self.assertIn('구매 완료 팝업이 닫히지',finish['detail'])
+        self.assertEqual([(t['item'],t['status']) for t in self.transactions()],[('penguin_egg','confirmed')])
     def test_failed_max_change_never_clicks_final_purchase(self):
         self.world(at_maximum=False,max_works=False)
         detail=self.engine.run('PenguinLaunch',host_patches(cycle_count=1))

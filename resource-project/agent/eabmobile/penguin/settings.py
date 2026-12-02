@@ -57,6 +57,14 @@ class PenguinTimings:
     result_wait: float = 3.3   # the result popup after the final Buy: EAB's 0.8 and four more looks
     result_looks: int = 5
     settle_px: int = 6
+    # v0.2.22 (user: the run stopped at the touch after a purchase, depending on how fast the game took it). The
+    # completion popup's close arrow is not tapped before this has passed since the Buy tap: EAB's 0.3 s inside the tap
+    # and the 0.8 s it slept before it looked for the popup. When the list does not come back after a close tap, the
+    # arrow is looked for this long and, found standing still, tapped again — at most so many taps in all.
+    result_settle: float = 1.1
+    close_wait: float = 0.5
+    close_looks: int = 2
+    close_attempts: int = 3
     late_seconds: float = 1.5  # what showed itself later than this after its tap is said in the log
     cycle_attempts: int = 3
     cycle_retry_delay: float = 0.7
