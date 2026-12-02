@@ -4009,17 +4009,16 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
   "interface_version": 2,
   "name": "EABMobilePrototype",
   "label": "에픽세븐 어시스턴트",
-  "version": "v0.2.20",
+  "version": "v0.2.21",
   "license": "LICENSE",
   "welcome": [
-    "에픽세븐 어시스턴트 v0.2.20 — 게임 실행·비밀상점·펭귄런·차원탐사·차원탐사v2 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
+    "에픽세븐 어시스턴트 v0.2.21 — 게임 실행·비밀상점·펭귄런·차원탐사 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
     "[사용 방법]",
     "1. 홈 화면에서 Shizuku 권한을 허용합니다. 실행 모드는 백그라운드로 둡니다(백그라운드 모드 해상도는 720P로 고정돼 있습니다).",
     "2. 작업 탭의 스크립트 목록에서 \"게임 실행\"의 실행을 누릅니다. 미리보기에 게임이 뜨고, 타이틀 화면의 Tap 문구를 기다렸다가 눌러 로비까지 들어갑니다. 구성 만들기나 작업 추가는 필요 없습니다.",
     "3. 비밀상점은 게임이 타이틀, 로비, 상점, 글자가 사라진 로비 어디에 있든 화면의 글자를 읽어 비밀상점까지 들어간 뒤 시작합니다. 옵션은 갱신 횟수뿐이고, 골드와 하늘석 잔액은 비밀상점 화면에서 자동으로 읽습니다. 잔액이 틀리게 읽혀 멈추면 옵션의 잔액 자동 인식을 끄고 사용 하늘석·사용 골드를 직접 적으세요. 펭귄런은 미리보기 안에서 상점의 펭귄 둥지 화면을 직접 열어 두세요.",
-    "4. 차원탐사는 시작하기 전에 게임의 차원탐사 시작 화면(탐사 시작 버튼이 보이는 화면)을 미리보기에 직접 열어 두세요. 앱은 로비에서 들어가는 길을 누르지 않습니다. 탐사 시작 화면이 아니면 약 90초를 기다린 뒤 아무것도 누르지 않고 실패로 끝납니다. 영웅 4명을 영입하고(이미 영입했으면 건너뜀) 목표 완주 횟수만큼 탐사를 반복합니다. 난이도는 게임에 지금 설정된 것입니다.",
-    "차원탐사v2은 차원탐사와 화면·옵션이 같고 노드 찾기와 화면 읽기의 대기만 바꿔 더 빠른 스크립트입니다. 차원탐사와 같은 탐사 시작 화면에서 실행하며, 옵션은 차원탐사와 따로 저장됩니다.",
-    "5. 실행할 스크립트의 옵션을 정한 뒤 실행을 누릅니다. 멈추려면 중지를 누릅니다.",
+    "4. 차원탐사는 시작하기 전에 게임의 차원탐사 시작 화면(탐사 시작 버튼이 보이는 화면)을 미리보기에 직접 열어 두세요. 앱은 로비에서 들어가는 길을 누르지 않습니다. 탐사 시작 화면이 아니면 약 90초를 기다린 뒤 아무것도 누르지 않고 실패로 끝납니다. 실행을 누르면 옵션 창이 먼저 열리니, 모집할 영웅을 골라 '여기서부터 실행'을 누르세요. 고른 영웅이 게임의 모집 목록에 있어야 시작합니다(없으면 실패로 끝납니다). 영웅 4명을 영입하고(이미 영입했으면 건너뜀) 목표 완주 횟수만큼 탐사를 반복합니다. 난이도는 게임에 지금 설정된 것입니다.",
+    "5. 실행할 스크립트의 옵션을 정한 뒤 실행을 누릅니다(차원탐사는 실행을 누르면 옵션 창이 먼저 열립니다). 멈추려면 중지를 누릅니다.",
     "비밀상점 자동 구매는 하늘석과 골드를, 펭귄런은 스티그마를, 차원탐사는 상점에서 파편을 실제로 소비합니다. 먼저 옵션에서 구매 대상과 횟수를 정하세요."
   ],
   "controller": [
@@ -4082,7 +4081,7 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
       "name": "Exploration",
       "label": "차원탐사",
       "entry": "ExplorationPrepare",
-      "description": "시작하기 전에 미리보기의 게임을 차원탐사 시작 화면까지 직접 열어 두세요. 탐사 시작 버튼이 보이는 화면입니다. 로비에서 들어가는 길은 누르지 않습니다. 탐사 시작 화면, 노드 지도, 진행 중인 노드 화면에서 시작할 수 있고, 그 밖의 화면이면 약 90초를 기다린 뒤 아무것도 누르지 않고 실패로 끝납니다. 네 영웅을 영입하고(이미 영입했으면 건너뛰고) 노드를 골라 들어가며, 목표 완주 횟수만큼 반복한다. 상점에서 미래 투자를 살 때 파편을 소비한다. 지금 난이도 그대로 돈다.",
+      "description": "시작하기 전에 미리보기의 게임을 차원탐사 시작 화면까지 직접 열어 두세요. '탐사 시작' 버튼이 보이는 화면입니다. 로비에서 들어가는 길은 누르지 않습니다. 탐사 시작 화면, 노드 지도, 진행 중인 노드 화면에서 시작할 수 있고, 그 밖의 화면이면 약 90초를 기다린 뒤 아무것도 누르지 않고 실패로 끝납니다. 실행을 누르면 옵션 창이 먼저 열립니다. 옵션에서 고른 영웅 4명을 영입하고(이미 영입했으면 건너뛰고) 노드를 골라 들어가며, 목표 완주 횟수만큼 반복합니다. 고른 영웅이 게임의 모집 목록에 있어야 시작합니다. 목록에 없으면 실패로 끝납니다('코스트 초과 시 대체 영웅 자동 영입'을 켜 두면 다른 영웅으로 대신합니다). 상점에서 미래 투자를 살 때 파편을 소비한다. 지금 난이도 그대로 돈다.",
       "option": [
         "ExplorationHeroKnight",
         "ExplorationHeroWarrior",
@@ -4095,25 +4094,6 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
         "ExplorationFallback",
         "ExplorationBuyInvestment",
         "ExplorationNumbers"
-      ]
-    },
-    {
-      "name": "ExplorationV2",
-      "label": "차원탐사v2",
-      "entry": "ExplorationV2Prepare",
-      "description": "차원탐사v2: 시작하기 전에 미리보기의 게임을 차원탐사 시작 화면까지 직접 열어 두세요(차원탐사와 같음). 화면과 옵션은 차원탐사와 같고, 노드 찾기를 반 해상도로 먼저 한 뒤 원 해상도로 확인하고, 화면을 판단하는 동안의 시간을 다음 보기의 대기에 겹쳐 더 빠릅니다. 옵션은 차원탐사와 따로 저장됩니다.",
-      "option": [
-        "ExplorationHeroKnight",
-        "ExplorationHeroWarrior",
-        "ExplorationHeroSoulWeaver",
-        "ExplorationHeroThief",
-        "ExplorationRankKnight",
-        "ExplorationRankWarrior",
-        "ExplorationRankSoulWeaver",
-        "ExplorationRankThief",
-        "ExplorationFallback",
-        "ExplorationBuyInvestment",
-        "ExplorationV2Numbers"
       ]
     }
   ],
@@ -4154,21 +4134,10 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
     {
       "name": "ScriptExploration",
       "label": "차원탐사",
-      "description": "시작하기 전에 차원탐사 시작 화면(탐사 시작 버튼이 보이는 화면)을 미리보기에 직접 열어 두세요. 로비에서 들어가는 길은 누르지 않습니다. 상점에서 파편을 소비할 수 있다.",
+      "description": "시작하기 전에 차원탐사 시작 화면('탐사 시작' 버튼이 보이는 화면)을 미리보기에 직접 열어 두세요. 로비에서 들어가는 길은 누르지 않습니다. 실행을 누르면 옵션 창이 먼저 열립니다. 고른 영웅이 게임의 모집 목록에 있어야 시작합니다. 상점에서 파편을 소비할 수 있습니다.",
       "task": [
         {
           "name": "Exploration",
-          "enabled": true
-        }
-      ]
-    },
-    {
-      "name": "ScriptExplorationV2",
-      "label": "차원탐사v2",
-      "description": "차원탐사와 화면·옵션이 같고 노드 찾기와 화면 읽기의 대기를 바꿔 더 빠릅니다. 시작하기 전에 차원탐사 시작 화면(탐사 시작 버튼이 보이는 화면)을 미리보기에 직접 열어 두세요. 상점에서 파편을 소비할 수 있습니다.",
-      "task": [
-        {
-          "name": "ExplorationV2",
           "enabled": true
         }
       ]
@@ -4342,7 +4311,7 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
     "ExplorationHeroKnight": {
       "type": "select",
       "label": "기사",
-      "description": "차원탐사를 시작할 때 영입할 기사 영웅. 원본 EAB의 선택지 그대로.",
+      "description": "차원탐사를 시작할 때 영입할 기사 영웅. 원본 EAB의 선택지 그대로. 고른 영웅이 게임의 모집 목록에 없으면 탐사를 시작하지 못하고 실패로 끝납니다.",
       "default_case": "shadow_rose",
       "cases": [
         {
@@ -4446,7 +4415,7 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
     "ExplorationHeroWarrior": {
       "type": "select",
       "label": "전사",
-      "description": "차원탐사를 시작할 때 영입할 전사 영웅. 원본 EAB의 선택지 그대로.",
+      "description": "차원탐사를 시작할 때 영입할 전사 영웅. 원본 EAB의 선택지 그대로. 고른 영웅이 게임의 모집 목록에 없으면 탐사를 시작하지 못하고 실패로 끝납니다.",
       "default_case": "wukong",
       "cases": [
         {
@@ -4528,7 +4497,7 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
     "ExplorationHeroSoulWeaver": {
       "type": "select",
       "label": "정령사",
-      "description": "차원탐사를 시작할 때 영입할 정령사 영웅. 원본 EAB의 선택지 그대로.",
+      "description": "차원탐사를 시작할 때 영입할 정령사 영웅. 원본 EAB의 선택지 그대로. 고른 영웅이 게임의 모집 목록에 없으면 탐사를 시작하지 못하고 실패로 끝납니다.",
       "default_case": "destina",
       "cases": [
         {
@@ -4621,7 +4590,7 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
     "ExplorationHeroThief": {
       "type": "select",
       "label": "도적",
-      "description": "차원탐사를 시작할 때 영입할 도적 영웅. 원본 EAB의 선택지 그대로.",
+      "description": "차원탐사를 시작할 때 영입할 도적 영웅. 원본 EAB의 선택지 그대로. 고른 영웅이 게임의 모집 목록에 없으면 탐사를 시작하지 못하고 실패로 끝납니다.",
       "default_case": "savior_adin",
       "cases": [
         {
@@ -4802,27 +4771,6 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
           }
         }
       }
-    },
-    "ExplorationV2Numbers": {
-      "type": "input",
-      "label": "차원탐사v2 수치",
-      "inputs": [
-        {
-          "name": "target_clears",
-          "label": "목표 완주",
-          "default": "1",
-          "pipeline_type": "int",
-          "verify": "^(?:[1-9]|[1-9][0-9]{1,3})$",
-          "pattern_msg": "1~9999 사이의 정수"
-        }
-      ],
-      "pipeline_override": {
-        "ExplorationV2Begin": {
-          "custom_action_param": {
-            "target_clears": "{target_clears}"
-          }
-        }
-      }
     }
   }
 }
@@ -4861,7 +4809,7 @@ def main():
     from maa.agent.agent_server import AgentServer
     from maa.custom_action import CustomAction
     from maa.toolkit import Toolkit
-    from eabmobile.maa.action import EnterLobby, ExplorationSlice, ExplorationSliceV2, GamePrepare, PenguinSlice, SecretShopSlice, ShopNavigate
+    from eabmobile.maa.action import EnterLobby, ExplorationSlice, GamePrepare, PenguinSlice, SecretShopSlice, ShopNavigate
     @AgentServer.custom_action('EabPrototypeSmoke')
     class Smoke(CustomAction):
         def run(self, context, argv):
@@ -4875,7 +4823,6 @@ def main():
     AgentServer.register_custom_action('SecretShopSlice',SecretShopSlice())
     AgentServer.register_custom_action('PenguinSlice',PenguinSlice())
     AgentServer.register_custom_action('ExplorationSlice',ExplorationSlice())
-    AgentServer.register_custom_action('ExplorationSliceV2',ExplorationSliceV2())
     Toolkit.init_option('./')
     configure_logging()
     if AgentServer.start_up(sys.argv[-1]) is False: raise SystemExit('AgentServer failed')
@@ -5200,7 +5147,7 @@ from typing import Optional
 # because the ONE store and Galaxy Store builds use different names.
 PREFERRED_GAME_PACKAGES = ('com.stove.epic7.google',)
 GAME_PACKAGE_HINTS = ('epic7', 'epicseven')
-GAME_NODES = ('LaunchEpicSeven', 'SecretShopLaunch', 'PenguinLaunch', 'ExplorationLaunch', 'ExplorationV2Launch')
+GAME_NODES = ('LaunchEpicSeven', 'SecretShopLaunch', 'PenguinLaunch', 'ExplorationLaunch')
 
 
 def installed_game_package(list_output: str) -> Optional[str]:
@@ -5425,7 +5372,12 @@ class SecretShopSlice(ScriptSlice):
 
 
 class ExplorationSlice(ScriptSlice):
-    """차원탐사 한 세션: 모집과 노드 진행을 하나의 흐름으로(exploration/runner.py). 조각마다 최대 240초."""
+    """차원탐사 한 세션: 모집과 노드 진행을 하나의 흐름으로(exploration/runner.py). 조각마다 최대 240초.
+
+    Since v0.2.21 the one exploration script runs the ways that were tried beside it as 차원탐사v2 (v0.2.18 to
+    v0.2.20, on the user's phone): the map's searches asked the quick way and the classification hinted
+    (NodePerception), the waits overlapping the judging of their looks (ExplorationRunner). The user had the plain
+    script taken off."""
 
     script = '차원탐사'
 
@@ -5435,9 +5387,13 @@ class ExplorationSlice(ScriptSlice):
         # The observers' searches go to MaaFramework's own matcher where the device can run it, and to NumPy for what
         # it cannot answer; the node observer's OCR reader follows each call's context. One matcher serves both.
         matcher = native_matcher()
-        self._perception = NodePerception(ocr=MaaOcr(), matcher=matcher)
+        self._perception = NodePerception(ocr=MaaOcr(), matcher=matcher, quick=True, hint=True)
         party = RecruitmentPerception(hero_ids=settings.heroes(), matcher=matcher)
-        self._runner = ExplorationRunner(settings, self._device, self._perception, party, self._journal(), RealClock())
+        self._runner = ExplorationRunner(settings, self._device, self._perception, party, self._journal(), RealClock(), overlap=True)
+        logger.info('차원탐사: 지도 찾기는 반 해상도로 먼저 찾고, 화면을 판단하는 동안의 시간을 다음 보기의 대기에 겹치며, '
+                    '같은 화면을 다시 읽을 때는 이벤트 마커를 나중에 봅니다.')
+        if matcher is None:
+            logger.info('차원탐사: 이 기기에서는 MaaFramework의 매처를 쓰지 않아 지도 찾기는 화면 전체에서 찾습니다.')
 
 
 class PenguinSlice(ScriptSlice):
@@ -5448,25 +5404,6 @@ class PenguinSlice(ScriptSlice):
         self._device = MaaDevice(context.tasker.controller, lambda: context.tasker.stopping)
         self._perception = MaaPenguinPerception()
         self._runner = PenguinRunner(settings, self._device, self._perception, self._journal(), RealClock())
-
-
-class ExplorationSliceV2(ExplorationSlice):
-    """차원탐사v2 (v0.2.18): the exploration made faster in two ways — the map's searches asked the quick way
-    (maa/native.py) and the waits overlapping the judging of their looks (exploration/flow.py). The script 차원탐사
-    (ExplorationSlice) keeps EAB's ways; this one is beside it to be compared with it on the device."""
-
-    script = '차원탐사v2'
-
-    def _start(self, context, argv):
-        settings = load_exploration_settings(context, argv.custom_action_param)
-        self._device = MaaDevice(context.tasker.controller, lambda: context.tasker.stopping)
-        matcher = native_matcher()
-        self._perception = NodePerception(ocr=MaaOcr(), matcher=matcher, quick=True, hint=True)
-        party = RecruitmentPerception(hero_ids=settings.heroes(), matcher=matcher)
-        self._runner = ExplorationRunner(settings, self._device, self._perception, party, self._journal(), RealClock(), overlap=True)
-        logger.info('차원탐사v2: 지도 찾기는 반 해상도로 먼저 찾고, 화면을 판단하는 동안의 시간을 다음 보기의 대기에 겹치며, 같은 화면을 다시 읽을 때는 전번에 알아본 화면부터 봅니다.')
-        if matcher is None:
-            logger.info('차원탐사v2: 이 기기에서는 MaaFramework의 매처를 쓰지 않아 지도 찾기는 차원탐사와 같은 방식입니다.')
 ```
 
 - [x] **Step 4: 실행**
@@ -5622,7 +5559,7 @@ class Resources(unittest.TestCase):
         names=sorted({node['custom_action'] for node in pipeline_nodes().values() if node.get('action')=='Custom'})
         source=(R/'agent'/'main.py').read_text(encoding='utf-8')
         for name in names: self.assertIn(f"'{name}'",source)
-        self.assertEqual(names,['EabPrototypeSmoke','EnterLobby','ExplorationSlice','ExplorationSliceV2','GamePrepare','PenguinSlice','SecretShopSlice','ShopNavigate'])
+        self.assertEqual(names,['EabPrototypeSmoke','EnterLobby','ExplorationSlice','GamePrepare','PenguinSlice','SecretShopSlice','ShopNavigate'])
     def test_tasks_read_as_steps_in_korean(self):
         pi=load(R/'interface.json'); by_name={task['name']:task for task in pi['task']}
         self.assertEqual(by_name['LaunchProbe']['entry'],'GameLaunchPrepare'); self.assertEqual(by_name['SecretShop']['entry'],'SecretShopPrepare')
@@ -5639,6 +5576,7 @@ class Resources(unittest.TestCase):
         # promises no way in from the lobby, in the task, in the preset and in the welcome's step for it.
         preset={entry['name']:entry for entry in pi['preset']}['ScriptExploration']
         self.assertTrue(any('잔액 자동 인식' in line and '직접' in line for line in pi['welcome']),pi['welcome'][4])   # v0.2.19: the way out of a misread header
+        self.assertFalse([line for line in pi['welcome'] if line.startswith('차원탐사v2')],pi['welcome'])   # v0.2.21: the v2 script is gone
         step=[line for line in pi['welcome'] if '차원탐사' in line and '영웅' in line]
         self.assertEqual(len(step),1,pi['welcome'])
         for text in (by_name['Exploration']['description'],preset['description'],step[0]):
@@ -5652,7 +5590,7 @@ class Resources(unittest.TestCase):
     def test_one_preset_per_script(self):
         pi=load(R/'interface.json'); tasks={task['name']:task for task in pi['task']}
         presets={preset['name']:preset for preset in pi['preset']}
-        self.assertEqual(sorted(presets),['ScriptExploration','ScriptExplorationV2','ScriptGameLaunch','ScriptPenguin','ScriptSecretShop'])
+        self.assertEqual(sorted(presets),['ScriptExploration','ScriptGameLaunch','ScriptPenguin','ScriptSecretShop'])
         self.assertEqual(([t['name'] for t in presets['ScriptExploration']['task']],presets['ScriptExploration']['label']),(['Exploration'],'차원탐사'))
         self.assertEqual([t['name'] for t in presets['ScriptGameLaunch']['task']],['LaunchProbe'])
         self.assertEqual([t['name'] for t in presets['ScriptSecretShop']['task']],['SecretShop'])
@@ -5661,33 +5599,30 @@ class Resources(unittest.TestCase):
             for task in preset['task']: self.assertIn(task['name'],tasks)
         # the launcher finds a script's configuration by its label, so labels must be unique
         self.assertEqual(len({preset['label'] for preset in presets.values()}),len(presets))
-    def test_the_v2_script_is_the_exploration_with_its_own_entry_and_the_same_options(self):
-        """v0.2.18. 차원탐사v2: the exploration with its map searches asked the quick way and its waits overlapped — a task, an entry, a begin node and a number option of its own (the host replaces a node's custom_action_param whole, so the v2 node cannot borrow 차원탐사's), and the other ten options, their carriers and defaults shared with 차원탐사. It went out to the user as 차원탐사v2(불안정); the user ran it on the phone and had the word taken off."""
-        pi=load(R/'interface.json'); nodes=pipeline_nodes()
-        tasks={task['name']:task for task in pi['task']}; options=pi['option']
-        self.assertEqual((tasks['ExplorationV2']['entry'],tasks['ExplorationV2']['label']),('ExplorationV2Prepare','차원탐사v2'))
-        self.assertEqual(tasks['ExplorationV2']['option'],tasks['Exploration']['option'][:-1]+['ExplorationV2Numbers'])
-        v2=dict(options['ExplorationNumbers'],label='차원탐사v2 수치'); v2['pipeline_override']={'ExplorationV2Begin':{'custom_action_param':{'target_clears':'{target_clears}'}}}
-        self.assertEqual(options['ExplorationV2Numbers'],v2)
-        self.assertEqual((nodes['ExplorationV2Prepare']['action'],nodes['ExplorationV2Prepare']['custom_action'],nodes['ExplorationV2Prepare']['next']),('Custom','GamePrepare',['ExplorationV2Launch']))
-        self.assertEqual((nodes['ExplorationV2Launch']['action'],nodes['ExplorationV2Launch']['package'],nodes['ExplorationV2Launch']['next']),('StartApp','com.stove.epic7.google',['ExplorationV2Begin']))
-        begin,old=nodes['ExplorationV2Begin'],nodes['ExplorationBegin']
-        self.assertEqual({k:v for k,v in begin.items() if k not in ('custom_action','next')},{k:v for k,v in old.items() if k not in ('custom_action','next')})
-        self.assertEqual((begin['custom_action'],begin['next']),('ExplorationSliceV2',['ExplorationV2Begin']))
-        preset={entry['name']:entry for entry in pi['preset']}['ScriptExplorationV2']
-        self.assertEqual(([t['name'] for t in preset['task']],preset['label']),(['ExplorationV2'],'차원탐사v2'))
-        for text in (preset['description'],tasks['ExplorationV2']['description']): self.assertIn('더 빠릅니다',text); self.assertIn('탐사 시작',text)
-        self.assertNotIn('불안정',json.dumps(pi,ensure_ascii=False))   # the word the user had taken off is nowhere in the interface
-        # the game package found on the device goes to every node that starts the game, the v2's too
+    def test_the_exploration_is_one_script_that_starts_from_its_options_and_says_what_it_needs(self):
+        """v0.2.21 (user: the speed patch worked, so the plain script goes and the quick ways are 차원탐사's; pressing 실행
+        opens the options first; people mistake the hero option and where to press). No v2 task, preset, option, node or
+        action is left; the one task's Begin node runs ExplorationSlice, registered once. The task's description, the four
+        hero options and the welcome's step say where to press (the screen with the 탐사 시작 button), that the heroes
+        chosen must be in the game's recruitment list, and that 실행 opens the options first."""
+        pi=load(R/'interface.json'); nodes=pipeline_nodes(); source=(R/'agent'/'main.py').read_text(encoding='utf-8')
+        everywhere=json.dumps(pi,ensure_ascii=False)+json.dumps(nodes)+source
+        for name in ('ExplorationV2','ScriptExplorationV2','ExplorationV2Numbers','ExplorationSliceV2','차원탐사v2'): self.assertNotIn(name,everywhere,name)
+        self.assertEqual((nodes['ExplorationBegin']['custom_action'],source.count("register_custom_action('ExplorationSlice'")),('ExplorationSlice',1))
+        tasks={task['name']:task for task in pi['task']}; preset={entry['name']:entry for entry in pi['preset']}['ScriptExploration']
+        self.assertEqual(([t['name'] for t in preset['task']],preset['label']),(['Exploration'],'차원탐사'))
+        step=[line for line in pi['welcome'] if '차원탐사' in line and '영웅' in line]; self.assertEqual(len(step),1,pi['welcome'])
+        for text in (tasks['Exploration']['description'],step[0]):
+            self.assertIn('탐사 시작',text); self.assertIn('모집 목록',text); self.assertIn('옵션 창',text)
+        for name,option in pi['option'].items():
+            if name.startswith('ExplorationHero'):
+                self.assertIn('모집 목록',option['description'],name); self.assertIn('실패',option['description'],name)
+        self.assertEqual([name for name in pi['option'] if name.startswith('ExplorationHero')],['ExplorationHeroKnight','ExplorationHeroWarrior','ExplorationHeroSoulWeaver','ExplorationHeroThief'])
+        for text in (tasks['Exploration']['description'],preset['description']):
+            self.assertIn('탐사 시작',text); self.assertNotIn('전투 메뉴',text); self.assertIn('직접',text)
+        # the game package found on the device goes to every node that starts the game
         from eabmobile.game import GAME_NODES
         self.assertEqual(sorted(GAME_NODES),sorted(name for name,node in nodes.items() if node.get('action')=='StartApp' and node.get('package')=='com.stove.epic7.google'))
-        # the host's script panel gives a script with options an options button: the v2's options are the exploration's
-        launcher=(ROOT/'host-overlay'/'app'/'src'/'main'/'java'/'com'/'aliothmoon'/'maafw'/'ui'/'tasks'/'EabScriptLauncher.kt').read_text(encoding='utf-8')
-        self.assertEqual(sorted(re.findall(r'"(Script\w+)"',launcher)),['ScriptExploration','ScriptExplorationV2','ScriptPenguin','ScriptSecretShop'])
-        self.assertEqual(sorted(name for name,task in tasks.items() if task.get('option')),['Exploration','ExplorationV2','PenguinRun','SecretShop'])
-        # the welcome says the v2 script is the one still being tried
-        self.assertEqual([line for line in pi['welcome'] if line.startswith('차원탐사v2')],pi['welcome'][6:7])   # its own line after the exploration's step
-        self.assertIn('차원탐사v2',pi['welcome'][0]); self.assertIn('실기기',pi['welcome'][0])   # tested on a real device like the others
     def test_switch_cases_have_korean_labels(self):
         pi=load(R/'interface.json')
         self.assertEqual([(case['name'],case.get('label')) for case in pi['option']['ShopFreeRefreshOnly']['cases']],[('Yes','예'),('No','아니요')])
@@ -5978,7 +5913,16 @@ import com.aliothmoon.maafw.theme.MaaDesignTokens
  * 설정이 있는 스크립트에는 옵션 버튼을 둔다. 누르면 그 스크립트의 구성을 활성화하고
  * [onOptions] 로 호스트의 옵션 편집 창을 요청한다. 순서는 "옵션을 정하고 실행"이다.
  */
-private val SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration", "ScriptExplorationV2")
+private val SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration")
+/** v0.2.21 (user): these scripts start from their options — 실행 makes or picks the configuration and opens the
+ *  options sheet, whose "여기서부터 실행" starts the run — so the heroes are chosen before anything is pressed in
+ *  the game. The row of such a script has no 옵션 button of its own. */
+private val SCRIPTS_OPTIONS_FIRST = setOf("ScriptExploration")
+/** What a script's row says under its name while it is not running (user: people mistook where to press, and that
+ *  the heroes chosen must be in the game's list). */
+private val SCRIPT_NOTES = mapOf(
+    "ScriptExploration" to "'탐사 시작' 버튼이 보이는 화면에서 실행하세요. 실행을 누르면 옵션 창이 먼저 열립니다.",
+)
 @Composable
 fun EabScriptLauncher(
     state: SessionUiState,
@@ -6006,17 +5950,19 @@ fun EabScriptLauncher(
             val configuration = state.configurationList.firstOrNull { it.name == template.label }
             val mine = configuration != null && configuration.id == runningId
             val waiting = template.name in requested
+            val optionsFirst = template.name in SCRIPTS_OPTIONS_FIRST
             EabScriptRow(
                 title = template.label,
                 note = when {
                     mine -> "실행 중"
                     !item.applicable -> "이 기기에서는 실행할 수 없습니다"
+                    SCRIPT_NOTES[template.name] != null -> SCRIPT_NOTES[template.name]
                     configuration == null -> "처음 실행할 때 구성을 만듭니다"
                     else -> null
                 },
                 running = mine,
                 primaryEnabled = !waiting && (mine || (!busy && item.applicable)),
-                onOptions = if (template.name in SCRIPTS_WITH_OPTIONS) {
+                onOptions = if (template.name in SCRIPTS_WITH_OPTIONS && template.name !in SCRIPTS_OPTIONS_FIRST) {
                     {
                         when {
                             configuration == null -> onIntent(
@@ -6048,6 +5994,11 @@ fun EabScriptLauncher(
                             )
                         }
                         !configuration.isActive -> onIntent(SessionIntent.SelectConfiguration(configuration.id))
+                    }
+                    if (optionsFirst) {
+                        // v0.2.21: the options first. The sheet's "여기서부터 실행" starts the run with what was chosen there.
+                        onOptions(template.label)
+                        return@EabScriptRow
                     }
                     // 구성의 작업 목록(체크박스)은 보이지 않으므로 다시 켤 곳이 없다: 전에 꺼 둔 작업이 있으면 켜고 시작한다.
                     configuration?.tasks?.filter { !it.enabled }?.forEach {
@@ -11403,8 +11354,8 @@ class NodePerception:
         self.outline = menu_outline()
         self.ocr = ocr
         self.matcher = matcher   # a NativeMatcher: every search is asked of it first (None: NumPy alone)
-        self._quick = bool(quick)   # v0.2.18, the script 차원탐사v2: the map's searches are asked of the matcher the quick way
-        self._hinting = bool(hint)   # v0.2.20, the script 차원탐사v2: the kind named last is looked for before the event markers
+        self._quick = bool(quick)   # v0.2.18 (차원탐사v2; 차원탐사's since v0.2.21): the map's searches are asked of the matcher the quick way
+        self._hinting = bool(hint)   # v0.2.20 (차원탐사v2; 차원탐사's since v0.2.21): the event markers are looked for last
         self._hint = None   # the kind the last classification named (None: none, or none named)
         self._asking_quick = False
         self._frame, self._found = None, {}  # the frame last read, and what each lookup found on it
@@ -11547,7 +11498,7 @@ class NodePerception:
 
     @contextmanager
     def _quickly(self):
-        """Within it, the searches are asked the quick way when the observer was made for the script 차원탐사v2: the
+        """Within it, the searches are asked the quick way when the observer was made for the exploration script: the
         node markers and the forbidden items on a map or a loot screen, and only they (the module docstring of
         maa/native.py says what the quick way assumes)."""
         previous, self._asking_quick = self._asking_quick, self._quick   # one may lie inside another: the candidates inside the choice
@@ -11716,7 +11667,7 @@ class NodePerception:
 
     def classify(self, screen):
         """The kind of screen, the first of EAB's conditions that holds; None for a screen that is none of them, or
-        one EAB leaves unnamed on purpose. With the hint (v0.2.20, the script 차원탐사v2), when the kind named last is
+        one EAB leaves unnamed on purpose. With the hint (v0.2.20; 차원탐사's since v0.2.21), when the kind named last is
         one EAB looks for after the event markers (a battle setup, a node pane, the map, a battle), the markers are
         looked for last: the screen, read again or changed to another of those, is named without the several dozen
         event markers. The answer is EAB's unless the screen is both a known event and one of those kinds."""
@@ -11734,8 +11685,8 @@ class NodePerception:
 
     # EAB's conditions in EAB's order: what each names when it holds, MISS when it does not. EAB looks for the event
     # markers before the battle setup, the node panes, the map and the battle, refuting every one of the markers on
-    # those screens; the conditions are a table so that the v2 script's observer can look for the kind it named last
-    # first among those (the hint).
+    # those screens; the conditions are a table so that the exploration's observer can look for the event markers
+    # last (the hint).
     CONDITIONS = (
         ('battle_unclaimed_reward', lambda n, s: 'battle_unclaimed_reward' if n.battle_unclaimed_cancel(s) else MISS),
         ('shop_purchase_confirm', lambda n, s: 'shop_purchase_confirm' if n.find(s, 'shop_purchase_dialog') else MISS),
@@ -13525,7 +13476,7 @@ class FlowRunner(SessionRunner):
                  overlap=False):
         super().__init__(device, perception, journal, clock, status, timings or ExplorationTimings())
         self.recruit_perception = recruit_perception   # EAB keeps a recruitment observer and a node observer apart
-        # v0.2.18, the script 차원탐사v2 (overlap): the time spent judging a look counts towards the wait that follows
+        # v0.2.18 (tried as 차원탐사v2; 차원탐사's since v0.2.21, overlap): the time spent judging a look counts towards the wait that follows
         # it, so that two looks are a poll apart in time, not a poll and a judging. What counts as seen does not change.
         self.overlap = overlap
         self._judged = 0.0   # seconds spent judging looks since the session began (with overlap)
@@ -17536,35 +17487,6 @@ if __name__=='__main__': unittest.main()
       "ExplorationBegin"
     ]
   },
-  "ExplorationV2Prepare": {
-    "recognition": "DirectHit",
-    "action": "Custom",
-    "custom_action": "GamePrepare",
-    "next": [
-      "ExplorationV2Launch"
-    ]
-  },
-  "ExplorationV2Launch": {
-    "recognition": "DirectHit",
-    "action": "StartApp",
-    "package": "com.stove.epic7.google",
-    "post_delay": 2000,
-    "next": [
-      "ExplorationV2Begin"
-    ]
-  },
-  "ExplorationV2Begin": {
-    "recognition": "DirectHit",
-    "action": "Custom",
-    "custom_action": "ExplorationSliceV2",
-    "pre_delay": 0,
-    "post_delay": 0,
-    "rate_limit": 0,
-    "timeout": -1,
-    "next": [
-      "ExplorationV2Begin"
-    ]
-  },
   "ExplorationOptHeroKnight": {
     "recognition": "DirectHit",
     "action": "DoNothing",
@@ -17653,7 +17575,7 @@ try:
     from PIL import Image
     from harness import Engine, background
     from eabmobile.exploration.settings import ExplorationSettings
-    from eabmobile.maa.action import GamePrepare, ExplorationSlice, ExplorationSliceV2
+    from eabmobile.maa.action import GamePrepare, ExplorationSlice
     from eabmobile.maa.exploration_perception import NodePerception
     WHY=None
 except ImportError as exc:
@@ -17744,27 +17666,18 @@ class ExplorationSliceTests(unittest.TestCase):
         self.assertEqual(self.sessions()[0]['settings'],expected.as_dict())
         finish=self.sessions()[-1]['result']
         self.assertEqual((finish['state'],finish['reason']),( 'CANCELLED','USER_STOP'))
-    def test_the_v2_slice_runs_the_quick_way_and_the_overlapping_waits_and_ends_the_same(self):
-        """v0.2.18. 차원탐사v2: its own begin node and action; the session is the exploration's — the same outcome and
-        the click here — with the node observer's map searches asked the quick way and the runner's waits overlapping.
-        차원탐사 asks nothing the quick way and does not overlap."""
+    def test_the_slice_asks_the_quick_way_overlaps_its_waits_and_hints(self):
+        """v0.2.21. The exploration is one script since the plain one went, and it runs the ways tried as 차원탐사v2: the node
+        observer's map searches are asked the quick way and its classification hints, the runner's waits overlap."""
         from unittest.mock import patch
         from eabmobile.maa import action
-        root=Path(self.tmp.name)
-        self.engine.resource.register_custom_action('ExplorationSliceV2',ExplorationSliceV2(data_dir=root,log_path=root/'eabmobile-v2.log'))
-        patches=[{'ExplorationV2Begin':{'custom_action_param':{'target_clears':'1'}}}]
         with patch.object(action,'NodePerception',wraps=action.NodePerception) as seen,patch.object(action,'ExplorationRunner',wraps=action.ExplorationRunner) as made:
             with self.assertLogs('eabmobile',level='INFO') as logged:
-                detail=self.engine.run('ExplorationV2Begin',patches)
+                detail=self.engine.run('ExplorationBegin',host('1'))
             self.assertTrue(detail.status.succeeded,detail.status)
-            self.assertTrue(any('차원탐사v2' in line for line in logged.output),logged.output[:2])
-            v2=(seen.call_args.kwargs.get('quick',False),made.call_args.kwargs.get('overlap',False))
-            start,finish=self.sessions()[-2:]
-            self.assertEqual((finish['result']['state'],finish['result']['reason']),('COMPLETED','TARGET_REACHED'))
-            seen.reset_mock(); made.reset_mock(); self.show(self.summary)
-            detail=self.engine.run('ExplorationBegin',host('1')); self.assertTrue(detail.status.succeeded,detail.status)
-            plain=(seen.call_args.kwargs.get('quick',False),made.call_args.kwargs.get('overlap',False))
-        self.assertEqual((v2,plain),((True,True),(False,False)))
+            self.assertTrue(any(line.startswith('INFO:eabmobile:차원탐사: ') and '반 해상도' in line for line in logged.output),logged.output[:3])
+            self.assertEqual((seen.call_args.kwargs.get('quick'),seen.call_args.kwargs.get('hint'),made.call_args.kwargs.get('overlap')),(True,True,True))
+        self.assertFalse(hasattr(action,'ExplorationSliceV2'))
     def test_stop_during_the_run_ends_the_session_and_nothing_is_sent_afterwards(self):
         job=self.run_until(lambda: len(self.engine.device.clicks())>=1,host('5'))   # the summary was closed; more clears to go
         requested=time.monotonic(); self.engine.tasker.post_stop().wait(); job.wait()
@@ -18262,6 +18175,27 @@ class PatchesApplyInOrder(unittest.TestCase):
                               (root / A / 'settings/AppSettingsManager.kt').read_text(encoding='utf-8'))
             finally:
                 subprocess.run(['git', '-C', str(HOST), 'worktree', 'remove', '--force', tmp], check=True, capture_output=True)
+
+
+
+
+class ScriptLauncher(unittest.TestCase):
+    def test_the_exploration_row_opens_its_options_first_and_says_where_to_press(self):
+        """v0.2.21 (user: pressing 실행 opens the options first; people mistake the hero option and where to press). The
+        exploration's 실행 creates or picks its configuration and opens the options sheet, whose "여기서부터 실행" starts
+        the run; the row of such a script has no separate 옵션 button, and under its name it says where to press."""
+        text=LAUNCHER.read_text(encoding='utf-8')
+        self.assertIn('SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration")',text)
+        self.assertRegex(text,r'SCRIPTS_OPTIONS_FIRST = setOf\("ScriptExploration"\)')
+        self.assertRegex(text,r'"ScriptExploration" to "[^"]*탐사 시작[^"]*옵션 창[^"]*"')
+        self.assertIn('SCRIPT_NOTES[template.name]',text)
+        # such a row has no options button of its own: its 실행 is the way to the options
+        self.assertIn('template.name in SCRIPTS_WITH_OPTIONS && template.name !in SCRIPTS_OPTIONS_FIRST',text)
+        # and after the configuration is made or picked, 실행 asks for the options instead of starting
+        self.assertIn('if (optionsFirst) {',text)
+        after=text[text.index('if (optionsFirst) {'):]
+        self.assertIn('onOptions(template.label)',after[:after.index('}')+1])
+        self.assertNotIn('차원탐사v2',text)
 
 
 if __name__ == '__main__':
@@ -18937,18 +18871,18 @@ class Readme(unittest.TestCase):
         self.assertIn('잔액 자동 인식',row)
         self.assertTrue(any(line.startswith('- ') and '잔액 자동 인식' in line and '직접' in line for line in self.lines()))
 
-    def test_the_v2_script_is_listed_as_the_faster_exploration_among_the_tested_scripts(self):
-        """v0.2.18. 차원탐사v2 is the exploration made faster in its node finding and its waits; the README says so and
-        where it starts (the exploration's own screen), counts it among the scripts tested on a real device, and no
-        longer calls it unstable (the user ran it and had the word taken off)."""
+    def test_the_exploration_row_says_the_options_open_first_and_what_it_needs(self):
+        """v0.2.21. One exploration script (the quick ways are its), four scripts tested on a real device; its row says
+        that 실행 opens the options first and where to press, and a line says the heroes chosen must be in the game's
+        recruitment list."""
         rows = [line for line in self.lines() if line.startswith('| **')]
         self.assertEqual([row.split('|')[1].strip().strip('*') for row in rows],
-                         ['게임 실행', '비밀상점 자동 구매', '펭귄런', '차원탐사', '차원탐사v2'])
+                         ['게임 실행', '비밀상점 자동 구매', '펭귄런', '차원탐사'])
         row = rows[-1]
-        self.assertIn('탐사 시작 화면', row); self.assertIn('11개', row)
-        self.assertTrue(any(line.startswith('- **차원탐사v2**') and '더 빠' in line for line in self.lines()))
-        self.assertIn('다섯 스크립트 모두 **실기기에서 테스트했습니다**', README)
-        self.assertNotIn('불안정', README)
+        self.assertIn('탐사 시작', row); self.assertIn('11개', row); self.assertIn('옵션 창이 먼저', row)
+        self.assertTrue(any(line.startswith('- ') and '모집 목록' in line and '탐사 시작' in line for line in self.lines()))
+        self.assertIn('네 스크립트 모두 **실기기에서 테스트했습니다**', README)
+        self.assertNotIn('차원탐사v2', README)
 
 
 class License(unittest.TestCase):
@@ -19073,7 +19007,7 @@ The recruitment observer's searches (matching.find_unique, find_best, find_portr
 whole screen for the theme card) are answered the same way from the same peaks; each returns CANNOT where NumPy
 must decide.
 
-The quick way (v0.2.18, the script 차원탐사v2; design 29). A whole-screen search costs what its area costs —
+The quick way (v0.2.18, tried beside 차원탐사 as 차원탐사v2 and 차원탐사's own since v0.2.21; design 29). A whole-screen search costs what its area costs —
 30 to 40 ms on a Mac whatever the template — and choosing a node makes 24 of them. Asked the quick way (search and
 peaks with quick=True, which the node observer does for the map's searches alone), a region of QUICK_AREA pixels
 or more is not asked at full resolution (the node observer asks it so for the node markers and the forbidden items;
@@ -20772,4 +20706,22 @@ if __name__ == '__main__':
 
 **Files:**
 - Modify: `resource-project/agent/eabmobile/maa/node_perception.py`, `resource-project/agent/eabmobile/maa/action.py`, `resource-project/interface.json`, `README.md`, `tests/test_exploration_perception.py`, `tests/maaengine/test_native_engine.py`, `tests/maaengine/test_exploration_run.py`
+- Modify (docs): `docs/SPECIFICATION.md`, `docs/BUILD.md`, `docs/TEST_REPORT.md`, `docs/superpowers/specs/2026-11-27-m1-foundation-design.md`
+
+### Task 55: 차원탐사 하나, 실행은 옵션 창부터, 그리고 어디서 누르는지 (v0.2.21, 설계 32)
+
+사용자: "차원탐사 속도 개선 패치가 잘 먹어서 차원탐사 그냥 버전 스크립트를 제거하고 v2를 해놓대. 시작 누를경우 옵션창이 먼저 열리게 해주겠어? 그리고 경고문구로 옵션 선택 영웅이 없을경우 시작이 안된다랑 탐사시작버튼 앞에서 눌러야된다고도 적어야될거같아. 사람들이 이거햇갈려서"
+
+**스크립트 하나.** 차원탐사v2로 시험한 세 가지(반 해상도 찾기·대기 겹치기·분류 힌트)가 차원탐사의 것이다. `ExplorationSlice`이 `quick=True, hint=True`, `overlap=True`로 만들고 `ExplorationSliceV2`·그 등록·`ExplorationV2*` 노드·`ExplorationV2` 작업·`ScriptExplorationV2` 프리셋·`ExplorationV2Numbers` 옵션을 지웠다. 이름·PI 작업·프리셋은 그대로라 전부터 쓰던 구성이 그대로 쓰인다.
+
+**실행하면 옵션 창이 먼저.** `EabScriptLauncher.kt`의 `SCRIPTS_OPTIONS_FIRST = setOf("ScriptExploration")`: 그 행의 실행이 구성을 만들거나 고른 뒤 옵션 창을 열고(옵션 단추가 하던 일), 거기서 "여기서부터 실행"으로 시작한다. 그 행에는 옵션 단추가 따로 없다.
+
+**경고 문구.** 행 이름 아래 주석(`SCRIPT_NOTES`), 영웅 옵션 넷의 설명, 작업·프리셋 설명, 환영 4·5번, README: "'탐사 시작' 버튼이 보이는 화면에서", "실행을 누르면 옵션 창이 먼저", "고른 영웅이 게임의 모집 목록에 없으면 실패로 끝남".
+
+**테스트 먼저.** `tests/test_resources.py` 1개(고친 것 셋), `tests/test_readme.py` 1개, `tests/test_host_patches.py` 1개, `tests/maaengine/test_exploration_slice.py` 1개.
+
+**확인.** 표준 라이브러리 615개(394개 실행) 통과, 실제 엔진 615개 전부 통과. APK v0.2.21. 커밋·릴리즈는 사용자가 말할 때 한다.
+
+**Files:**
+- Modify: `resource-project/agent/eabmobile/maa/action.py`, `resource-project/agent/main.py`, `resource-project/agent/eabmobile/game.py`, `resource-project/agent/eabmobile/maa/native.py`, `resource-project/agent/eabmobile/maa/node_perception.py`, `resource-project/agent/eabmobile/exploration/flow.py`, `resource-project/interface.json`, `resource-project/resource/pipeline/exploration.json`, `host-overlay/app/src/main/java/com/aliothmoon/maafw/ui/tasks/EabScriptLauncher.kt`, `README.md`, `tests/test_resources.py`, `tests/test_readme.py`, `tests/test_host_patches.py`, `tests/maaengine/test_exploration_slice.py`
 - Modify (docs): `docs/SPECIFICATION.md`, `docs/BUILD.md`, `docs/TEST_REPORT.md`, `docs/superpowers/specs/2026-11-27-m1-foundation-design.md`
