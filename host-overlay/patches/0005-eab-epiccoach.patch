@@ -1,0 +1,136 @@
+diff --git a/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt b/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt
+index e941f3d..f398a74 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt
+@@ -12,6 +12,7 @@ import com.aliothmoon.maafw.schedule.ScheduleAppBlacklistViewModel
+ import com.aliothmoon.maafw.session.SessionViewModel
+ import com.aliothmoon.maafw.settings.SettingsViewModel
+ import com.aliothmoon.maafw.ui.SessionMessagePresenter
++import com.aliothmoon.maafw.epiccoach.EpicCoachController
+ import com.aliothmoon.maafw.wallpaper.WallpaperViewModel
+ import org.koin.android.ext.koin.androidContext
+ import org.koin.core.module.dsl.singleOf
+@@ -29,6 +30,14 @@ val viewModelModule = module {
+     viewModelOf(::LiveStyleViewModel)
+     viewModelOf(::WallpaperViewModel)
+     singleOf(::SessionViewModel)
++    single {
++        EpicCoachController(
++            context = androidContext(),
++            servicePort = get(),
++            httpClient = get(),
++            appScope = get(named<AppCoroutineScope>()),
++        )
++    }
+     single {
+         SessionMessagePresenter(
+             context = androidContext() as android.app.Application,
+diff --git a/app/src/main/java/com/aliothmoon/maafw/ui/AppRoot.kt b/app/src/main/java/com/aliothmoon/maafw/ui/AppRoot.kt
+index b895c5e..6567bd0 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/ui/AppRoot.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/ui/AppRoot.kt
+@@ -39,11 +39,13 @@ import androidx.compose.foundation.selection.selectableGroup
+ import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.Checklist
++import androidx.compose.material.icons.filled.AutoAwesome
+ import androidx.compose.material.icons.filled.Home
+ import androidx.compose.material.icons.filled.Schedule
+ import androidx.compose.material.icons.filled.Settings
+ import androidx.compose.material.icons.outlined.Checklist
+ import androidx.compose.material.icons.outlined.ErrorOutline
++import androidx.compose.material.icons.outlined.AutoAwesome
+ import androidx.compose.material.icons.outlined.Home
+ import androidx.compose.material.icons.outlined.Schedule
+ import androidx.compose.material.icons.outlined.Settings
+@@ -121,6 +123,9 @@ import com.aliothmoon.maafw.theme.MaaDesignTokens
+ import com.aliothmoon.maafw.theme.MaaFwTheme
+ import com.aliothmoon.maafw.theme.WallpaperBackdrop
+ import com.aliothmoon.maafw.theme.WallpaperHost
++import com.aliothmoon.maafw.epiccoach.EpicCoachController
++import com.aliothmoon.maafw.epiccoach.EpicCoachScreen
++import com.aliothmoon.maafw.runner.isBusy
+ import com.aliothmoon.maafw.wallpaper.WallpaperStore
+ import com.aliothmoon.maafw.ui.wallpaper.WallpaperScreen
+ import com.aliothmoon.maafw.ui.components.MaaDiagnosticList
+@@ -172,6 +177,7 @@ private enum class TopDestination(
+     Home(R.string.nav_home, Icons.Outlined.Home, Icons.Filled.Home),
+     Tasks(R.string.nav_tasks, Icons.Outlined.Checklist, Icons.Filled.Checklist),
+     // EAB: no Schedule tab (the user does not schedule); the schedule screens stay in the NavHost.
++    EpicCoach(R.string.nav_epiccoach, Icons.Outlined.AutoAwesome, Icons.Filled.AutoAwesome),
+     Settings(R.string.nav_settings, Icons.Outlined.Settings, Icons.Filled.Settings),
+ }
+ 
+@@ -217,10 +223,12 @@ fun AppRoot(
+     screenSaverManager: ScreenSaverOverlayManager = koinInject(),
+     searchNavigator: SettingSearchNavigator = koinInject(),
+     wallpaperStore: WallpaperStore = koinInject(),
++    epicCoachController: EpicCoachController = koinInject(),
+ ) {
+     val state by viewModel.uiState.collectAsStateWithLifecycle()
+     val scheduleState by scheduleViewModel.uiState.collectAsStateWithLifecycle()
+     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
++    val epicCoachState by epicCoachController.uiState.collectAsStateWithLifecycle()
+     // 触点与运行日志各自单独一条流，不并进 SessionUiState（见 SessionViewModel）
+     // 刻意不用 by 解构：在这一层读就等于让整棵树跟着触摸与日志频率重组，
+     // 往下传取值函数，读推迟到真正显示它们的叶子
+@@ -250,7 +258,8 @@ fun AppRoot(
+     // 而 movableContent 要求内嵌与全屏两处调用点同属一棵组合树
+     var previewFullscreen by rememberSaveable { mutableStateOf(false) }
+     var previewSurfaceReady by remember { mutableStateOf(false) }
+-    val previewContent = state.previewResolution?.let { resolution ->
++    val effectivePreviewResolution = epicCoachState.activeResolution ?: state.previewResolution
++    val previewContent = effectivePreviewResolution?.let { resolution ->
+         rememberMovablePreview(
+             resolution = resolution,
+             markers = { previewMarkersState.value },
+@@ -566,8 +575,10 @@ fun AppRoot(
+                     TopDestination.Tasks -> TasksScreen(
+                         state = state,
+                         previewSurfaceReady = previewSurfaceReady,
+-                        // 全屏时这里让位，同一份 previewContent 搬到下面的全屏宿主
+-                        previewContent = previewContent.takeUnless { previewFullscreen },
++                        // 全屏或切到 에픽코치 tab 时让位，确保 movableContent 只挂在一处
++                        previewContent = previewContent.takeUnless {
++                            previewFullscreen || pagerState.currentPage == TopDestination.EpicCoach.ordinal
++                        },
+                         // settledPage 只在滑动落定后翻页，手势中途弹回去仍是旧页——组合≠可见
+                         isActivePage = pagerState.settledPage == page,
+                         backEnabled = pagerState.settledPage == page && !onSubPage,
+@@ -576,7 +587,26 @@ fun AppRoot(
+                         runLogRequest = runLogRequest,
+                         onEnterFullscreen = { previewFullscreen = true },
+                         onExportLogs = { exportSheetVisible = true },
+-                        onIntent = viewModel::onIntent,
++                        onIntent = { intent ->
++                            if (intent is SessionIntent.Start && epicCoachController.isRunning) {
++                                scope.launch {
++                                    epicCoachController.stopAndRestore720p()
++                                    viewModel.onIntent(intent)
++                                }
++                            } else {
++                                viewModel.onIntent(intent)
++                            }
++                        },
++                        modifier = Modifier.fillMaxSize(),
++                    )
++                    TopDestination.EpicCoach -> EpicCoachScreen(
++                        controller = epicCoachController,
++                        tasksBusy = state.runner.phase.isBusy,
++                        fallbackResolution = state.previewResolution,
++                        previewContent = previewContent.takeUnless {
++                            previewFullscreen || isInPip || pagerState.currentPage != TopDestination.EpicCoach.ordinal
++                        },
++                        onEnterFullscreen = { previewFullscreen = true },
+                         modifier = Modifier.fillMaxSize(),
+                     )
+                     TopDestination.Settings -> SettingsScreen(
+@@ -757,7 +787,7 @@ fun AppRoot(
+         )
+ 
+         // 挂在 Scaffold 之外，才盖得住底部 tab 栏与系统栏
+-        val fullscreenResolution = state.previewResolution
++        val fullscreenResolution = effectivePreviewResolution
+         if (previewFullscreen && previewContent != null && fullscreenResolution != null) {
+             FullscreenPreview(
+                 resolution = fullscreenResolution,

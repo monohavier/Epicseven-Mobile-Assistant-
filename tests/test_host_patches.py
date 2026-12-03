@@ -14,6 +14,7 @@ FIRST = PATCHES / '0001-eab-ui.patch'
 SECOND = PATCHES / '0002-eab-ui-simplify.patch'
 THIRD = PATCHES / '0003-eab-ui-simplify-more.patch'
 FOURTH = PATCHES / '0004-eab-ui-no-reinstall.patch'
+FIFTH = PATCHES / '0005-eab-epiccoach.patch'
 LAUNCHER = ROOT / 'host-overlay' / 'app' / 'src' / 'main' / 'java' / 'com' / 'aliothmoon' / 'maafw' / 'ui' / 'tasks' / 'EabScriptLauncher.kt'
 HOST = Path(os.environ.get('EAB_HOST_CHECKOUT', Path.home() / '.cache' / 'eab-mobile' / 'MaaFwApp'))
 A = 'app/src/main/java/com/aliothmoon/maafw/'
@@ -39,10 +40,10 @@ class SimplificationPatch(unittest.TestCase):
         self.assertIn('git apply --check "$patch"', body)
         self.assertIn('git apply "$patch"', body)
 
-    def test_there_are_four_patches_and_the_simplifications_follow_the_first(self):
+    def test_there_are_five_patches_in_order(self):
         self.assertEqual([path.name for path in sorted(PATCHES.glob('*.patch'))],
                          ['0001-eab-ui.patch', '0002-eab-ui-simplify.patch', '0003-eab-ui-simplify-more.patch',
-                          '0004-eab-ui-no-reinstall.patch'])
+                          '0004-eab-ui-no-reinstall.patch', '0005-eab-epiccoach.patch'])
 
     def test_no_schedule_tab(self):
         added, removed = hunk(SECOND, A + 'ui/AppRoot.kt')
@@ -148,6 +149,20 @@ class NoReinstallPatch(unittest.TestCase):
         self.assertFalse([line for line in hunk(FOURTH, A + 'settings/search/SettingSearch.kt')[0] if 'pi_reinstall' in line], 'added')
 
 
+class EpicCoachPatch(unittest.TestCase):
+    """v0.3.0 (user: 에픽코치 bottom tab + native resolution on start, 720p on stop)."""
+
+    def test_adds_epiccoach_tab_wires_controller_and_protects_tasks_720p(self):
+        added, _ = hunk(FIFTH, A + 'ui/AppRoot.kt')
+        text = '\n'.join(added)
+        self.assertIn('EpicCoach(R.string.nav_epiccoach,', text)
+        self.assertIn('TopDestination.EpicCoach -> EpicCoachScreen(', text)
+        self.assertIn('effectivePreviewResolution = epicCoachState.activeResolution ?: state.previewResolution', text)
+        self.assertIn('epicCoachController.stopAndRestore720p()', text)
+        vm_added, _ = hunk(FIFTH, A + 'di/ViewModelModule.kt')
+        self.assertIn('EpicCoachController(', '\n'.join(vm_added))
+
+
 @unittest.skipUnless((HOST / '.git').is_dir(), 'the pinned MaaFwApp checkout is not on this machine')
 class PatchesApplyInOrder(unittest.TestCase):
     def test_both_patches_apply_to_a_copy_of_the_pinned_checkout_and_the_screens_lose_what_was_asked(self):
@@ -155,12 +170,15 @@ class PatchesApplyInOrder(unittest.TestCase):
             subprocess.run(['git', '-C', str(HOST), 'worktree', 'add', '--detach', tmp, 'HEAD'],
                            check=True, capture_output=True)
             try:
-                for patch in (FIRST, SECOND, THIRD, FOURTH):
+                for patch in (FIRST, SECOND, THIRD, FOURTH, FIFTH):
                     subprocess.run(['git', '-C', tmp, 'apply', '--check', str(patch)], check=True, capture_output=True)
                     subprocess.run(['git', '-C', tmp, 'apply', str(patch)], check=True, capture_output=True)
                 root = Path(tmp)
-                self.assertNotIn('Schedule(R.string.nav_schedule', (root / A / 'ui/AppRoot.kt').read_text(encoding='utf-8'))
-                self.assertNotIn('TopDestination.Schedule', (root / A / 'ui/AppRoot.kt').read_text(encoding='utf-8'))
+                app_root = (root / A / 'ui/AppRoot.kt').read_text(encoding='utf-8')
+                self.assertNotIn('Schedule(R.string.nav_schedule', app_root)
+                self.assertNotIn('TopDestination.Schedule', app_root)
+                self.assertIn('EpicCoach(R.string.nav_epiccoach', app_root)
+                self.assertIn('TopDestination.EpicCoach -> EpicCoachScreen(', app_root)
                 tasks = (root / A / 'ui/tasks/TasksContentComponents.kt').read_text(encoding='utf-8')
                 self.assertNotIn('tasks_add_task', tasks); self.assertIn('tasks_log', tasks)
                 row = (root / A / 'ui/tasks/TaskRow.kt').read_text(encoding='utf-8')

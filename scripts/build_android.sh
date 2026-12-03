@@ -158,7 +158,11 @@ for patch in "$ROOT"/host-overlay/patches/*.patch; do
 done
 restore_host() {
   git -C "$HOST" checkout -- .
-  rm -rf "$HOST/app/src/main/res/values-ko" "$HOST/app/src/main/java/com/aliothmoon/maafw/ui/tasks/EabScriptLauncher.kt"
+  rm -rf "$HOST/app/src/main/res/values-ko" \
+         "$HOST/app/src/main/res/values/eab_epiccoach_strings.xml" \
+         "$HOST/app/src/main/java/com/aliothmoon/maafw/ui/tasks/EabScriptLauncher.kt" \
+         "$HOST/app/src/main/java/com/aliothmoon/maafw/epiccoach" \
+         "$HOST/app/src/test/java/com/aliothmoon/maafw/epiccoach"
 }
 trap restore_host EXIT
 
@@ -196,8 +200,7 @@ release_signing() {
 # reverted, host unit tests run unpatched): D8 then fails on an unrelated class. Forget them when the
 # source state differs from the last build.
 STATE_FILE="$BUILD_ROOT/.host-build-state"
-STATE="$(cat "$ROOT"/host-overlay/patches/*.patch "$ROOT"/host-overlay/app/src/main/res/values-ko/strings.xml \
-  "$ROOT"/host-overlay/app/src/main/java/com/aliothmoon/maafw/ui/tasks/EabScriptLauncher.kt | "$PYTHON" -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())')"
+STATE="$(find "$ROOT/host-overlay" -type f | LC_ALL=C sort | xargs cat | "$PYTHON" -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())')"
 if [[ "$(cat "$STATE_FILE" 2>/dev/null)" != "$MAAFWAPP_COMMIT $STATE" ]]; then
   rm -rf app/build/intermediates/built_in_kotlinc app/build/intermediates/dex \
          app/build/intermediates/packaged_res app/build/intermediates/incremental

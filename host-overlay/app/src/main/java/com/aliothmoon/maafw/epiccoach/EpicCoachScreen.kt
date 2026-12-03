@@ -1,0 +1,561 @@
+package com.aliothmoon.maafw.epiccoach
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aliothmoon.maafw.privileged.WatchdogState
+import com.aliothmoon.maafw.runner.DisplayResolution
+import com.aliothmoon.maafw.theme.MaaDesignTokens
+import com.aliothmoon.maafw.ui.tasks.LivePreview
+import java.io.File
+import java.util.Locale
+
+@Composable
+fun EpicCoachScreen(
+    controller: EpicCoachController,
+    tasksBusy: Boolean,
+    fallbackResolution: DisplayResolution?,
+    previewContent: (@Composable () -> Unit)?,
+    onEnterFullscreen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by controller.uiState.collectAsStateWithLifecycle()
+    var showOptions by rememberSaveable { mutableStateOf(false) }
+    var showWebView by rememberSaveable { mutableStateOf(false) }
+    var editingSlot by remember { mutableStateOf<SlotRef?>(null) }
+
+    LaunchedEffect(Unit) {
+        controller.ensureCatalogLoaded()
+    }
+
+    val stepInfo = state.draftState.inferStep()
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = MaaDesignTokens.Spacing.md, vertical = MaaDesignTokens.Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Shared virtual display preview (switches to native landscape resolution while EpicCoach is running)
+        LivePreview(
+            resolution = state.activeResolution ?: fallbackResolution,
+            running = state.running,
+            watchdogState = WatchdogState.IDLE,
+            content = previewContent,
+            onEnterFullscreen = onEnterFullscreen,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(3.5f),
+        )
+
+        // Primary action bar: Start/Stop (toggles native resolution <-> 720p), New Match, Options
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (state.running) {
+                Button(
+                    onClick = { controller.stop() },
+                    enabled = !state.switchingDisplay,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.weight(1.3f),
+                ) {
+                    Text(if (state.switchingDisplay) "720p 복귀 중…" else "중지 (720p 복귀)")
+                }
+            } else {
+                Button(
+                    onClick = { controller.start(isTasksBusy = tasksBusy) },
+                    enabled = !state.switchingDisplay && !tasksBusy,
+                    modifier = Modifier.weight(1.3f),
+                ) {
+                    Text(if (state.switchingDisplay) "해상도 전환 중…" else "시작 (원본 해상도)")
+                }
+            }
+            OutlinedButton(
+                onClick = { controller.newMatch() },
+                modifier = Modifier.weight(0.8f),
+            ) {
+                Text("새 판")
+            }
+            OutlinedButton(
+                onClick = { showOptions = true },
+            ) {
+                Icon(Icons.Outlined.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("옵션")
+            }
+        }
+
+        // Scrollable live draft + recommendation panel
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(6.5f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Status / Error banner
+            state.errorMessage?.let { err ->
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            state.statusMessage?.let { msg ->
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // First/Second pick toggle + current phase + manual refresh
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(
+                        selected = state.draftState.myFirstPick,
+                        onClick = { controller.setFirstPick(true) },
+                        label = { Text("선픽") },
+                    )
+                    FilterChip(
+                        selected = !state.draftState.myFirstPick,
+                        onClick = { controller.setFirstPick(false) },
+                        label = { Text("후픽") },
+                    )
+                    val phaseLabel = when (stepInfo.phase) {
+                        DraftPhase.PREBAN -> "프리밴"
+                        DraftPhase.PICK -> "${stepInfo.globalStep}픽 · ${if (stepInfo.actor == "me") "내 차례" else "상대 차례"}"
+                        DraftPhase.FINAL_BAN -> "최종 밴"
+                        DraftPhase.COMPLETE -> "드래프트 완료"
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(8.dp),
+                    ) {
+                        Text(
+                            text = phaseLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                IconButton(onClick = { controller.requestRecommendationNow() }) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = "추천 다시 요청")
+                }
+            }
+
+            // Prebans (2 ally vs 2 enemy) + Final Bans (1 vs 1)
+            Surface(
+                tonalElevation = 1.dp,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("아군 프리밴", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            for (i in 0 until 2) {
+                                val ref = SlotRef(DraftSlotKind.ALLY_PREBAN, i)
+                                SlotChip(
+                                    ref = ref,
+                                    code = state.draftState.slotValue(ref),
+                                    locked = ref in state.draftState.lockedSlots,
+                                    heroByCode = state.heroByCode,
+                                    iconFileProvider = controller::heroIconFile,
+                                    sizeDp = 36,
+                                    onClick = { editingSlot = ref },
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            for (i in 0 until 2) {
+                                val ref = SlotRef(DraftSlotKind.ENEMY_PREBAN, i)
+                                SlotChip(
+                                    ref = ref,
+                                    code = state.draftState.slotValue(ref),
+                                    locked = ref in state.draftState.lockedSlots,
+                                    heroByCode = state.heroByCode,
+                                    iconFileProvider = controller::heroIconFile,
+                                    sizeDp = 36,
+                                    onClick = { editingSlot = ref },
+                                )
+                            }
+                            Text("적 프리밴", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+
+                    // Ally 5 picks
+                    SlotRow(
+                        label = "아군 픽 (탭해서 수정)",
+                        labelColor = MaterialTheme.colorScheme.primary,
+                        kind = DraftSlotKind.ALLY_PICK,
+                        count = 5,
+                        draftState = state.draftState,
+                        heroByCode = state.heroByCode,
+                        iconFileProvider = controller::heroIconFile,
+                        onSlotClick = { editingSlot = it },
+                    )
+
+                    // Enemy 5 picks
+                    SlotRow(
+                        label = "적군 픽 (탭해서 수정)",
+                        labelColor = MaterialTheme.colorScheme.error,
+                        kind = DraftSlotKind.ENEMY_PICK,
+                        count = 5,
+                        draftState = state.draftState,
+                        heroByCode = state.heroByCode,
+                        iconFileProvider = controller::heroIconFile,
+                        onSlotClick = { editingSlot = it },
+                    )
+
+                    // Final ban row (shown once picks are mostly filled or already set)
+                    val totalPicks = state.draftState.allyPicks.count { it != null } + state.draftState.enemyPicks.count { it != null }
+                    if (totalPicks >= 8 || state.draftState.allyFinalBan != null || state.draftState.enemyFinalBan != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("내가 밴", style = MaterialTheme.typography.labelSmall)
+                                val ref = SlotRef(DraftSlotKind.ALLY_FINAL_BAN, 0)
+                                SlotChip(
+                                    ref = ref,
+                                    code = state.draftState.slotValue(ref),
+                                    locked = ref in state.draftState.lockedSlots,
+                                    heroByCode = state.heroByCode,
+                                    iconFileProvider = controller::heroIconFile,
+                                    sizeDp = 36,
+                                    onClick = { editingSlot = ref },
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("상대가 밴", style = MaterialTheme.typography.labelSmall)
+                                val ref = SlotRef(DraftSlotKind.ENEMY_FINAL_BAN, 0)
+                                SlotChip(
+                                    ref = ref,
+                                    code = state.draftState.slotValue(ref),
+                                    locked = ref in state.draftState.lockedSlots,
+                                    heroByCode = state.heroByCode,
+                                    iconFileProvider = controller::heroIconFile,
+                                    sizeDp = 36,
+                                    onClick = { editingSlot = ref },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Win probability card (shown when available)
+            state.winProbability?.takeIf { it.available }?.normalizedAllyProbability?.let { prob ->
+                Surface(
+                    tonalElevation = 2.dp,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = String.format(Locale.US, "아군 예상 승률 %.1f%%", prob * 100f),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = String.format(Locale.US, "상대 %.1f%%", (1f - prob) * 100f),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { prob },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                        )
+                    }
+                }
+            }
+
+            // Recommendations Top 5
+            Surface(
+                tonalElevation = 1.dp,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (stepInfo.phase == DraftPhase.FINAL_BAN) {
+                                "에픽코치 밴 추천 Top ${state.settings.recommendK}"
+                            } else {
+                                "에픽코치 픽 추천 Top ${state.settings.recommendK}"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (state.loadingRecommend) {
+                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                        }
+                    }
+
+                    if (state.recommendations.isEmpty()) {
+                        Text(
+                            text = "시작을 누르거나 위 슬롯을 탭해 영웅을 고르면 에픽코치 추천이 표시됩니다.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            state.recommendations.take(5).forEachIndexed { idx, rec ->
+                                val hero = state.heroByCode[rec.code.lowercase()]
+                                val name = rec.nameKo.ifBlank { hero?.displayName ?: rec.name.ifBlank { rec.code } }
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(MaterialTheme.shapes.small)
+                                        .background(MaterialTheme.colorScheme.surface)
+                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.small)
+                                        .padding(6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(
+                                        text = "#${idx + 1}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    HeroAvatar(
+                                        code = rec.code,
+                                        displayName = name,
+                                        iconFileProvider = controller::heroIconFile,
+                                        size = 42.dp,
+                                    )
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        text = name,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Text(
+                                        text = String.format(Locale.US, "%.1f%%", rec.score * 100.0),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showOptions) {
+        EpicCoachOptionsSheet(
+            state = state,
+            controller = controller,
+            onOpenWebView = {
+                showOptions = false
+                showWebView = true
+            },
+            onDismiss = { showOptions = false },
+        )
+    }
+
+    if (showWebView) {
+        EpicCoachWebViewDialog(
+            savedSessionToken = state.settings.sessionToken,
+            onTokenSynced = { token -> controller.applySessionToken(token) },
+            onDismiss = { showWebView = false },
+        )
+    }
+
+    editingSlot?.let { slot ->
+        val slotTitle = when (slot.kind) {
+            DraftSlotKind.ALLY_PREBAN -> "아군 프리밴 ${slot.index + 1}"
+            DraftSlotKind.ENEMY_PREBAN -> "적군 프리밴 ${slot.index + 1}"
+            DraftSlotKind.ALLY_PICK -> "아군 ${slot.index + 1}픽"
+            DraftSlotKind.ENEMY_PICK -> "적군 ${slot.index + 1}픽"
+            DraftSlotKind.ALLY_FINAL_BAN -> "내가 밴한 적 영웅"
+            DraftSlotKind.ENEMY_FINAL_BAN -> "상대가 밴한 아군 영웅"
+        }
+        HeroPickerSheet(
+            title = slotTitle,
+            heroes = state.heroes,
+            isSlotLocked = slot in state.draftState.lockedSlots,
+            iconFileProvider = controller::heroIconFile,
+            onSelectHero = { code -> controller.setSlotManually(slot, code) },
+            onUnlockSlot = { controller.clearSlotLock(slot) },
+            onDismiss = { editingSlot = null },
+        )
+    }
+}
+
+@Composable
+private fun SlotRow(
+    label: String,
+    labelColor: androidx.compose.ui.graphics.Color,
+    kind: DraftSlotKind,
+    count: Int,
+    draftState: DraftState,
+    heroByCode: Map<String, HeroInfo>,
+    iconFileProvider: (String) -> File,
+    onSlotClick: (SlotRef) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = labelColor)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (i in 0 until count) {
+                val ref = SlotRef(kind, i)
+                val code = draftState.slotValue(ref)
+                val name = code?.let { heroByCode[it.lowercase()]?.displayName ?: it }.orEmpty()
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onSlotClick(ref) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    SlotChip(
+                        ref = ref,
+                        code = code,
+                        locked = ref in draftState.lockedSlots,
+                        heroByCode = heroByCode,
+                        iconFileProvider = iconFileProvider,
+                        sizeDp = 44,
+                        onClick = { onSlotClick(ref) },
+                    )
+                    Text(
+                        text = name.ifEmpty { "${i + 1}픽" },
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (name.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SlotChip(
+    ref: SlotRef,
+    code: String?,
+    locked: Boolean,
+    heroByCode: Map<String, HeroInfo>,
+    iconFileProvider: (String) -> File,
+    sizeDp: Int,
+    onClick: () -> Unit,
+) {
+    val name = code?.let { heroByCode[it.lowercase()]?.displayName ?: it }.orEmpty()
+    Box(
+        modifier = Modifier.clickable(onClick = onClick),
+        contentAlignment = Alignment.BottomEnd,
+    ) {
+        HeroAvatar(
+            code = code,
+            displayName = name,
+            iconFileProvider = iconFileProvider,
+            size = sizeDp.dp,
+        )
+        if (locked) {
+            Icon(
+                imageVector = Icons.Outlined.Lock,
+                contentDescription = "수동 잠금",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .size(14.dp)
+                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp)),
+            )
+        }
+    }
+}
