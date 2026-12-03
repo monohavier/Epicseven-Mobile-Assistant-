@@ -152,15 +152,33 @@ class NoReinstallPatch(unittest.TestCase):
 class EpicCoachPatch(unittest.TestCase):
     """v0.3.0 (user: 에픽코치 bottom tab + native resolution on start, 720p on stop)."""
 
-    def test_adds_epiccoach_tab_wires_controller_and_protects_tasks_720p(self):
+    def test_adds_the_tab_and_the_root_collects_only_the_display_size(self):
         added, _ = hunk(FIFTH, A + 'ui/AppRoot.kt')
         text = '\n'.join(added)
         self.assertIn('EpicCoach(R.string.nav_epiccoach,', text)
         self.assertIn('TopDestination.EpicCoach -> EpicCoachScreen(', text)
-        self.assertIn('effectivePreviewResolution = epicCoachState.activeResolution ?: state.previewResolution', text)
-        self.assertIn('epicCoachController.stopAndRestore720p()', text)
+        self.assertIn('epicCoachController.uiState.map { it.activeResolution }.distinctUntilChanged()', text)
+        self.assertIn('effectivePreviewResolution = epicCoachResolution ?: state.previewResolution', text)
+        # The whole helper state would recompose the root on every recommendation, recognition and spinner change
+        self.assertNotIn('epicCoachController.uiState.collectAsStateWithLifecycle()', text)
         vm_added, _ = hunk(FIFTH, A + 'di/ViewModelModule.kt')
-        self.assertIn('EpicCoachController(', '\n'.join(vm_added))
+        vm_text = '\n'.join(vm_added)
+        self.assertIn('EpicCoachController(', vm_text)
+        # The runner's phase is how the helper learns of a run that starts by a path of its own
+        self.assertIn('runnerPort = get(),', vm_text)
+
+    def test_every_run_start_stops_the_helper_before_the_scripts_get_their_720p_screen(self):
+        """The scripts read a 1280x720 screen. A run can begin from the tasks tab, the floating window and the
+        start-anyway dialog; the one place they all pass is the view model's start(), so that is where the helper is
+        stopped (2026-12-03: it used to be wrapped around the tasks tab alone)."""
+        added, _ = hunk(FIFTH, A + 'session/SessionViewModel.kt')
+        text = '\n'.join(added)
+        self.assertIn('private val epicCoachController: EpicCoachController? = null,', text)
+        guard = text.index('epicCoachController?.takeIf { it.isActive }')
+        self.assertIn('helper.stopAndRestore720p()', text[guard:])
+        # (where the guard sits in start() is checked on the applied file below: a hunk has no context lines here)
+        root_added, _ = hunk(FIFTH, A + 'ui/AppRoot.kt')
+        self.assertNotIn('stopAndRestore720p', '\n'.join(root_added))
 
 
 @unittest.skipUnless((HOST / '.git').is_dir(), 'the pinned MaaFwApp checkout is not on this machine')
@@ -179,6 +197,12 @@ class PatchesApplyInOrder(unittest.TestCase):
                 self.assertNotIn('TopDestination.Schedule', app_root)
                 self.assertIn('EpicCoach(R.string.nav_epiccoach', app_root)
                 self.assertIn('TopDestination.EpicCoach -> EpicCoachScreen(', app_root)
+                # the run-start guard sits inside the view model's start(), between its first check and the launch
+                session_vm = (root / A / 'session/SessionViewModel.kt').read_text(encoding='utf-8')
+                guard = session_vm.index('epicCoachController?.takeIf { it.isActive }')
+                self.assertLess(session_vm.index('private suspend fun start('), guard)
+                self.assertLess(guard, session_vm.index('runLauncher.launch(trigger, acknowledged'))
+                self.assertIn('helper.stopAndRestore720p()', session_vm[guard:session_vm.index('runLauncher.launch(trigger, acknowledged')])
                 tasks = (root / A / 'ui/tasks/TasksContentComponents.kt').read_text(encoding='utf-8')
                 self.assertNotIn('tasks_add_task', tasks); self.assertIn('tasks_log', tasks)
                 row = (root / A / 'ui/tasks/TaskRow.kt').read_text(encoding='utf-8')

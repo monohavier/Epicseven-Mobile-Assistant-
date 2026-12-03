@@ -1,6 +1,12 @@
 package com.aliothmoon.maafw.epiccoach
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -12,7 +18,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.Closeable
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.time.Instant
+import kotlin.system.measureTimeMillis
 
 class EpicCoachApiClientTest {
 
@@ -34,6 +45,21 @@ class EpicCoachApiClientTest {
             })
             .build()
         return EpicCoachApiClient(httpClient = http, baseUrl = "https://epic7coach.com", clockMs = clockMs)
+    }
+
+    private fun bytesClient(bytes: ByteArray): EpicCoachApiClient {
+        val http = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("ok")
+                    .body(bytes.toResponseBody("image/png".toMediaType()))
+                    .build()
+            }
+            .build()
+        return EpicCoachApiClient(httpClient = http, baseUrl = "https://epic7coach.com")
     }
 
     @Test
@@ -123,5 +149,67 @@ class EpicCoachApiClientTest {
         assertTrue(third is ApiResult.Success)
         assertEquals(2, calls)
         assertEquals("c1144", (third as ApiResult.Success).data.results[0].code)
+    }
+
+    @Test
+    fun `downloads larger than the cap are rejected instead of being read into memory`() = runTest {
+        val client = bytesClient(ByteArray(2 * 1024 * 1024) { 7 })
+
+        assertNull(client.downloadBytes("/images/c1144_s.png"))
+    }
+
+    @Test
+    fun `a small icon is returned whole`() = runTest {
+        val icon = ByteArray(4096) { (it % 251).toByte() }
+
+        assertTrue(icon.contentEquals(bytesClient(icon).downloadBytes("/images/c1144_s.png")))
+    }
+
+    /** Accepts TCP connections and then says nothing at all: a server that hangs. */
+    private class SilentServer : Closeable {
+        private val server = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+        private val held = java.util.concurrent.CopyOnWriteArrayList<Socket>()
+        private val acceptor = Thread({
+            while (!server.isClosed) {
+                runCatching { server.accept() }.getOrNull()?.let(held::add)
+            }
+        }, "silent-server").apply { isDaemon = true; start() }
+
+        val baseUrl: String get() = "http://127.0.0.1:${server.localPort}"
+
+        override fun close() {
+            server.close()
+            held.forEach { runCatching { it.close() } }
+        }
+    }
+
+    @Test
+    fun `a server that never answers fails within the call timeout`() {
+        SilentServer().use { server ->
+            val client = EpicCoachApiClient(
+                httpClient = OkHttpClient(),
+                baseUrl = server.baseUrl,
+                timeouts = ApiTimeouts(defaultSeconds = 1, recommendSeconds = 1, downloadSeconds = 1),
+            )
+            lateinit var res: ApiResult<BootstrapResponse>
+            val elapsed = measureTimeMillis { res = runBlocking { client.fetchBootstrap(null) } }
+
+            assertTrue(res is ApiResult.Failure)
+            assertTrue("took ${elapsed}ms", elapsed < 5_000)
+        }
+    }
+
+    @Test
+    fun `cancelling the caller cancels the HTTP call instead of leaving a thread blocked`() = runBlocking {
+        SilentServer().use { server ->
+            val client = EpicCoachApiClient(
+                httpClient = OkHttpClient(),
+                baseUrl = server.baseUrl,
+                timeouts = ApiTimeouts(defaultSeconds = 30, recommendSeconds = 30, downloadSeconds = 30),
+            )
+            val job = launch(Dispatchers.IO) { client.fetchBootstrap(null) }
+            delay(300)
+            withTimeout(3_000) { job.cancelAndJoin() }
+        }
     }
 }

@@ -1,5 +1,5 @@
 diff --git a/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt b/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt
-index e941f3d..f398a74 100644
+index e941f3d..cad3f20 100644
 --- a/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt
 +++ b/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt
 @@ -12,6 +12,7 @@ import com.aliothmoon.maafw.schedule.ScheduleAppBlacklistViewModel
@@ -10,7 +10,7 @@ index e941f3d..f398a74 100644
  import com.aliothmoon.maafw.wallpaper.WallpaperViewModel
  import org.koin.android.ext.koin.androidContext
  import org.koin.core.module.dsl.singleOf
-@@ -29,6 +30,14 @@ val viewModelModule = module {
+@@ -29,6 +30,16 @@ val viewModelModule = module {
      viewModelOf(::LiveStyleViewModel)
      viewModelOf(::WallpaperViewModel)
      singleOf(::SessionViewModel)
@@ -20,13 +20,56 @@ index e941f3d..f398a74 100644
 +            servicePort = get(),
 +            httpClient = get(),
 +            appScope = get(named<AppCoroutineScope>()),
++            // The runner's phase tells the helper when a script run begins by a path of its own
++            runnerPort = get(),
 +        )
 +    }
      single {
          SessionMessagePresenter(
              context = androidContext() as android.app.Application,
+diff --git a/app/src/main/java/com/aliothmoon/maafw/session/SessionViewModel.kt b/app/src/main/java/com/aliothmoon/maafw/session/SessionViewModel.kt
+index 6974d56..05a8cf4 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/session/SessionViewModel.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/session/SessionViewModel.kt
+@@ -44,6 +44,7 @@ import com.aliothmoon.maafw.project.ResolvedWelcome
+ import com.aliothmoon.maafw.project.WelcomeResolver
+ import com.aliothmoon.maafw.domain.ResolvedProjectSession
+ import com.aliothmoon.maafw.domain.RemoteBackend
++import com.aliothmoon.maafw.epiccoach.EpicCoachController
+ import com.aliothmoon.maafw.runner.FocusChannel
+ import com.aliothmoon.maafw.runner.FocusDispatcher
+ import com.aliothmoon.maafw.runner.FocusMessage
+@@ -149,6 +150,8 @@ class SessionViewModel(
+     private val piInstall: PiInstallCoordinator,
+     /** URL 形态的 welcome 要先拉正文才知道看没看过 */
+     private val welcomeResolver: WelcomeResolver,
++    // EAB: null only where the view model is built by hand (tests); Koin always has the helper
++    private val epicCoachController: EpicCoachController? = null,
+ ) : ViewModel() {
+ 
+     /**
+@@ -900,6 +903,19 @@ class SessionViewModel(
+             emitEffect(SessionEffect.ShowMessage(uiTextOf(R.string.runner_foreground_blocked)))
+             return
+         }
++        // EAB: the EpicCoach helper may have the virtual display at the phone's own resolution, and the scripts
++        // read a 1280x720 screen. Starts from the tasks tab, the floating window and the confirm dialog all
++        // pass here, so the helper is stopped here: off, and the display back at 720p, before the run begins.
++        epicCoachController?.takeIf { it.isActive }?.let { helper ->
++            try {
++                helper.stopAndRestore720p()
++            } catch (e: CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                // The run is still set to 720p by the runner itself; a helper that would not stop must not block it
++                Timber.w(e, "EpicCoach stop before run failed")
++            }
++        }
+         // 悬浮窗里弹不了确认框：提醒类照跑，由运行日志兜底
+         val trigger = when (surface) {
+             TaskSurface.InApp -> RunTrigger.Manual
 diff --git a/app/src/main/java/com/aliothmoon/maafw/ui/AppRoot.kt b/app/src/main/java/com/aliothmoon/maafw/ui/AppRoot.kt
-index b895c5e..6567bd0 100644
+index b895c5e..e70ad88 100644
 --- a/app/src/main/java/com/aliothmoon/maafw/ui/AppRoot.kt
 +++ b/app/src/main/java/com/aliothmoon/maafw/ui/AppRoot.kt
 @@ -39,11 +39,13 @@ import androidx.compose.foundation.selection.selectableGroup
@@ -53,7 +96,16 @@ index b895c5e..6567bd0 100644
  import com.aliothmoon.maafw.wallpaper.WallpaperStore
  import com.aliothmoon.maafw.ui.wallpaper.WallpaperScreen
  import com.aliothmoon.maafw.ui.components.MaaDiagnosticList
-@@ -172,6 +177,7 @@ private enum class TopDestination(
+@@ -152,6 +157,8 @@ import com.aliothmoon.maafw.ui.tasks.FullscreenPreview
+ import com.aliothmoon.maafw.ui.tasks.TasksScreen
+ import com.aliothmoon.maafw.ui.tasks.rememberMovablePreview
+ import com.aliothmoon.maafw.util.Misc
++import kotlinx.coroutines.flow.distinctUntilChanged
++import kotlinx.coroutines.flow.map
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withContext
+ import org.koin.androidx.compose.koinViewModel
+@@ -172,6 +179,7 @@ private enum class TopDestination(
      Home(R.string.nav_home, Icons.Outlined.Home, Icons.Filled.Home),
      Tasks(R.string.nav_tasks, Icons.Outlined.Checklist, Icons.Filled.Checklist),
      // EAB: no Schedule tab (the user does not schedule); the schedule screens stay in the NavHost.
@@ -61,7 +113,7 @@ index b895c5e..6567bd0 100644
      Settings(R.string.nav_settings, Icons.Outlined.Settings, Icons.Filled.Settings),
  }
  
-@@ -217,10 +223,12 @@ fun AppRoot(
+@@ -217,10 +225,16 @@ fun AppRoot(
      screenSaverManager: ScreenSaverOverlayManager = koinInject(),
      searchNavigator: SettingSearchNavigator = koinInject(),
      wallpaperStore: WallpaperStore = koinInject(),
@@ -70,21 +122,25 @@ index b895c5e..6567bd0 100644
      val state by viewModel.uiState.collectAsStateWithLifecycle()
      val scheduleState by scheduleViewModel.uiState.collectAsStateWithLifecycle()
      val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
-+    val epicCoachState by epicCoachController.uiState.collectAsStateWithLifecycle()
++    // Only the display size is needed here. Collecting the whole helper state would recompose the root on every
++    // recommendation, recognition and spinner change of the EpicCoach tab
++    val epicCoachResolution by remember {
++        epicCoachController.uiState.map { it.activeResolution }.distinctUntilChanged()
++    }.collectAsStateWithLifecycle(initialValue = epicCoachController.uiState.value.activeResolution)
      // 触点与运行日志各自单独一条流，不并进 SessionUiState（见 SessionViewModel）
      // 刻意不用 by 解构：在这一层读就等于让整棵树跟着触摸与日志频率重组，
      // 往下传取值函数，读推迟到真正显示它们的叶子
-@@ -250,7 +258,8 @@ fun AppRoot(
+@@ -250,7 +264,8 @@ fun AppRoot(
      // 而 movableContent 要求内嵌与全屏两处调用点同属一棵组合树
      var previewFullscreen by rememberSaveable { mutableStateOf(false) }
      var previewSurfaceReady by remember { mutableStateOf(false) }
 -    val previewContent = state.previewResolution?.let { resolution ->
-+    val effectivePreviewResolution = epicCoachState.activeResolution ?: state.previewResolution
++    val effectivePreviewResolution = epicCoachResolution ?: state.previewResolution
 +    val previewContent = effectivePreviewResolution?.let { resolution ->
          rememberMovablePreview(
              resolution = resolution,
              markers = { previewMarkersState.value },
-@@ -566,8 +575,10 @@ fun AppRoot(
+@@ -566,8 +581,10 @@ fun AppRoot(
                      TopDestination.Tasks -> TasksScreen(
                          state = state,
                          previewSurfaceReady = previewSurfaceReady,
@@ -97,23 +153,10 @@ index b895c5e..6567bd0 100644
                          // settledPage 只在滑动落定后翻页，手势中途弹回去仍是旧页——组合≠可见
                          isActivePage = pagerState.settledPage == page,
                          backEnabled = pagerState.settledPage == page && !onSubPage,
-@@ -576,7 +587,26 @@ fun AppRoot(
-                         runLogRequest = runLogRequest,
-                         onEnterFullscreen = { previewFullscreen = true },
-                         onExportLogs = { exportSheetVisible = true },
--                        onIntent = viewModel::onIntent,
-+                        onIntent = { intent ->
-+                            if (intent is SessionIntent.Start && epicCoachController.isRunning) {
-+                                scope.launch {
-+                                    epicCoachController.stopAndRestore720p()
-+                                    viewModel.onIntent(intent)
-+                                }
-+                            } else {
-+                                viewModel.onIntent(intent)
-+                            }
-+                        },
-+                        modifier = Modifier.fillMaxSize(),
-+                    )
+@@ -579,6 +596,16 @@ fun AppRoot(
+                         onIntent = viewModel::onIntent,
+                         modifier = Modifier.fillMaxSize(),
+                     )
 +                    TopDestination.EpicCoach -> EpicCoachScreen(
 +                        controller = epicCoachController,
 +                        tasksBusy = state.runner.phase.isBusy,
@@ -122,10 +165,12 @@ index b895c5e..6567bd0 100644
 +                            previewFullscreen || isInPip || pagerState.currentPage != TopDestination.EpicCoach.ordinal
 +                        },
 +                        onEnterFullscreen = { previewFullscreen = true },
-                         modifier = Modifier.fillMaxSize(),
-                     )
++                        modifier = Modifier.fillMaxSize(),
++                    )
                      TopDestination.Settings -> SettingsScreen(
-@@ -757,7 +787,7 @@ fun AppRoot(
+                         state = state,
+                         onIntent = viewModel::onIntent,
+@@ -757,7 +784,7 @@ fun AppRoot(
          )
  
          // 挂在 Scaffold 之外，才盖得住底部 tab 栏与系统栏

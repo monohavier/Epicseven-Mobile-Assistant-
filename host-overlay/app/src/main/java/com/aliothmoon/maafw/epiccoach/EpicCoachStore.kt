@@ -1,8 +1,10 @@
 package com.aliothmoon.maafw.epiccoach
 
 import android.content.Context
+import com.aliothmoon.maafw.config.OptionSecretCipher
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import timber.log.Timber
 import java.io.File
 
 data class EpicCoachSettings(
@@ -17,6 +19,13 @@ data class EpicCoachSettings(
     val isLoggedIn: Boolean get() = sessionToken.isNotBlank()
 }
 
+/** Whether two settings produce the same recommendation request; only a difference here is worth another request. */
+internal fun EpicCoachSettings.sameRecommendationRequestAs(other: EpicCoachSettings): Boolean =
+    modelKey == other.modelKey &&
+        rosterMode == other.rosterMode &&
+        prebanRecommendationEnabled == other.prebanRecommendationEnabled &&
+        recommendK == other.recommendK
+
 interface EpicCoachStorePort {
     fun loadSettings(): EpicCoachSettings
     fun saveSettings(settings: EpicCoachSettings)
@@ -27,10 +36,21 @@ interface EpicCoachStorePort {
     fun iconFile(code: String): File
 }
 
-class EpicCoachStore(context: Context) : EpicCoachStorePort {
+/**
+ * The EpicCoach files and preferences of this app. Nothing here touches the disk before something is written:
+ * the store is made while the app's first screen is composed, and the caller does the reading off the main thread.
+ *
+ * The session token is sealed with the host's AndroidKeyStore cipher before it is written, and never written in plain
+ * text: when it cannot be sealed it is left out, and the user simply logs in again next time.
+ */
+class EpicCoachStore(
+    context: Context,
+    private val seal: (String) -> String? = OptionSecretCipher::seal,
+    private val open: (String) -> String? = OptionSecretCipher::open,
+) : EpicCoachStorePort {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val rootDir = File(context.filesDir, "epiccoach").apply { mkdirs() }
-    private val iconsDir = File(rootDir, "icons").apply { mkdirs() }
+    private val rootDir = File(context.filesDir, "epiccoach")
+    private val iconsDir = File(rootDir, "icons")
     private val bootstrapFile = File(rootDir, "bootstrap.json")
 
     private val json = Json {
@@ -39,7 +59,7 @@ class EpicCoachStore(context: Context) : EpicCoachStorePort {
     }
 
     override fun loadSettings(): EpicCoachSettings = EpicCoachSettings(
-        sessionToken = prefs.getString(KEY_TOKEN, "").orEmpty(),
+        sessionToken = openToken(prefs.getString(KEY_TOKEN, "").orEmpty()),
         userLabel = prefs.getString(KEY_USER_LABEL, "").orEmpty(),
         modelKey = prefs.getString(KEY_MODEL_KEY, "free").orEmpty().ifBlank { "free" },
         rosterMode = prefs.getString(KEY_ROSTER_MODE, "all").orEmpty().ifBlank { "all" },
@@ -50,7 +70,7 @@ class EpicCoachStore(context: Context) : EpicCoachStorePort {
 
     override fun saveSettings(settings: EpicCoachSettings) {
         prefs.edit()
-            .putString(KEY_TOKEN, settings.sessionToken)
+            .putString(KEY_TOKEN, sealedToken(settings.sessionToken))
             .putString(KEY_USER_LABEL, settings.userLabel)
             .putString(KEY_MODEL_KEY, settings.modelKey)
             .putString(KEY_ROSTER_MODE, settings.rosterMode)
@@ -58,6 +78,20 @@ class EpicCoachStore(context: Context) : EpicCoachStorePort {
             .putInt(KEY_RECOMMEND_K, settings.recommendK.coerceIn(3, 10))
             .putBoolean(KEY_AUTO_RECOGNIZE, settings.autoRecognizeEnabled)
             .apply()
+    }
+
+    /** The token sealed for disk; null when there is none or sealing failed, so that none is left stored. */
+    private fun sealedToken(token: String): String? {
+        if (token.isBlank()) return null
+        val sealed = runCatching { seal(token) }.onFailure { Timber.w(it, "Sealing EpicCoach session token failed") }.getOrNull()
+        if (sealed == null) Timber.w("EpicCoach session token left unstored: it could not be sealed")
+        return sealed
+    }
+
+    /** The token read back; empty when there is none, or when the stored one is damaged or of an unknown format. */
+    private fun openToken(sealed: String): String {
+        if (sealed.isEmpty()) return ""
+        return runCatching { open(sealed) }.onFailure { Timber.w(it, "Opening EpicCoach session token failed") }.getOrNull().orEmpty()
     }
 
     override fun loadBootstrapCache(): BootstrapResponse? {
@@ -69,9 +103,8 @@ class EpicCoachStore(context: Context) : EpicCoachStorePort {
 
     override fun saveBootstrapCache(response: BootstrapResponse) {
         runCatching {
-            val tmp = File(rootDir, "bootstrap.json.tmp")
-            tmp.writeText(json.encodeToString(response), Charsets.UTF_8)
-            tmp.renameTo(bootstrapFile)
+            rootDir.mkdirs()
+            writeWhole(bootstrapFile) { it.writeText(json.encodeToString(response), Charsets.UTF_8) }
         }
     }
 
@@ -86,12 +119,20 @@ class EpicCoachStore(context: Context) : EpicCoachStorePort {
     }
 
     override fun writeIconBytes(code: String, bytes: ByteArray) {
+        iconsDir.mkdirs()
+        writeWhole(iconFile(code)) { it.writeBytes(bytes) }
+    }
+
+    /** Written to a temporary name first and renamed, so that a file is either the old whole one or the new whole one. */
+    private inline fun writeWhole(target: File, write: (File) -> Unit) {
         runCatching {
-            val target = iconFile(code)
-            val tmp = File(iconsDir, "${target.name}.tmp")
-            tmp.writeBytes(bytes)
-            tmp.renameTo(target)
-        }
+            val tmp = File(target.parentFile, "${target.name}.tmp")
+            write(tmp)
+            if (!tmp.renameTo(target)) {
+                tmp.delete()
+                error("rename failed")
+            }
+        }.onFailure { Timber.w(it, "EpicCoach: writing ${target.name} failed") }
     }
 
     companion object {

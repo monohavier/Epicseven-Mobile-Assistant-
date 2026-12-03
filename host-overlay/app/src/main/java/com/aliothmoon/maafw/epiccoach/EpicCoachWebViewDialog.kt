@@ -29,10 +29,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,18 +43,33 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 private const val EPICCOACH_WEB_URL = "https://epic7coach.com/"
-private const val SESSION_STORAGE_KEY = "e7_google_session_token"
+private const val EPICCOACH_HOST = "epic7coach.com"
+
+/** How often the site's storage is read for its session token while the dialog is open. */
+private const val TOKEN_POLL_MS = 500L
+
+private fun isOfficialSite(url: String): Boolean = Uri.parse(url).host == EPICCOACH_HOST
+
+/** Google answers an embedded browser with a page whose address says so; that is the one case worth a notice. */
+private fun googleRefusesEmbedded(url: String): Boolean = "disallowed_useragent" in url
+
+private fun isGoogleAccountPage(url: String): Boolean = Uri.parse(url).host?.endsWith("accounts.google.com") == true
 
 /**
- * In-app WebView opening the official Epic7Coach web app so the user can configure Patreon tier,
- * hero roster, preban presets, and web login. Syncs `localStorage["e7_google_session_token"]`
- * bidirectionally with the native controller.
+ * In-app WebView opening the official Epic7Coach web app so the user can log in there and set up the hero roster,
+ * preban presets and Patreon tier. The site keeps its session token in its own localStorage under
+ * [WebViewTokenBridge.STORAGE_KEY]; this dialog hands that token to [onTokenSynced] and, the other way round, gives
+ * the site ours when it has none.
  *
- * Google OAuth inside embedded WebViews can be blocked by Google's `disallowed_useragent` policy;
- * instead of spoofing User-Agent, this dialog detects the error and directs the user to either
- * Email login or external browser + session token sync.
+ * The token is read while the dialog is open, not on the way out: the site writes it without a page load, and the
+ * WebView is destroyed the moment the dialog closes, which would swallow a read asked for at that point.
+ *
+ * Google OAuth inside embedded WebViews can be blocked by Google's `disallowed_useragent` policy. This dialog does not
+ * disguise itself; it notices the refusal and points to email login or to a browser plus the token field.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -63,33 +79,32 @@ internal fun EpicCoachWebViewDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val currentOnTokenSynced by rememberUpdatedState(onTokenSynced)
+    val currentSavedToken by rememberUpdatedState(savedSessionToken)
     var mainWebView by remember { mutableStateOf<WebView?>(null) }
     var popupWebView by remember { mutableStateOf<WebView?>(null) }
     var googleBlockedNotice by remember { mutableStateOf(false) }
 
-    fun pullTokenFrom(webView: WebView?) {
-        webView?.evaluateJavascript(
-            "(function(){try{return window.localStorage.getItem('$SESSION_STORAGE_KEY')||'';}catch(e){return '';}})()",
-        ) { raw ->
-            val unquoted = raw?.trim()?.removeSurrounding("\"")?.replace("\\\"", "\"")?.trim().orEmpty()
-            if (unquoted.isNotEmpty() && unquoted != "null" && unquoted != "undefined") {
-                onTokenSynced(unquoted)
-            }
+    /** The token last handed over: the same one again is not news. */
+    val deliveredToken = remember { java.util.concurrent.atomic.AtomicReference<String?>(null) }
+
+    fun readTokenFrom(webView: WebView?) {
+        webView?.evaluateJavascript(WebViewTokenBridge.readScript()) { raw ->
+            val token = WebViewTokenBridge.decodeResult(raw) ?: return@evaluateJavascript
+            if (deliveredToken.getAndSet(token) != token) currentOnTokenSynced(token)
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            popupWebView?.destroy()
-            mainWebView?.destroy()
+    LaunchedEffect(mainWebView) {
+        // The site writes its token after its own login call answers, with no page load to wait for
+        while (isActive) {
+            readTokenFrom(mainWebView)
+            delay(TOKEN_POLL_MS)
         }
     }
 
     Dialog(
-        onDismissRequest = {
-            pullTokenFrom(mainWebView)
-            onDismiss()
-        },
+        onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(
@@ -123,16 +138,10 @@ internal fun EpicCoachWebViewDialog(
                     }) {
                         Icon(Icons.Outlined.OpenInBrowser, contentDescription = "브라우저에서 열기")
                     }
-                    TextButton(onClick = {
-                        pullTokenFrom(mainWebView)
-                        onDismiss()
-                    }) {
+                    TextButton(onClick = onDismiss) {
                         Text("완료")
                     }
-                    IconButton(onClick = {
-                        pullTokenFrom(mainWebView)
-                        onDismiss()
-                    }) {
+                    IconButton(onClick = onDismiss) {
                         Icon(Icons.Outlined.Close, contentDescription = "닫기")
                     }
                 }
@@ -147,7 +156,8 @@ internal fun EpicCoachWebViewDialog(
                     ) {
                         Text(
                             text = "Google 보안 정책으로 내장 창에서 Google 로그인이 차단되었습니다. " +
-                                "옵션 화면의 이메일 로그인을 쓰거나, 오른쪽 위 브라우저 버튼으로 Chrome에서 로그인한 뒤 세션 토큰을 연동해 주세요.",
+                                "옵션 화면의 이메일 로그인을 쓰거나, 오른쪽 위 브라우저 버튼으로 Chrome에서 로그인한 뒤 " +
+                                "옵션의 「토큰 직접 연동」에 세션 토큰을 붙여 넣어 주세요.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.padding(10.dp),
@@ -172,34 +182,20 @@ internal fun EpicCoachWebViewDialog(
                                     setSupportMultipleWindows(true)
                                     javaScriptCanOpenWindowsAutomatically = true
                                     mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                    // The pages shown come from the site; nothing of the phone's is reachable from them
+                                    allowFileAccess = false
+                                    allowContentAccess = false
+                                    setGeolocationEnabled(false)
                                 }
-                                webViewClient = object : WebViewClient() {
-                                    override fun onPageFinished(view: WebView?, url: String?) {
-                                        super.onPageFinished(view, url)
-                                        if (url != null && url.startsWith("https://epic7coach.com")) {
-                                            if (savedSessionToken.isNotBlank()) {
-                                                val escaped = savedSessionToken.replace("\\", "\\\\").replace("'", "\\'")
-                                                view?.evaluateJavascript(
-                                                    "(function(){try{if(!window.localStorage.getItem('$SESSION_STORAGE_KEY')){window.localStorage.setItem('$SESSION_STORAGE_KEY','$escaped');}}catch(e){}})()",
-                                                    null,
-                                                )
-                                            }
-                                            pullTokenFrom(view)
+                                webViewClient = officialSiteClient(
+                                    onPageShown = { view, url ->
+                                        if (isOfficialSite(url) && currentSavedToken.isNotBlank()) {
+                                            view.evaluateJavascript(WebViewTokenBridge.writeScript(currentSavedToken), null)
                                         }
-                                    }
-
-                                    override fun onReceivedError(
-                                        view: WebView?,
-                                        request: WebResourceRequest?,
-                                        error: WebResourceError?,
-                                    ) {
-                                        super.onReceivedError(view, request, error)
-                                        val url = request?.url?.toString().orEmpty()
-                                        if ("accounts.google.com" in url) {
-                                            googleBlockedNotice = true
-                                        }
-                                    }
-                                }
+                                        readTokenFrom(view)
+                                    },
+                                    onGoogleRefused = { googleBlockedNotice = true },
+                                )
                                 webChromeClient = object : WebChromeClient() {
                                     override fun onCreateWindow(
                                         view: WebView?,
@@ -215,25 +211,26 @@ internal fun EpicCoachWebViewDialog(
                                             )
                                             CookieManager.getInstance().setAcceptCookie(true)
                                             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                                            settings.javaScriptEnabled = true
-                                            settings.domStorageEnabled = true
-                                            webViewClient = object : WebViewClient() {
-                                                override fun onPageFinished(childView: WebView?, url: String?) {
-                                                    super.onPageFinished(childView, url)
-                                                    if (url != null && "disallowed_useragent" in url) {
-                                                        googleBlockedNotice = true
-                                                    }
-                                                }
+                                            settings.apply {
+                                                javaScriptEnabled = true
+                                                domStorageEnabled = true
+                                                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                                allowFileAccess = false
+                                                allowContentAccess = false
+                                                setGeolocationEnabled(false)
                                             }
+                                            webViewClient = officialSiteClient(
+                                                onPageShown = { _, _ -> readTokenFrom(mainWebView) },
+                                                onGoogleRefused = { googleBlockedNotice = true },
+                                            )
                                             webChromeClient = object : WebChromeClient() {
                                                 override fun onCloseWindow(window: WebView?) {
-                                                    popupWebView?.destroy()
+                                                    // The site has taken the login in by now; read the token at once
+                                                    readTokenFrom(mainWebView)
                                                     popupWebView = null
-                                                    pullTokenFrom(mainWebView)
                                                 }
                                             }
                                         }
-                                        popupWebView?.destroy()
                                         popupWebView = child
                                         transport.webView = child
                                         resultMsg.sendToTarget()
@@ -244,6 +241,8 @@ internal fun EpicCoachWebViewDialog(
                                 mainWebView = this
                             }
                         },
+                        // Compose detaches the view first; destroying an attached WebView is what must be avoided
+                        onRelease = { it.stopLoading(); it.destroy() },
                     )
 
                     popupWebView?.let { child ->
@@ -261,9 +260,8 @@ internal fun EpicCoachWebViewDialog(
                                 ) {
                                     Text("로그인 창", style = MaterialTheme.typography.titleSmall)
                                     IconButton(onClick = {
-                                        child.destroy()
+                                        readTokenFrom(mainWebView)
                                         popupWebView = null
-                                        pullTokenFrom(mainWebView)
                                     }) {
                                         Icon(Icons.Outlined.Close, contentDescription = "팝업 닫기")
                                     }
@@ -271,6 +269,7 @@ internal fun EpicCoachWebViewDialog(
                                 AndroidView(
                                     modifier = Modifier.weight(1f).fillMaxWidth(),
                                     factory = { child },
+                                    onRelease = { it.stopLoading(); it.destroy() },
                                 )
                             }
                         }
@@ -278,5 +277,29 @@ internal fun EpicCoachWebViewDialog(
                 }
             }
         }
+    }
+}
+
+private fun officialSiteClient(
+    onPageShown: (WebView, String) -> Unit,
+    onGoogleRefused: () -> Unit,
+): WebViewClient = object : WebViewClient() {
+    override fun onPageFinished(view: WebView, url: String?) {
+        super.onPageFinished(view, url)
+        if (url != null) {
+            if (googleRefusesEmbedded(url)) onGoogleRefused()
+            onPageShown(view, url)
+        }
+    }
+
+    override fun onReceivedError(
+        view: WebView?,
+        request: WebResourceRequest?,
+        error: WebResourceError?,
+    ) {
+        super.onReceivedError(view, request, error)
+        // Only the page itself failing counts; a blocked tracker or font from the same host says nothing
+        val url = request?.url?.toString()
+        if (request?.isForMainFrame == true && url != null && isGoogleAccountPage(url)) onGoogleRefused()
     }
 }

@@ -25,18 +25,33 @@ class PortraitMatcher(
 ) {
     private val vectors = LinkedHashMap<String, FloatArray>()
 
+    /**
+     * Every indexed vector in one contiguous array, so that a match reads its way through memory once instead of
+     * chasing a few hundred small arrays. Built on the first match after the index changed: icons still being indexed
+     * while the capture loop already runs cost at most one rebuild each, never one per icon.
+     */
+    private class FlatIndex(val codes: List<String>, val flat: FloatArray, val dim: Int)
+
+    @Volatile
+    private var index: FlatIndex? = null
+
     @Synchronized
     fun clear() {
         vectors.clear()
+        index = null
     }
 
     @Synchronized
     fun indexHero(code: String, vector: FloatArray) {
         vectors[code] = vector
+        index = null
     }
 
     @Synchronized
     fun indexedCount(): Int = vectors.size
+
+    @Synchronized
+    fun isIndexed(code: String): Boolean = vectors.containsKey(code)
 
     fun extractVector(argb: IntArray, width: Int, height: Int): FloatArray? {
         if (width <= 0 || height <= 0 || argb.size < width * height) return null
@@ -137,21 +152,20 @@ class PortraitMatcher(
 
     fun match(argb: IntArray, width: Int, height: Int): PortraitMatchResult? {
         val query = extractVector(argb, width, height) ?: return null
-        val snapshot = synchronized(this) {
-            if (vectors.isEmpty()) return null
-            vectors.entries.map { it.key to it.value }
-        }
+        val index = flatIndex(query.size) ?: return null
+        val dim = index.dim
+        val flat = index.flat
         var bestCode: String? = null
         var bestScore = Float.NEGATIVE_INFINITY
         var secondScore = Float.NEGATIVE_INFINITY
-        for ((code, vec) in snapshot) {
-            if (vec.size != query.size) continue
+        for (i in index.codes.indices) {
+            val base = i * dim
             var dot = 0f
-            for (i in query.indices) dot += query[i] * vec[i]
+            for (k in 0 until dim) dot += query[k] * flat[base + k]
             if (dot > bestScore) {
                 secondScore = bestScore
                 bestScore = dot
-                bestCode = code
+                bestCode = index.codes[i]
             } else if (dot > secondScore) {
                 secondScore = dot
             }
@@ -161,6 +175,25 @@ class PortraitMatcher(
         if (bestScore < minScore) return null
         if (bestScore < strongScore && margin < minMargin) return null
         return PortraitMatchResult(winner, bestScore, margin)
+    }
+
+    /** The flat index for vectors of `dim` floats, built now when the index changed since it was last used. */
+    private fun flatIndex(dim: Int): FlatIndex? {
+        index?.let {
+            if (it.dim == dim) return it
+        }
+        return synchronized(this) {
+            index?.takeIf { it.dim == dim }?.let { return it }
+            val sized = vectors.entries.filter { it.value.size == dim }
+            if (sized.isEmpty()) return null
+            val flat = FloatArray(sized.size * dim)
+            val codes = ArrayList<String>(sized.size)
+            sized.forEachIndexed { i, entry ->
+                entry.value.copyInto(flat, i * dim)
+                codes += entry.key
+            }
+            FlatIndex(codes, flat, dim).also { index = it }
+        }
     }
 
     private fun fillNormalizedChannel(buf: FloatArray, out: FloatArray, offset: Int) {
