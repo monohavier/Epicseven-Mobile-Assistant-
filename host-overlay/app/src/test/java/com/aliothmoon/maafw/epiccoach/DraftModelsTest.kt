@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -64,6 +65,40 @@ class DraftModelsTest {
 
         state = state.withSlot(SlotRef(DraftSlotKind.ALLY_PICK, 1), "c2003", lock = false)
         assertEquals(DraftStepInfo(DraftPhase.PICK, "enemy", 4), state.inferStep())
+    }
+
+    @Test
+    fun `an unknown pick counts for whose turn it is, keeps the site from being told a hero, and goes once it is entered`() {
+        val ally0 = SlotRef(DraftSlotKind.ALLY_PICK, 0)
+        val enemy0 = SlotRef(DraftSlotKind.ENEMY_PICK, 0)
+        var state = DraftState(myFirstPick = true)
+
+        state = state.withUnknownPick(ally0, true)
+        assertEquals(setOf(ally0), state.unknownPicks)
+        assertEquals(DraftStepInfo(DraftPhase.PICK, "enemy", 2), state.inferStep())
+        assertTrue(DraftRequestBuilder.buildRecommendRequest(state).bluePicks.isEmpty())
+        assertNull(DraftRequestBuilder.buildWinProbabilityRequest(state))
+        val withUnknown = state.signature()
+
+        // Entering the hero makes the pick known, and that is another draft as far as the site is concerned
+        state = state.withSlot(ally0, "c1001", lock = true)
+        assertTrue(state.unknownPicks.isEmpty())
+        assertEquals("c1001", state.slotValue(ally0))
+        assertFalse(withUnknown == state.signature())
+
+        // A slot that holds a hero is never noted as unknown; nor is a pre-ban
+        assertSame(state, state.withUnknownPick(ally0, true))
+        assertSame(state, state.withUnknownPick(SlotRef(DraftSlotKind.ALLY_PREBAN, 0), true))
+
+        // Dropping one that was never noted is no change
+        assertSame(state, state.withUnknownPick(enemy0, false))
+
+        val taken = state.withUnknownPick(enemy0, true)
+        assertEquals(setOf(enemy0), taken.unknownPicks)
+        assertEquals(DraftStepInfo(DraftPhase.PICK, "enemy", 3), taken.inferStep())
+        assertEquals(listOf("c1001"), DraftRequestBuilder.buildRecommendRequest(taken).bluePicks)
+        assertTrue(DraftRequestBuilder.buildRecommendRequest(taken).redPicks.isEmpty())
+        assertTrue(taken.withUnknownPick(enemy0, false).unknownPicks.isEmpty())
     }
 
     @Test

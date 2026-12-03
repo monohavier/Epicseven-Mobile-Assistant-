@@ -1,6 +1,7 @@
 package com.aliothmoon.maafw.epiccoach
 
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.aliothmoon.maafw.RemoteService
@@ -78,17 +79,27 @@ data class EpicCoachUiState(
     val authExpired: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
+    /** How many draft screens are registered for the size of the frames being captured. */
+    val screenTemplates: Int = 0,
+    /** False while a registered screen says the game shows something other than the draft. */
+    val onDraftScreen: Boolean = true,
+    /** How much of the last frame agreed with the registered screen it was closest to; null when there is nothing to compare. */
+    val screenMatchRatio: Float? = null,
+    /** How many empty pick slots the last frame showed where the draft has them: the draft screen's own mark. */
+    val emptySlotsSeen: Int = 0,
 )
 
 /**
  * The RTA live-draft helper: switches the virtual display to the phone's own landscape resolution while it runs, reads
  * the draft slots off it, and asks epic7coach.com what to pick. It sends no touch to the game.
  *
- * Three things hold it together:
+ * Four things hold it together:
  * - every call into the privileged service is time-limited, so a hung Shizuku service can never keep "stop" or a
  *   script start waiting for good;
  * - the scripts read a 1280x720 screen, so the display is put back to that one whenever this helper stops, rolls back,
  *   or a script run begins by any path;
+ * - the display is resized where it stands, never rebuilt while the setting is on: a rebuild ends what ran on it, and
+ *   sent the game back to its title screen at every switch;
  * - the virtual display lives in the privileged process, so when that service goes, this helper is no longer running.
  */
 class EpicCoachController(
@@ -103,8 +114,17 @@ class EpicCoachController(
     /** Decodes captured frames into buffers handed out again; only ever called from the capture coroutine. */
     private val pooledFrameDecoder: (ByteArray, ReusableFrameBuffers) -> DecodedFrame? = ::decodeAndroidBitmapInto,
     private val layoutConfig: DraftLayoutConfig = DraftLayoutConfig.default(),
+    /** Reads which pick rows hold a card; the pictures on them are not told apart (design §7). */
+    private val cardReader: PickCardReader = PickCardReader(layoutConfig),
+    /** Brings the matcher's index level with the catalog; the index serves the hero picker's icons, not the reading. */
     private val matcher: PortraitMatcher = PortraitMatcher(),
-    private val stabilizer: DraftStabilizer = DraftStabilizer(requiredFrames = 2),
+    /**
+     * The screens the user registered as the draft. Until there are, a frame is read when it shows the draft's empty
+     * slots where the layout has them.
+     */
+    private val screenGate: ScreenTemplateGate = ScreenTemplateGate(),
+    /** Whether Epic Seven takes a density change without its activity being started over (its manifest lists it). */
+    private val densityChangeHandled: () -> Boolean = { false },
     private val captureIntervalMs: Long = 600L,
     /** The host's runner: a script run that begins by any path while this helper is on makes it step aside. */
     private val runnerState: StateFlow<RunnerState>? = null,
@@ -125,6 +145,7 @@ class EpicCoachController(
         store = EpicCoachStore(context),
         appScope = appScope,
         nativeDisplayProvider = { readLandscapeNativeDisplay(context) },
+        densityChangeHandled = { gameHandlesDensityChange(context) },
         runnerState = runnerPort?.state,
         standardDisplay = {
             // The host runs its scripts on its fixed "720P" preset, resolved the way the host resolves it
@@ -144,6 +165,26 @@ class EpicCoachController(
     private val iconMutex = Mutex()
     private val persistMutex = Mutex()
     private val frameBuffers = ReusableFrameBuffers()
+
+    /**
+     * Column positions learned from a registered draft screen of one frame size: kept across matches and restarts
+     * until cleared, so an unseen screen aspect does not need registering on every match. Guarded by [draftLock].
+     */
+    private var registeredColumns = PickCardReader.Columns.NONE
+    private var registeredColumnsWidth = 0
+    private var registeredColumnsHeight = 0
+
+    /**
+     * Where the two pick columns were found on the frames of this match, for a side with no empty slot left to
+     * show where its column is. Guarded by [draftLock]; reset to [registeredColumns] on a new match.
+     */
+    private var knownColumns = PickCardReader.Columns.NONE
+    private var columnsFrameWidth = 0
+    private var columnsFrameHeight = 0
+
+    /** Under [draftLock]: how many frames in a row each pick row has shown a card, and an empty slot. */
+    private val cardStreaks = IntArray(PICK_KINDS.size * PICK_ROWS)
+    private val emptyStreaks = IntArray(PICK_KINDS.size * PICK_ROWS)
 
     private var captureJob: Job? = null
     private var recommendJob: Job? = null
@@ -291,9 +332,12 @@ class EpicCoachController(
 
         val spec = nativeDisplayProvider()
         val standard = standardDisplay()
+        val settings = _uiState.value.settings
         val landscapeW = maxOf(spec.width, spec.height).coerceAtLeast(standard.width)
         val landscapeH = minOf(spec.width, spec.height).coerceAtLeast(standard.height)
-        val dpi = spec.dpi.coerceIn(160, 640)
+        // Only a game that takes a density change itself is given one. For any other the display keeps its dpi: a
+        // change of size alone is what the game survives, a change of density would start its activity over.
+        val dpi = if (densityChangeHandled()) spec.dpi.coerceIn(160, 640) else standard.dpi
 
         // Whether the user had a display open before we touched anything: a rollback must not close it for good
         val displayWasOpen = try {
@@ -310,6 +354,10 @@ class EpicCoachController(
             }
             if (!modeOk) {
                 throw IllegalStateException("백그라운드 가상 화면 모드로 전환하지 못했습니다.")
+            }
+            // Rebuilding the display is what the setting asks for when it is off, and a rebuild ends what ran on it
+            if (!settings.resizeWithoutRestart) {
+                call(service, "stopVirtualDisplay") { it.stopVirtualDisplay() }
             }
             call(service, "setVirtualDisplayResolution") {
                 it.setVirtualDisplayResolution(landscapeW, landscapeH, dpi)
@@ -338,7 +386,17 @@ class EpicCoachController(
             return
         }
 
-        synchronized(draftLock) { stabilizer.reset() }
+        // The screens and column positions registered on a display of this size, from the last time
+        val storedScreens = store.readScreenTemplates(landscapeW, landscapeH)
+        screenGate.replaceWith(storedScreens?.let { ScreenTemplateGate.decode(it) } ?: ScreenTemplateGate())
+        val storedColumns = store.readRegisteredColumns(landscapeW, landscapeH)?.let { PickCardReader.Columns.decode(it) }
+            ?: PickCardReader.Columns.NONE
+        synchronized(draftLock) {
+            registeredColumns = storedColumns
+            registeredColumnsWidth = if (storedColumns.isEmpty) 0 else landscapeW
+            registeredColumnsHeight = if (storedColumns.isEmpty) 0 else landscapeH
+            resetReader()
+        }
         _uiState.update {
             it.copy(
                 running = true,
@@ -346,6 +404,10 @@ class EpicCoachController(
                 activeResolution = DisplayResolution(landscapeW, landscapeH),
                 statusMessage = "실행 중 (${landscapeW}×${landscapeH}) — 게임에 터치는 보내지 않습니다",
                 errorMessage = null,
+                screenTemplates = screenGate.registered,
+                onDraftScreen = true,
+                screenMatchRatio = null,
+                emptySlotsSeen = 0,
             )
         }
         ensureCatalogLoaded()
@@ -366,11 +428,14 @@ class EpicCoachController(
 
     /**
      * Puts the virtual display back the way the scripts read it: [standardDisplay], open when it was open before
-     * (changing the resolution rebuilds the display, and a rebuild that fails leaves none), and with the game on it,
-     * because the rebuild ends whatever was shown.
+     * (with the setting off it is rebuilt, and a rebuild that fails leaves none), and with the game on it, because
+     * a rebuild ends whatever was shown.
      */
     private suspend fun restoreStandard(service: RemoteService, displayWasOpen: Boolean) {
         val standard = standardDisplay()
+        if (!_uiState.value.settings.resizeWithoutRestart) {
+            call(service, "stopVirtualDisplay") { it.stopVirtualDisplay() }
+        }
         call(service, "setVirtualDisplayResolution") {
             it.setVirtualDisplayResolution(standard.width, standard.height, standard.dpi)
         }
@@ -408,7 +473,12 @@ class EpicCoachController(
         captureJob?.cancel()
         captureJob = null
         frameBuffers.clear()
-        synchronized(draftLock) { stabilizer.reset() }
+        synchronized(draftLock) {
+            registeredColumns = PickCardReader.Columns.NONE
+            registeredColumnsWidth = 0
+            registeredColumnsHeight = 0
+            resetReader()
+        }
         lastRequestedRecommendKey = null
         lastRequestedWinProbKey = null
         _uiState.update {
@@ -416,6 +486,9 @@ class EpicCoachController(
                 running = false,
                 switchingDisplay = false,
                 activeResolution = null,
+                onDraftScreen = true,
+                screenMatchRatio = null,
+                emptySlotsSeen = 0,
                 statusMessage = statusMessage ?: it.statusMessage,
             )
         }
@@ -457,7 +530,7 @@ class EpicCoachController(
         captureJob?.cancel()
         captureJob = appScope.launch(ioDispatcher) {
             while (isActive && _uiState.value.running) {
-                if (_uiState.value.settings.autoRecognizeEnabled && matcher.indexedCount() > 0) {
+                if (_uiState.value.settings.autoRecognizeEnabled) {
                     try {
                         recognizeOneFrame()
                     } catch (e: CancellationException) {
@@ -476,22 +549,85 @@ class EpicCoachController(
         val service = servicePort.serviceOrNull() ?: return
         val jpeg = call(service, "captureFrameJpeg") { it.captureFrameJpeg(CAPTURE_JPEG_QUALITY) } ?: return
         val frame = pooledFrameDecoder(jpeg, frameBuffers) ?: return
-        val slots = layoutConfig.resolveSlots(frame.width, frame.height)
-        if (slots.isEmpty()) return
 
-        val hits = LinkedHashMap<SlotRef, String?>(slots.size)
-        for ((ref, rect) in slots) {
-            val crop = cropArgb(frame, rect) ?: continue
-            hits[ref] = matcher.match(crop, rect.width, rect.height)?.code
+        val known = synchronized(draftLock) {
+            // Columns are pixels of one frame size; those found on another size are of no use here
+            if (columnsFrameWidth == frame.width && columnsFrameHeight == frame.height) knownColumns else PickCardReader.Columns.NONE
         }
-        synchronized(draftLock) {
+        val reading = cardReader.read(frame.pixels, frame.width, frame.height, known)
+
+        // The draft screen is known by its own make: empty slots where the draft has them (two at least: a dark
+        // background elsewhere can look like one) — and, once both columns are known, by its rows being solid blocks
+        // with the black gaps between them, which is what is left to go by when the last slots are taken. A registered
+        // screen also marks the frame as the draft when its columns are momentarily obscured, without blocking later
+        // phases whose hero art and scrolled hero list no longer resemble the registered snapshot.
+        val verdict = screenGate.evaluate(frame.pixels, frame.width, frame.height)
+        val byShape = reading.slotsSeen >= MIN_SLOTS_SEEN || (reading.bothColumns && reading.blocks >= MIN_BLOCKS)
+        val onDraft = verdict is ScreenVerdict.DraftScreen || byShape
+        if (!onDraft) synchronized(draftLock) { clearStreaks() }
+        _uiState.update {
+            it.copy(
+                onDraftScreen = onDraft,
+                screenMatchRatio = (verdict as? ScreenVerdict.DraftScreen)?.ratio ?: (verdict as? ScreenVerdict.OtherScreen)?.ratio,
+                emptySlotsSeen = reading.slotsSeen,
+            )
+        }
+        if (!onDraft) return
+
+        val after = synchronized(draftLock) {
             val before = _uiState.value.draftState
-            val after = stabilizer.observe(hits, before)
-            if (after != before) {
-                _uiState.update { if (it.draftState == before) it.copy(draftState = after) else it }
-                if (_uiState.value.draftState == after) triggerRemoteEvaluation(after)
+            val next = applyReading(reading, before)
+            // Kept only from the draft screen: what passes for a slot elsewhere is not where the column is
+            knownColumns = reading.columns(known)
+            columnsFrameWidth = frame.width
+            columnsFrameHeight = frame.height
+            if (next == before) {
+                null
+            } else {
+                _uiState.update { if (it.draftState == before) it.copy(draftState = next) else it }
+                // Only what the state now holds is worth asking about: a manual edit may have landed in between
+                if (_uiState.value.draftState == next) next else null
             }
         }
+        if (after != null) triggerRemoteEvaluation(after)
+    }
+
+    /**
+     * Notes what [reading] shows of the pick rows: a row that has held a card for [CARD_FRAMES] and whose hero is
+     * not entered becomes an unknown pick; one that has shown an empty slot for [EMPTY_FRAMES] is no longer taken.
+     * A slot with a hero in it is never emptied by what the screen shows.
+     */
+    private fun applyReading(reading: PickCardReader.Reading, before: DraftState): DraftState {
+        var after = before
+        for (k in PICK_KINDS.indices) {
+            val kind = PICK_KINDS[k]
+            for (row in 0 until PICK_ROWS) {
+                val i = k * PICK_ROWS + row
+                val ref = SlotRef(kind, row)
+                cardStreaks[i] = if (reading.filled(kind, row)) cardStreaks[i] + 1 else 0
+                emptyStreaks[i] = if (reading.empty(kind, row)) emptyStreaks[i] + 1 else 0
+                if (cardStreaks[i] == CARD_FRAMES && after.slotValue(ref) == null) {
+                    after = after.withUnknownPick(ref, true)
+                }
+                if (emptyStreaks[i] == EMPTY_FRAMES && ref in after.unknownPicks) {
+                    after = after.withUnknownPick(ref, false)
+                }
+            }
+        }
+        return after
+    }
+
+    /** Under [draftLock]: resets auto-detected columns back to any registered ones and clears streaks in progress. */
+    private fun resetReader() {
+        knownColumns = registeredColumns
+        columnsFrameWidth = registeredColumnsWidth
+        columnsFrameHeight = registeredColumnsHeight
+        clearStreaks()
+    }
+
+    private fun clearStreaks() {
+        cardStreaks.fill(0)
+        emptyStreaks.fill(0)
     }
 
     fun newMatch() {
@@ -501,20 +637,18 @@ class EpicCoachController(
         recommendJob = null
         lastRequestedRecommendKey = null
         lastRequestedWinProbKey = null
-        synchronized(draftLock) {
-            stabilizer.reset()
-            _uiState.update {
-                it.copy(
-                    draftState = DraftState(
-                        myFirstPick = it.draftState.myFirstPick,
-                        firstPickLocked = it.draftState.firstPickLocked,
-                    ),
-                    recommendations = emptyList(),
-                    winProbability = null,
-                    loadingRecommend = false,
-                    errorMessage = null,
-                )
-            }
+        synchronized(draftLock) { resetReader() }
+        _uiState.update {
+            it.copy(
+                draftState = DraftState(
+                    myFirstPick = it.draftState.myFirstPick,
+                    firstPickLocked = it.draftState.firstPickLocked,
+                ),
+                recommendations = emptyList(),
+                winProbability = null,
+                loadingRecommend = false,
+                errorMessage = null,
+            )
         }
     }
 
@@ -552,6 +686,95 @@ class EpicCoachController(
         _uiState.update { it.copy(errorMessage = null) }
     }
 
+    /**
+     * Keeps what the virtual display shows right now as a draft screen. From then on a frame moves the slots only
+     * when it is that screen (or another registered one); the registration is kept for the next time.
+     */
+    fun registerDraftScreen() {
+        appScope.launch(ioDispatcher) {
+            if (!_uiState.value.running) {
+                _uiState.update { it.copy(errorMessage = NOT_RUNNING_MESSAGE) }
+                return@launch
+            }
+            val frame = try {
+                val service = servicePort.serviceOrNull()
+                    ?: throw IllegalStateException(REGISTER_FAILED_MESSAGE)
+                val jpeg = call(service, "captureFrameJpeg") { it.captureFrameJpeg(CAPTURE_JPEG_QUALITY) }
+                    ?: throw IllegalStateException(REGISTER_FAILED_MESSAGE)
+                jpeg.let(frameDecoder) ?: throw IllegalStateException(REGISTER_FAILED_MESSAGE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "EpicCoach: the draft screen could not be captured to register it")
+                _uiState.update { it.copy(errorMessage = REGISTER_FAILED_MESSAGE) }
+                return@launch
+            }
+            val count = screenGate.register(frame.pixels, frame.width, frame.height)
+            store.writeScreenTemplates(frame.width, frame.height, screenGate.encode())
+            // The one moment the user says that this is the draft screen: the columns are looked for wherever they are
+            // on it, for a screen whose shape the layout's guess at them does not fit, and kept across matches/restarts
+            val found = cardReader.locateColumns(frame.pixels, frame.width, frame.height)
+            val savedColumns = synchronized(draftLock) {
+                if (registeredColumnsWidth != frame.width || registeredColumnsHeight != frame.height) {
+                    registeredColumns = PickCardReader.Columns.NONE
+                    registeredColumnsWidth = frame.width
+                    registeredColumnsHeight = frame.height
+                }
+                registeredColumns = PickCardReader.Columns(
+                    ally = found.ally ?: registeredColumns.ally,
+                    enemy = found.enemy ?: registeredColumns.enemy,
+                )
+                if (columnsFrameWidth != frame.width || columnsFrameHeight != frame.height) {
+                    knownColumns = PickCardReader.Columns.NONE
+                    columnsFrameWidth = frame.width
+                    columnsFrameHeight = frame.height
+                }
+                knownColumns = PickCardReader.Columns(
+                    ally = found.ally ?: knownColumns.ally,
+                    enemy = found.enemy ?: knownColumns.enemy,
+                )
+                registeredColumns
+            }
+            if (!savedColumns.isEmpty) {
+                store.writeRegisteredColumns(frame.width, frame.height, savedColumns.encode())
+            }
+            val placed = listOfNotNull(savedColumns.ally, savedColumns.enemy).size
+            _uiState.update {
+                it.copy(
+                    screenTemplates = count,
+                    onDraftScreen = true,
+                    errorMessage = null,
+                    statusMessage = when (placed) {
+                        2 -> "드래프트 화면을 등록했습니다 (${count}개). 픽 열 자리도 찾았습니다. 다음 판과 재시작 뒤에도 기억합니다."
+                        1 -> "드래프트 화면을 등록했습니다 (${count}개). 픽 열 한 곳만 찾았습니다 — 다른 쪽 빈 칸이 둘 이상 보일 때 " +
+                            "카메라 단추를 한 번 더 눌러 주세요."
+                        else -> "드래프트 화면을 등록했습니다 (${count}개). 픽 열 자리는 찾지 못했습니다 — 빈 칸이 둘 이상 보이는 " +
+                            "드래프트 화면에서 카메라 단추를 한 번 더 눌러 주세요."
+                    },
+                )
+            }
+        }
+    }
+
+    /** Forgets the registered draft screens and learned column positions. */
+    fun clearDraftScreens() {
+        screenGate.clear()
+        synchronized(draftLock) {
+            registeredColumns = PickCardReader.Columns.NONE
+            registeredColumnsWidth = 0
+            registeredColumnsHeight = 0
+            resetReader()
+        }
+        _uiState.update {
+            it.copy(
+                screenTemplates = 0,
+                onDraftScreen = true,
+                screenMatchRatio = null,
+                statusMessage = "등록한 드래프트 화면과 픽 열 자리를 지웠습니다 (빈 슬롯이 둘 이상 보이는 화면만 읽습니다).",
+            )
+        }
+        appScope.launch(ioDispatcher) { store.deleteScreenTemplates() }
+    }
     fun loginWithEmail(email: String, password: String) {
         if (email.isBlank() || password.isBlank()) {
             _uiState.update { it.copy(errorMessage = "이메일과 비밀번호를 모두 입력해 주세요.") }
@@ -823,6 +1046,8 @@ class EpicCoachController(
     }
 
     private fun triggerRemoteEvaluation(state: DraftState) {
+        // A pick whose hero is not entered makes this another draft: the site is asked once it is
+        if (state.unknownPicks.isNotEmpty()) return
         val settings = _uiState.value.settings
         val recKey = "${state.signature()}|${settings.modelKey}|${settings.rosterMode}|" +
             "${settings.prebanRecommendationEnabled}|${settings.recommendK}"
@@ -915,18 +1140,6 @@ class EpicCoachController(
 
     private fun Int.isCurrent(): Boolean = this == evaluationGeneration.get()
 
-    private fun cropArgb(frame: DecodedFrame, rect: PixelRect): IntArray? {
-        val w = rect.width
-        val h = rect.height
-        if (w <= 0 || h <= 0 || rect.right > frame.width || rect.bottom > frame.height) return null
-        val out = IntArray(w * h)
-        for (y in 0 until h) {
-            val srcOffset = (rect.top + y) * frame.width + rect.left
-            System.arraycopy(frame.pixels, srcOffset, out, y * w, w)
-        }
-        return out
-    }
-
     /** One privileged call with a time limit: a service that hangs is restarted by the host instead of keeping us. */
     private suspend fun <T> call(
         service: RemoteService,
@@ -941,10 +1154,30 @@ class EpicCoachController(
         private const val CAPTURE_JPEG_QUALITY = 80
         private const val ICON_DOWNLOAD_CONCURRENCY = 4
         private const val INDEX_PROGRESS_EVERY = 16
+
+        private val PICK_KINDS = arrayOf(DraftSlotKind.ALLY_PICK, DraftSlotKind.ENEMY_PICK)
+        private const val PICK_ROWS = 5
+
+        /** Frames in a row a row must hold a card before it is noted as taken: one frame may be the card flying in. */
+        private const val CARD_FRAMES = 2
+
+        /** Frames in a row a row must show an empty slot before a pick noted there is dropped. */
+        private const val EMPTY_FRAMES = 3
+
+        /** Empty slots a frame must show, when no screen is registered, to be read as the draft screen. */
+        private const val MIN_SLOTS_SEEN = 2
+
+        /**
+         * Rows of solid blocks with the black gap beside them a frame must show, once both columns are known, to be
+         * read as the draft screen with no empty slot left to tell it by.
+         */
+        private const val MIN_BLOCKS = 6
         private const val BUSY_MESSAGE = "작업 탭에서 실행 중인 자동화 스크립트를 먼저 중지해 주세요."
         private const val START_FAILED_MESSAGE = "가상 화면 전환에 실패해"
         private const val RUN_BEGAN_MESSAGE =
             "스크립트가 시작되어 에픽코치를 시작하지 않았습니다. 스크립트가 끝나면 다시 시작해 주세요."
+        private const val NOT_RUNNING_MESSAGE = "시작을 먼저 눌러 주세요. 드래프트 화면은 에픽코치가 실행 중일 때 등록합니다."
+        private const val REGISTER_FAILED_MESSAGE = "가상 화면을 캡처하지 못해 드래프트 화면을 등록하지 못했습니다. 다시 눌러 주세요."
 
         private val EPIC7_PACKAGES = listOf(
             "com.stove.epic7.google",
@@ -952,6 +1185,20 @@ class EpicCoachController(
             "com.stove.epic7.onestore",
             "com.stove.epic7.amazon",
         )
+
+        /**
+         * Whether Epic Seven's activity takes a density change itself. Unity's manifest lists every configuration the
+         * player handles, `density` among them in the Unity versions that do. False when the game is not installed
+         * or cannot be asked.
+         */
+        private fun gameHandlesDensityChange(context: Context): Boolean = runCatching {
+            val pm = context.packageManager
+            EPIC7_PACKAGES.any { pkg ->
+                val launch = pm.getLaunchIntentForPackage(pkg)?.component ?: return@any false
+                @Suppress("DEPRECATION")
+                pm.getActivityInfo(launch, 0).configChanges and ActivityInfo.CONFIG_DENSITY != 0
+            }
+        }.getOrDefault(false)
 
         private fun readLandscapeNativeDisplay(context: Context): DisplayConfigSpec {
             val res = screenSize(context)

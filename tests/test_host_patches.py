@@ -3,8 +3,10 @@ the user's simplification (2026-11-29): no Schedule tab, no add-task button and 
 tab, no update source / MirrorChyan CDK / channel / check on Home, no Update and no Backup & Restore section in
 Settings (nor in the settings search), and no update check on start. The third patch is the second round (v0.2.10):
 no list of the active configuration's tasks under the scripts (a checkbox a task), no server card on Home, and the
-background display's resolution not selectable (always 720P). Pure text checks, and when the host checkout is
-present the patches are applied to a copy of it in order, as the build does."""
+background display's resolution not selectable (always 720P). The sixth (v0.3.1) resizes a virtual display that is up
+where it stands instead of rebuilding it, so EpicCoach's resolution switch no longer sends the game back to its
+title screen. Pure text checks, and when the host checkout is present the patches are applied to a copy of it in
+order, as the build does."""
 import os, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
@@ -15,6 +17,7 @@ SECOND = PATCHES / '0002-eab-ui-simplify.patch'
 THIRD = PATCHES / '0003-eab-ui-simplify-more.patch'
 FOURTH = PATCHES / '0004-eab-ui-no-reinstall.patch'
 FIFTH = PATCHES / '0005-eab-epiccoach.patch'
+SIXTH = PATCHES / '0006-eab-vd-resize-in-place.patch'
 LAUNCHER = ROOT / 'host-overlay' / 'app' / 'src' / 'main' / 'java' / 'com' / 'aliothmoon' / 'maafw' / 'ui' / 'tasks' / 'EabScriptLauncher.kt'
 HOST = Path(os.environ.get('EAB_HOST_CHECKOUT', Path.home() / '.cache' / 'eab-mobile' / 'MaaFwApp'))
 A = 'app/src/main/java/com/aliothmoon/maafw/'
@@ -40,10 +43,10 @@ class SimplificationPatch(unittest.TestCase):
         self.assertIn('git apply --check "$patch"', body)
         self.assertIn('git apply "$patch"', body)
 
-    def test_there_are_five_patches_in_order(self):
+    def test_there_are_six_patches_in_order(self):
         self.assertEqual([path.name for path in sorted(PATCHES.glob('*.patch'))],
                          ['0001-eab-ui.patch', '0002-eab-ui-simplify.patch', '0003-eab-ui-simplify-more.patch',
-                          '0004-eab-ui-no-reinstall.patch', '0005-eab-epiccoach.patch'])
+                          '0004-eab-ui-no-reinstall.patch', '0005-eab-epiccoach.patch', '0006-eab-vd-resize-in-place.patch'])
 
     def test_no_schedule_tab(self):
         added, removed = hunk(SECOND, A + 'ui/AppRoot.kt')
@@ -181,6 +184,38 @@ class EpicCoachPatch(unittest.TestCase):
         self.assertNotIn('stopAndRestore720p', '\n'.join(root_added))
 
 
+class ResizeInPlacePatch(unittest.TestCase):
+    """The user (2026-12-03, after v0.3.0): "처음부터 다시뜨는 문제는 좋은 해결방법 없어?" Every switch between 720p and
+    the phone's resolution rebuilt the virtual display, and the rebuild ends what ran on it, so the game came back
+    from its title screen. A display that is up is now resized where it stands (same display id): what runs on it and
+    takes a size change itself (Unity's default manifest does) simply keeps running. The rebuild is what a failed
+    resize falls back to."""
+
+    def test_a_display_in_use_is_resized_where_it_stands_and_only_rebuilt_when_that_fails(self):
+        added, removed = hunk(SIXTH, A + 'remote/internal/VirtualDisplayManager.kt')
+        text = '\n'.join(added)
+        self.assertIn('changeSizeInUse(resizeInPlace = { resizeInPlace(newConfig) }, recreate = { restart() })', text)
+        # the one way it was done until now: rebuild whatever is up
+        self.assertIn('            restart()', removed)
+        self.assertNotIn('            restart()\n', text)
+        # the new capture surface goes to the display before the display is told its new size
+        self.assertIn('NativeBridgeLib.setupNativeCapturer(newConfig.width, newConfig.height)', text)
+        self.assertLess(text.index('NativeBridgeLib.setupNativeCapturer(newConfig.width, newConfig.height)'),
+                        text.index('vd.surface = surface'))
+        self.assertLess(text.index('vd.surface = surface'),
+                        text.index('vd.resize(newConfig.width, newConfig.height, newConfig.dpi)'))
+        # a device whose size was forced at creation is told again
+        self.assertIn('forcedDisplaySize = true', text)
+        self.assertIn('.setForcedDisplaySize(displayId.get(), newConfig.width, newConfig.height)', text)
+
+    def test_the_choice_is_unit_tested_in_the_host(self):
+        added, _ = hunk(SIXTH, 'app/src/test/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManagerTest.kt')
+        text = '\n'.join(added)
+        self.assertIn('fun `a display in use is resized where it stands`()', text)
+        self.assertIn('fun `a display that would not resize is recreated`()', text)
+        self.assertIn('fun `a resize that throws is recreated too`()', text)
+
+
 @unittest.skipUnless((HOST / '.git').is_dir(), 'the pinned MaaFwApp checkout is not on this machine')
 class PatchesApplyInOrder(unittest.TestCase):
     def test_both_patches_apply_to_a_copy_of_the_pinned_checkout_and_the_screens_lose_what_was_asked(self):
@@ -188,7 +223,7 @@ class PatchesApplyInOrder(unittest.TestCase):
             subprocess.run(['git', '-C', str(HOST), 'worktree', 'add', '--detach', tmp, 'HEAD'],
                            check=True, capture_output=True)
             try:
-                for patch in (FIRST, SECOND, THIRD, FOURTH, FIFTH):
+                for patch in (FIRST, SECOND, THIRD, FOURTH, FIFTH, SIXTH):
                     subprocess.run(['git', '-C', tmp, 'apply', '--check', str(patch)], check=True, capture_output=True)
                     subprocess.run(['git', '-C', tmp, 'apply', str(patch)], check=True, capture_output=True)
                 root = Path(tmp)
@@ -197,6 +232,13 @@ class PatchesApplyInOrder(unittest.TestCase):
                 self.assertNotIn('TopDestination.Schedule', app_root)
                 self.assertIn('EpicCoach(R.string.nav_epiccoach', app_root)
                 self.assertIn('TopDestination.EpicCoach -> EpicCoachScreen(', app_root)
+                # a display that is up is resized where it stands; where the patch put that, setResolution is the only caller
+                display_manager = (root / A / 'remote/internal/VirtualDisplayManager.kt').read_text(encoding='utf-8')
+                set_resolution = display_manager[display_manager.index('    fun setResolution('):display_manager.index('    internal fun changeSizeInUse(')]
+                self.assertIn('changeSizeInUse(resizeInPlace = { resizeInPlace(newConfig) }, recreate = { restart() })', set_resolution)
+                self.assertIn('internal fun changeSizeInUse(resizeInPlace: () -> Boolean, recreate: () -> Unit)', display_manager)
+                self.assertIn('private fun resizeInPlace(newConfig: DisplayConfig): Boolean', display_manager)
+                self.assertEqual(display_manager.count('restart()'), 2, display_manager.count('restart()'))   # its definition, and the fallback that is now its only caller
                 # the run-start guard sits inside the view model's start(), between its first check and the launch
                 session_vm = (root / A / 'session/SessionViewModel.kt').read_text(encoding='utf-8')
                 guard = session_vm.index('epicCoachController?.takeIf { it.isActive }')

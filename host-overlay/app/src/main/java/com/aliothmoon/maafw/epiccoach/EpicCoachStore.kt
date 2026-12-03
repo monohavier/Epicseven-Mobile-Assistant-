@@ -15,6 +15,8 @@ data class EpicCoachSettings(
     val prebanRecommendationEnabled: Boolean = false,
     val recommendK: Int = 5,
     val autoRecognizeEnabled: Boolean = true,
+    /** Resize the virtual display where it stands when the helper starts and stops, instead of rebuilding it. */
+    val resizeWithoutRestart: Boolean = true,
 ) {
     val isLoggedIn: Boolean get() = sessionToken.isNotBlank()
 }
@@ -34,6 +36,11 @@ interface EpicCoachStorePort {
     fun readIconBytes(code: String): ByteArray?
     fun writeIconBytes(code: String, bytes: ByteArray)
     fun iconFile(code: String): File
+    fun readScreenTemplates(width: Int, height: Int): ByteArray?
+    fun writeScreenTemplates(width: Int, height: Int, bytes: ByteArray)
+    fun readRegisteredColumns(width: Int, height: Int): ByteArray?
+    fun writeRegisteredColumns(width: Int, height: Int, bytes: ByteArray)
+    fun deleteScreenTemplates()
 }
 
 /**
@@ -51,6 +58,7 @@ class EpicCoachStore(
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val rootDir = File(context.filesDir, "epiccoach")
     private val iconsDir = File(rootDir, "icons")
+    private val screensDir = File(rootDir, "screens")
     private val bootstrapFile = File(rootDir, "bootstrap.json")
 
     private val json = Json {
@@ -66,6 +74,7 @@ class EpicCoachStore(
         prebanRecommendationEnabled = prefs.getBoolean(KEY_PREBAN_REC, false),
         recommendK = prefs.getInt(KEY_RECOMMEND_K, 5).coerceIn(3, 10),
         autoRecognizeEnabled = prefs.getBoolean(KEY_AUTO_RECOGNIZE, true),
+        resizeWithoutRestart = prefs.getBoolean(KEY_RESIZE_WITHOUT_RESTART, true),
     )
 
     override fun saveSettings(settings: EpicCoachSettings) {
@@ -77,6 +86,7 @@ class EpicCoachStore(
             .putBoolean(KEY_PREBAN_REC, settings.prebanRecommendationEnabled)
             .putInt(KEY_RECOMMEND_K, settings.recommendK.coerceIn(3, 10))
             .putBoolean(KEY_AUTO_RECOGNIZE, settings.autoRecognizeEnabled)
+            .putBoolean(KEY_RESIZE_WITHOUT_RESTART, settings.resizeWithoutRestart)
             .apply()
     }
 
@@ -123,6 +133,32 @@ class EpicCoachStore(
         writeWhole(iconFile(code)) { it.writeBytes(bytes) }
     }
 
+    /** The registered draft screens of a display of this size; a size has its own, since the layout scales with it. */
+    override fun readScreenTemplates(width: Int, height: Int): ByteArray? {
+        val file = File(screensDir, "${width}x${height}.bin")
+        return if (file.isFile && file.length() > 0) runCatching { file.readBytes() }.getOrNull() else null
+    }
+
+    override fun writeScreenTemplates(width: Int, height: Int, bytes: ByteArray) {
+        screensDir.mkdirs()
+        writeWhole(File(screensDir, "${width}x${height}.bin")) { it.writeBytes(bytes) }
+    }
+
+    /** Pick column positions learned from a registered draft screen of this frame size. */
+    override fun readRegisteredColumns(width: Int, height: Int): ByteArray? {
+        val file = File(screensDir, "${width}x${height}.cols")
+        return if (file.isFile && file.length() > 0) runCatching { file.readBytes() }.getOrNull() else null
+    }
+
+    override fun writeRegisteredColumns(width: Int, height: Int, bytes: ByteArray) {
+        screensDir.mkdirs()
+        writeWhole(File(screensDir, "${width}x${height}.cols")) { it.writeBytes(bytes) }
+    }
+
+    override fun deleteScreenTemplates() {
+        screensDir.listFiles()?.forEach { it.delete() }
+    }
+
     /** Written to a temporary name first and renamed, so that a file is either the old whole one or the new whole one. */
     private inline fun writeWhole(target: File, write: (File) -> Unit) {
         runCatching {
@@ -144,6 +180,7 @@ class EpicCoachStore(
         private const val KEY_PREBAN_REC = "preban_rec"
         private const val KEY_RECOMMEND_K = "recommend_k"
         private const val KEY_AUTO_RECOGNIZE = "auto_recognize"
+        private const val KEY_RESIZE_WITHOUT_RESTART = "resize_without_restart"
         private val SAFE_CODE_REGEX = Regex("[^A-Za-z0-9_-]")
     }
 }

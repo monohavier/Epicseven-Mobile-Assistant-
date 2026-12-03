@@ -153,4 +153,54 @@ class EpicCoachStoreTest {
 
         assertNull(store.loadBootstrapCache())
     }
+
+    @Test
+    fun `the display switch setting round-trips and is on by default`() {
+        val (store, _) = newStore()
+        assertTrue(store.loadSettings().resizeWithoutRestart)
+
+        store.saveSettings(EpicCoachSettings(resizeWithoutRestart = false))
+
+        assertFalse(store.loadSettings().resizeWithoutRestart)
+    }
+
+    @Test
+    fun `registered screens are kept per frame size, read back whole, and gone once deleted`() {
+        val (store, _) = newStore()
+        val screens = File(tmp.root, "epiccoach/screens")
+        assertNull(store.readScreenTemplates(2400, 1080))
+
+        store.writeScreenTemplates(2400, 1080, byteArrayOf(1, 2, 3))
+        store.writeScreenTemplates(1280, 720, byteArrayOf(9))
+
+        assertEquals(listOf("1280x720.bin", "2400x1080.bin"), screens.list()!!.sorted())
+        assertArrayEquals(byteArrayOf(1, 2, 3), store.readScreenTemplates(2400, 1080))
+        assertArrayEquals(byteArrayOf(9), store.readScreenTemplates(1280, 720))
+
+        store.deleteScreenTemplates()
+
+        assertNull(store.readScreenTemplates(2400, 1080))
+        assertNull(store.readScreenTemplates(1280, 720))
+    }
+
+    @Test
+    fun `registered columns are kept per frame size and cleared with the screens`() {
+        val (store, _) = newStore()
+        val cols = PickCardReader.Columns(
+            ally = PickCardReader.Column(100, 280, 4),
+            enemy = PickCardReader.Column(1800, 1980, 3),
+        )
+        assertNull(store.readRegisteredColumns(2400, 1080))
+
+        store.writeRegisteredColumns(2400, 1080, cols.encode())
+        store.writeScreenTemplates(2400, 1080, byteArrayOf(7))
+
+        assertEquals(cols, PickCardReader.Columns.decode(store.readRegisteredColumns(2400, 1080)!!))
+        assertNull(store.readRegisteredColumns(1280, 720))
+
+        store.deleteScreenTemplates()
+
+        assertNull(store.readRegisteredColumns(2400, 1080))
+        assertNull(store.readScreenTemplates(2400, 1080))
+    }
 }

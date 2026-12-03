@@ -45,6 +45,8 @@ import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.cos
+import kotlin.math.sin
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class EpicCoachControllerTest {
@@ -74,6 +76,23 @@ class EpicCoachControllerTest {
         }
 
         override fun iconFile(code: String): File = File("/tmp/fake-$code.png")
+
+        val screenTemplates = HashMap<String, ByteArray>()
+        val registeredColumns = HashMap<String, ByteArray>()
+        override fun readScreenTemplates(width: Int, height: Int): ByteArray? = screenTemplates["${width}x${height}"]
+        override fun writeScreenTemplates(width: Int, height: Int, bytes: ByteArray) {
+            screenTemplates["${width}x${height}"] = bytes
+        }
+
+        override fun readRegisteredColumns(width: Int, height: Int): ByteArray? = registeredColumns["${width}x${height}"]
+        override fun writeRegisteredColumns(width: Int, height: Int, bytes: ByteArray) {
+            registeredColumns["${width}x${height}"] = bytes
+        }
+
+        override fun deleteScreenTemplates() {
+            screenTemplates.clear()
+            registeredColumns.clear()
+        }
     }
 
     /** Answers each call on the thread that made it, where a real pool would answer on its own. */
@@ -183,6 +202,8 @@ class EpicCoachControllerTest {
         var store = FakeStore()
         var frameDecoder: ((ByteArray) -> DecodedFrame?)? = null
         var pooledDecoder: ((ByteArray, ReusableFrameBuffers) -> DecodedFrame?)? = null
+        var densityChangeHandled = true
+        var nativeDisplay = DisplayConfigSpec(2400, 1080, 420)
 
         /** What reached a scope's handler: a test fails when anything does. */
         val uncaught = CopyOnWriteArrayList<Throwable>()
@@ -222,11 +243,13 @@ class EpicCoachControllerTest {
                 store = world.store,
                 appScope = appScope,
                 ioDispatcher = ioDispatcher,
-                nativeDisplayProvider = { DisplayConfigSpec(2400, 1080, 420) },
-                frameDecoder = world.frameDecoder ?: { null },
-                pooledFrameDecoder = world.pooledDecoder ?: { _, _ -> null },
+                nativeDisplayProvider = { world.nativeDisplay },
+                // Through the world, so that a test may change what is decoded while the helper runs
+                frameDecoder = { bytes -> world.frameDecoder?.invoke(bytes) },
+                pooledFrameDecoder = { bytes, pool -> world.pooledDecoder?.invoke(bytes, pool) },
                 captureIntervalMs = 600L,
                 runnerState = runnerState,
+                densityChangeHandled = { world.densityChangeHandled },
             )
         }
     }
@@ -690,5 +713,421 @@ class EpicCoachControllerTest {
 
         assertTrue(h.world.web.winProbCalls.get() >= 1)
         assertEquals(0.58f, h.controller.uiState.value.winProbability?.normalizedAllyProbability ?: 0f, 0.001f)
+    }
+
+    // ── the display switch (2026-12-03): the game is not sent back to its title screen ──
+
+    @Test
+    fun `a display that is up is resized where it stands, so nothing that runs on it is ended`() = runTest {
+        val h = harness(World().apply { gameInstalled = true })
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+        h.controller.stop()
+        advanceUntilIdle()
+
+        // Rebuilding the display (a stop before the size changes) is gone from the way there and the way back
+        verify(exactly = 0) { h.service.stopVirtualDisplay() }
+        assertEquals(2, h.boundedCalls.count { it == "setVirtualDisplayResolution" })
+    }
+
+    @Test
+    fun `with the setting off the display is rebuilt for the switch, as it was before`() = runTest {
+        val world = World().apply {
+            gameInstalled = true
+            store = FakeStore().apply { current = EpicCoachSettings(resizeWithoutRestart = false) }
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+        h.controller.stop()
+        advanceUntilIdle()
+
+        // Each size change is preceded by the display being taken down
+        val changes = h.boundedCalls.indices.filter { h.boundedCalls[it] == "setVirtualDisplayResolution" }
+        assertEquals(2, changes.size)
+        changes.forEach { at -> assertEquals("stopVirtualDisplay", h.boundedCalls[at - 1]) }
+        verify(exactly = 2) { h.service.stopVirtualDisplay() }
+    }
+
+    @Test
+    fun `the display keeps its dpi unless the game takes a density change without being started over`() = runTest {
+        val h = harness(World().apply { densityChangeHandled = false })
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+
+        assertEquals(DisplayResolution(2400, 1080), h.controller.resolution)
+        verify(exactly = 1) { h.service.setVirtualDisplayResolution(2400, 1080, 240) }
+    }
+
+    // ── draft screen recognition (2026-12-03): a registered screen keeps other screens from being read ──
+
+    private fun TestScope.nextTick() {
+        testScheduler.advanceTimeBy(601)
+        testScheduler.runCurrent()
+    }
+
+    private fun allPicks(): Set<SlotRef> =
+        (0 until 5).flatMap { listOf(SlotRef(DraftSlotKind.ALLY_PICK, it), SlotRef(DraftSlotKind.ENEMY_PICK, it)) }.toSet()
+
+    /** A running helper whose virtual display shows what [shown] returns at the time. */
+    private fun TestScope.runningWithScreen(shown: () -> DecodedFrame): Pair<Harness, World> {
+        val world = cachedIcons()
+        world.capturedJpeg = byteArrayOf(1)
+        world.pooledDecoder = { _, _ -> shown() }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+        return h to world
+    }
+
+    /** The draft after the first pick: one ally card, every other slot still empty. */
+    private fun firstPickTaken() = draftFrame(
+        960, 540,
+        ally = listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+        enemy = List(5) { RowState.EMPTY },
+    )
+
+    /** The end of the pick phase: both columns full, so no empty slot is left to say where they are. */
+    private fun allPicksTaken() = draftFrame(960, 540, List(5) { RowState.CARD }, List(5) { RowState.CARD })
+
+    @Test
+    fun `a pick the game has made is noted once it has held for two frames, and the site is not asked until its hero is entered`() = runTest {
+        val (h, world) = runningWithScreen { firstPickTaken() }
+        val ally0 = SlotRef(DraftSlotKind.ALLY_PICK, 0)
+        // The first tick has read one frame: one frame is not a pick yet
+        assertTrue(h.controller.uiState.value.draftState.unknownPicks.isEmpty())
+
+        nextTick()
+
+        assertEquals(setOf(ally0), h.controller.uiState.value.draftState.unknownPicks)
+        assertNull(h.controller.uiState.value.draftState.slotValue(ally0))
+        assertTrue(h.controller.uiState.value.onDraftScreen)
+        assertEquals("nine empty slots vote for the screen", 9, h.controller.uiState.value.emptySlotsSeen)
+        repeat(3) { nextTick() }
+        assertEquals("nothing is asked of the site while a pick is unknown", 0, world.web.recommendCalls.get())
+
+        // The user enters the hero: the pick is known, and the draft is worth asking about
+        h.controller.setSlotManually(ally0, "c1001")
+        testScheduler.runCurrent()
+
+        assertTrue(h.controller.uiState.value.draftState.unknownPicks.isEmpty())
+        assertEquals("c1001", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(1, world.web.recommendCalls.get())
+    }
+
+    @Test
+    fun `a noted pick is dropped once its row has shown an empty slot for three frames`() = runTest {
+        var shown = firstPickTaken()
+        val (h, _) = runningWithScreen { shown }
+        val ally0 = SlotRef(DraftSlotKind.ALLY_PICK, 0)
+        nextTick()
+        assertEquals(setOf(ally0), h.controller.uiState.value.draftState.unknownPicks)
+
+        shown = draftFrame(960, 540, List(5) { RowState.EMPTY }, List(5) { RowState.EMPTY })
+        repeat(2) { nextTick() }
+        assertEquals(setOf(ally0), h.controller.uiState.value.draftState.unknownPicks)
+
+        nextTick()
+        assertTrue(h.controller.uiState.value.draftState.unknownPicks.isEmpty())
+    }
+
+    @Test
+    fun `a hero entered by hand is not undone by the screen, and a card seen on one frame is not a pick`() = runTest {
+        var shown = firstPickTaken()
+        val (h, _) = runningWithScreen { shown }
+        val ally0 = SlotRef(DraftSlotKind.ALLY_PICK, 0)
+        val ally2 = SlotRef(DraftSlotKind.ALLY_PICK, 2)
+        val ally3 = SlotRef(DraftSlotKind.ALLY_PICK, 3)
+        h.controller.setSlotManually(ally3, "c1002")
+
+        // The game's third ally slot is empty on every frame: what the user entered stays
+        repeat(3) { nextTick() }
+        assertEquals("c1002", h.controller.uiState.value.draftState.slotValue(ally3))
+
+        // A card in the third slot for one frame only — flying in, or a flicker — is gone the next
+        shown = draftFrame(
+            960, 540,
+            ally = listOf(RowState.CARD, RowState.EMPTY, RowState.CARD, RowState.EMPTY, RowState.EMPTY),
+            enemy = List(5) { RowState.EMPTY },
+        )
+        nextTick()
+        assertFalse(ally2 in h.controller.uiState.value.draftState.unknownPicks)
+        shown = firstPickTaken()
+        nextTick()
+        nextTick()
+        assertEquals(setOf(ally0), h.controller.uiState.value.draftState.unknownPicks)
+    }
+
+    @Test
+    fun `with no screen registered, a frame that shows fewer than two empty slots is not read`() = runTest {
+        val (h, world) = runningWithScreen { allPicksTaken() }
+
+        repeat(3) { nextTick() }
+
+        assertTrue(h.controller.uiState.value.draftState.unknownPicks.isEmpty())
+        assertFalse(h.controller.uiState.value.onDraftScreen)
+        assertEquals(0, h.controller.uiState.value.emptySlotsSeen)
+        assertEquals(0, world.web.recommendCalls.get())
+    }
+
+    @Test
+    fun `registering a screen also finds the columns where the layout would not have looked for them, and keeps them across matches and restarts`() = runTest {
+        val width = 1600
+        val height = 720
+        // A 20:9 screen of a shape no measurement has seen: both columns further in than the layout's guess
+        val allyLeft = DraftGeometry.expectedAllyInnerLeft(width, height) + 0.28f * height
+        val enemyRight = width - 0.60f * height
+        fun unseen(ally: List<RowState>, enemy: List<RowState>) =
+            draftFrame(width, height, ally, enemy, allyInnerLeft = allyLeft, enemyInnerRight = enemyRight)
+        var shown = unseen(listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY), List(5) { RowState.EMPTY })
+        val world = cachedIcons().apply {
+            nativeDisplay = DisplayConfigSpec(width, height, 420)
+            capturedJpeg = byteArrayOf(1)
+            pooledDecoder = { _, _ -> shown }
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+
+        repeat(2) { nextTick() }
+        assertEquals(0, h.controller.uiState.value.emptySlotsSeen)
+        assertFalse(h.controller.uiState.value.onDraftScreen)
+        assertTrue(h.controller.uiState.value.draftState.unknownPicks.isEmpty())
+
+        // The user registers the screen; its columns are found as they are on it and persisted
+        world.frameDecoder = { shown }
+        h.controller.registerDraftScreen()
+        testScheduler.runCurrent()
+        assertEquals(1, h.controller.uiState.value.screenTemplates)
+        assertNotNull(world.store.registeredColumns["${width}x${height}"])
+        assertTrue(h.controller.uiState.value.statusMessage.orEmpty().contains("픽 열 자리도 찾았습니다"))
+        nextTick()
+        nextTick()
+        assertTrue(h.controller.uiState.value.onDraftScreen)
+        assertEquals(9, h.controller.uiState.value.emptySlotsSeen)
+        assertEquals(setOf(SlotRef(DraftSlotKind.ALLY_PICK, 0)), h.controller.uiState.value.draftState.unknownPicks)
+
+        // Through to the last pick, even when all 10 cards change the frame past the template threshold
+        shown = unseen(List(5) { RowState.CARD }, List(5) { RowState.CARD })
+        repeat(2) { nextTick() }
+        assertTrue(h.controller.uiState.value.onDraftScreen)
+        assertEquals(allPicks(), h.controller.uiState.value.draftState.unknownPicks)
+
+        // A new match keeps the registered columns so the next off-model draft works without registering again
+        shown = unseen(listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY), List(5) { RowState.EMPTY })
+        h.controller.newMatch()
+        repeat(2) { nextTick() }
+        assertTrue(h.controller.uiState.value.onDraftScreen)
+        assertEquals(setOf(SlotRef(DraftSlotKind.ALLY_PICK, 0)), h.controller.uiState.value.draftState.unknownPicks)
+
+        // Stopping and starting again reloads the registered columns from disk
+        h.controller.stop()
+        advanceUntilIdle()
+        h.controller.newMatch()
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+        repeat(2) { nextTick() }
+        assertTrue(h.controller.uiState.value.onDraftScreen)
+        assertEquals(setOf(SlotRef(DraftSlotKind.ALLY_PICK, 0)), h.controller.uiState.value.draftState.unknownPicks)
+
+        // Clearing forgets both the screens and the learned columns
+        h.controller.clearDraftScreens()
+        testScheduler.runCurrent()
+        assertTrue(world.store.registeredColumns.isEmpty())
+        h.controller.newMatch()
+        repeat(2) { nextTick() }
+        assertFalse(h.controller.uiState.value.onDraftScreen)
+        assertTrue(h.controller.uiState.value.draftState.unknownPicks.isEmpty())
+    }
+
+    @Test
+    fun `registering one side at a time combines the learned columns`() = runTest {
+        val width = 1200
+        val height = 540
+        val allyLeft = DraftGeometry.expectedAllyInnerLeft(width, height) + 0.28f * height
+        val enemyRight = width - 0.60f * height
+        fun unseen(ally: List<RowState>, enemy: List<RowState>) =
+            draftFrame(width, height, ally, enemy, allyInnerLeft = allyLeft, enemyInnerRight = enemyRight)
+        val allyOnly = unseen(listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY), List(5) { RowState.CARD })
+        val enemyOnly = unseen(List(5) { RowState.CARD }, listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY))
+        var shown = allyOnly
+        val (h, world) = runningWithScreen { shown }
+
+        world.frameDecoder = { allyOnly }
+        h.controller.registerDraftScreen()
+        testScheduler.runCurrent()
+        assertTrue(h.controller.uiState.value.statusMessage.orEmpty().contains("픽 열 한 곳만 찾았습니다"))
+
+        world.frameDecoder = { enemyOnly }
+        h.controller.registerDraftScreen()
+        testScheduler.runCurrent()
+        assertTrue(h.controller.uiState.value.statusMessage.orEmpty().contains("픽 열 자리도 찾았습니다"))
+        val saved = PickCardReader.Columns.decode(world.store.registeredColumns["${width}x${height}"]!!)!!
+        assertNotNull(saved.ally)
+        assertNotNull(saved.enemy)
+    }
+
+    @Test
+    fun `a registration that finds no column says so`() = runTest {
+        val world = cachedIcons()
+        val full = draftFrame(960, 540, List(5) { RowState.CARD }, List(5) { RowState.CARD })
+        world.capturedJpeg = byteArrayOf(1)
+        world.pooledDecoder = { _, _ -> full }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+
+        world.frameDecoder = { full }
+        h.controller.registerDraftScreen()
+        testScheduler.runCurrent()
+
+        assertEquals(1, h.controller.uiState.value.screenTemplates)
+        assertTrue(h.controller.uiState.value.statusMessage.orEmpty().contains("픽 열 자리는 찾지 못했습니다"))
+    }
+
+    @Test
+    fun `once the columns are known, the last picks are read with no screen registered`() = runTest {
+        var shown = firstPickTaken()
+        val (h, world) = runningWithScreen { shown }
+        nextTick()
+
+        // Every slot taken: nothing votes, the rows are cards with the black gaps between them
+        shown = allPicksTaken()
+        repeat(2) { nextTick() }
+
+        assertTrue(h.controller.uiState.value.onDraftScreen)
+        assertEquals(0, h.controller.uiState.value.emptySlotsSeen)
+        assertEquals(0, h.controller.uiState.value.screenTemplates)
+        assertEquals(allPicks(), h.controller.uiState.value.draftState.unknownPicks)
+        assertEquals("nothing is asked while heroes are not entered", 0, world.web.recommendCalls.get())
+    }
+
+    @Test
+    fun `the lobby after a draft is not read, though the columns are known and it has cards where they are`() = runTest {
+        var shown = firstPickTaken()
+        val (h, _) = runningWithScreen { shown }
+        nextTick()
+
+        shown = lobbyWithCards(960, 540)
+        repeat(3) { nextTick() }
+
+        assertFalse(h.controller.uiState.value.onDraftScreen)
+        assertEquals(setOf(SlotRef(DraftSlotKind.ALLY_PICK, 0)), h.controller.uiState.value.draftState.unknownPicks)
+    }
+
+    @Test
+    fun `with no screen registered, the lobby is not read even where it looks like a column`() = runTest {
+        val (h, world) = runningWithScreen { lobbyFrame(960, 540) }
+
+        repeat(3) { nextTick() }
+
+        assertTrue(h.controller.uiState.value.draftState.unknownPicks.isEmpty())
+        assertFalse(h.controller.uiState.value.onDraftScreen)
+        assertEquals(0, h.controller.uiState.value.emptySlotsSeen)
+        assertEquals(0, world.web.recommendCalls.get())
+    }
+
+    @Test
+    fun `once a screen is registered it decides what is read, the last picks too, and nothing on another screen`() = runTest {
+        var shown = firstPickTaken()
+        val (h, world) = runningWithScreen { shown }
+        nextTick()
+
+        // The user registers the draft screen the game shows right now
+        world.frameDecoder = { shown }
+        h.controller.registerDraftScreen()
+        testScheduler.runCurrent()
+        assertEquals(1, h.controller.uiState.value.screenTemplates)
+        assertNotNull(world.store.screenTemplates["960x540"])
+
+        // Late in the draft no slot is there to vote with; the registered screen still says this is the draft, and
+        // the columns found before still say where the rows are
+        shown = allPicksTaken()
+        repeat(2) { nextTick() }
+        val seen = h.controller.uiState.value
+        assertTrue("on draft: templates=${seen.screenTemplates} match=${seen.screenMatchRatio} slots=${seen.emptySlotsSeen}", seen.onDraftScreen)
+        assertEquals(0, seen.emptySlotsSeen)
+        val unknown = seen.draftState.unknownPicks
+        assertEquals(
+            // every pick of the draft, the first ally one included: its hero was never entered
+            allPicks(),
+            unknown,
+        )
+
+        // Back on the first screen: the rows that show an empty slot again are dropped as picks
+        shown = firstPickTaken()
+        repeat(3) { nextTick() }
+        assertEquals(setOf(SlotRef(DraftSlotKind.ALLY_PICK, 0)), h.controller.uiState.value.draftState.unknownPicks)
+
+        // The lobby, with cards where the ally column is: not read, because the registered screen says so
+        shown = lobbyWithCards(960, 540)
+        repeat(3) { nextTick() }
+        assertFalse("on another screen: match=${h.controller.uiState.value.screenMatchRatio}", h.controller.uiState.value.onDraftScreen)
+        assertEquals(setOf(SlotRef(DraftSlotKind.ALLY_PICK, 0)), h.controller.uiState.value.draftState.unknownPicks)
+    }
+
+    @Test
+    fun `cleared registrations leave the empty slots to decide again`() = runTest {
+        val (h, world) = runningWithScreen { firstPickTaken() }
+        world.frameDecoder = { firstPickTaken() }
+        h.controller.registerDraftScreen()
+        testScheduler.runCurrent()
+        assertEquals(1, h.controller.uiState.value.screenTemplates)
+
+        h.controller.clearDraftScreens()
+        testScheduler.runCurrent()
+
+        assertEquals(0, h.controller.uiState.value.screenTemplates)
+        assertNull(h.controller.uiState.value.screenMatchRatio)
+        assertTrue(world.store.screenTemplates.isEmpty())
+        repeat(2) { nextTick() }
+        assertEquals(setOf(SlotRef(DraftSlotKind.ALLY_PICK, 0)), h.controller.uiState.value.draftState.unknownPicks)
+        assertEquals(9, h.controller.uiState.value.emptySlotsSeen)
+    }
+
+    @Test
+    fun `a screen can only be registered while the helper is running`() = runTest {
+        val h = harness()
+
+        h.controller.registerDraftScreen()
+        testScheduler.runCurrent()
+
+        assertEquals(0, h.controller.uiState.value.screenTemplates)
+        assertNotNull(h.controller.uiState.value.errorMessage)
+        assertTrue(h.world.store.screenTemplates.isEmpty())
+    }
+
+    @Test
+    fun `registered screens are there again on the next start, and damaged bytes count as none`() = runTest {
+        val world = World().apply {
+            store.screenTemplates["2400x1080"] = ScreenTemplateGate()
+                .apply {
+                    register(draftFrame(2400, 1080, List(5) { RowState.EMPTY }, List(5) { RowState.EMPTY }).pixels, 2400, 1080)
+                }
+                .encode()
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+        assertEquals(1, h.controller.uiState.value.screenTemplates)
+
+        h.controller.stop()
+        advanceUntilIdle()
+        world.store.screenTemplates["2400x1080"] = byteArrayOf(1, 2, 3)
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+        assertEquals(0, h.controller.uiState.value.screenTemplates)
+        assertTrue(h.controller.uiState.value.onDraftScreen)
+    }
+
+    @Test
+    fun `a new match forgets the noted picks and the columns`() = runTest {
+        val (h, _) = runningWithScreen { firstPickTaken() }
+        nextTick()
+        assertFalse(h.controller.uiState.value.draftState.unknownPicks.isEmpty())
+
+        h.controller.newMatch()
+
+        assertTrue(h.controller.uiState.value.draftState.unknownPicks.isEmpty())
     }
 }

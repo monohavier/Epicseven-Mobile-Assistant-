@@ -115,6 +115,12 @@ data class DraftState(
     val enemyFinalBan: String? = null,
     val lockedSlots: Set<SlotRef> = emptySet(),
     val firstPickLocked: Boolean = false,
+    /**
+     * Pick slots the game has filled with a card whose hero is not entered yet. The card's picture is not the icon
+     * the catalog has, so the reader only says that the row is taken; it counts as a pick for whose turn it is, and
+     * nothing is asked of the site while there is one, since the answer would be for another draft.
+     */
+    val unknownPicks: Set<SlotRef> = emptySet(),
 ) {
     fun slotValue(ref: SlotRef): String? = when (ref.kind) {
         DraftSlotKind.ALLY_PREBAN -> allyPrebans.getOrNull(ref.index)
@@ -123,6 +129,16 @@ data class DraftState(
         DraftSlotKind.ENEMY_PICK -> enemyPicks.getOrNull(ref.index)
         DraftSlotKind.ALLY_FINAL_BAN -> allyFinalBan
         DraftSlotKind.ENEMY_FINAL_BAN -> enemyFinalBan
+    }
+
+    fun isUnknownPick(ref: SlotRef): Boolean = ref in unknownPicks
+
+    /** Notes that the slot [ref] holds a card whose hero is not known ([unknown]), or that it no longer does. */
+    fun withUnknownPick(ref: SlotRef, unknown: Boolean): DraftState {
+        if (ref.kind != DraftSlotKind.ALLY_PICK && ref.kind != DraftSlotKind.ENEMY_PICK) return this
+        if (unknown && slotValue(ref) != null) return this
+        val next = if (unknown) unknownPicks + ref else unknownPicks - ref
+        return if (next == unknownPicks) this else copy(unknownPicks = next)
     }
 
     fun withSlot(ref: SlotRef, heroCode: String?, lock: Boolean): DraftState {
@@ -140,10 +156,12 @@ data class DraftState(
             DraftSlotKind.ALLY_PICK -> copy(
                 allyPicks = allyPicks.replaceAt(ref.index, code),
                 lockedSlots = nextLocked,
+                unknownPicks = unknownPicks - ref,
             )
             DraftSlotKind.ENEMY_PICK -> copy(
                 enemyPicks = enemyPicks.replaceAt(ref.index, code),
                 lockedSlots = nextLocked,
+                unknownPicks = unknownPicks - ref,
             )
             DraftSlotKind.ALLY_FINAL_BAN -> copy(
                 allyFinalBan = code,
@@ -159,8 +177,8 @@ data class DraftState(
     fun unlockSlot(ref: SlotRef): DraftState = copy(lockedSlots = lockedSlots - ref)
 
     fun inferStep(): DraftStepInfo {
-        val allyCount = allyPicks.count { !it.isNullOrBlank() }
-        val enemyCount = enemyPicks.count { !it.isNullOrBlank() }
+        val allyCount = allyPicks.count { !it.isNullOrBlank() } + unknownPicks.count { it.kind == DraftSlotKind.ALLY_PICK }
+        val enemyCount = enemyPicks.count { !it.isNullOrBlank() } + unknownPicks.count { it.kind == DraftSlotKind.ENEMY_PICK }
         if (allyCount >= 5 && enemyCount >= 5) {
             return if (!allyFinalBan.isNullOrBlank() && !enemyFinalBan.isNullOrBlank()) {
                 DraftStepInfo(DraftPhase.COMPLETE, "me", null)
@@ -184,7 +202,11 @@ data class DraftState(
         append(allyPicks.joinToString(",") { it.orEmpty() }).append('|')
         append(enemyPicks.joinToString(",") { it.orEmpty() }).append('|')
         append(allyFinalBan.orEmpty()).append('|')
-        append(enemyFinalBan.orEmpty())
+        append(enemyFinalBan.orEmpty()).append('|')
+        // A pick that became known is another draft, and so is one that turned out not to be taken
+        unknownPicks.sortedWith(compareBy({ it.kind.ordinal }, { it.index })).joinToString(",") { "${it.kind}:${it.index}" }
+            .takeIf { it.isNotEmpty() }
+            ?.let { append(it) }
     }
 
     companion object {

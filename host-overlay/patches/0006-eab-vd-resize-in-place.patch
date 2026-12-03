@@ -1,0 +1,137 @@
+diff --git a/app/src/main/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManager.kt b/app/src/main/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManager.kt
+index 0ae0a5c..8476658 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManager.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManager.kt
+@@ -52,6 +52,7 @@ object VirtualDisplayManager {
+     private val displayId = AtomicInteger(DISPLAY_NONE)
+     private val flagTier = AtomicInteger(FLAG_TIER_NONE)
+     private val virtualDisplay = AtomicReference<VirtualDisplay?>()
++    private var forcedDisplaySize = false
+ 
+     fun start(): Int = synchronized(DisplayLifecycle.lock) {
+         if (!state.compareAndSet(STATE_IDLE, STATE_CAPTURING)) {
+@@ -81,8 +82,54 @@ object VirtualDisplayManager {
+         val newConfig = DisplayConfig(width, height, dpi)
+         val oldConfig = config.getAndSet(newConfig)
+         if (state.get() == STATE_CAPTURING && oldConfig != newConfig) {
+-            Ln.i("Resolution changed: ${oldConfig.width}x${oldConfig.height} -> ${width}x${height}, restart")
+-            restart()
++            Ln.i("Resolution changed: ${oldConfig.width}x${oldConfig.height} -> ${width}x${height}")
++            changeSizeInUse(resizeInPlace = { resizeInPlace(newConfig) }, recreate = { restart() })
++        }
++    }
++
++    /** 在用的虚拟屏改尺寸：先原地改，[resizeInPlace] 抛出或返回 false 就重建 */
++    internal fun changeSizeInUse(resizeInPlace: () -> Boolean, recreate: () -> Unit) {
++        val resized = try {
++            resizeInPlace()
++        } catch (e: Exception) {
++            Ln.w("Resize in place failed, recreating", e)
++            false
++        }
++        if (!resized) recreate()
++    }
++
++    /**
++     * 原地改尺寸，display id 不变。重建要先释放旧屏，VD_DESTROY_CONTENT 会把屏上的 Activity 全部结束（游戏回到标题画面）；
++     * 原地改只是屏的大小变了，manifest 里自己接了 screenSize 的应用（Unity 默认清单都接）接着跑。
++     * 新的捕获面先于新尺寸交给屏：反过来会有一帧按旧尺寸写进新面。
++     */
++    private fun resizeInPlace(newConfig: DisplayConfig): Boolean {
++        val vd = virtualDisplay.get() ?: return false
++        val surface = try {
++            NativeBridgeLib.releaseNativeCapturer()
++            NativeBridgeLib.setupNativeCapturer(newConfig.width, newConfig.height)
++        } catch (e: Exception) {
++            Ln.w("Resize in place: the new capturer failed, recreating", e)
++            null
++        } ?: return false
++        return try {
++            vd.surface = surface
++            vd.resize(newConfig.width, newConfig.height, newConfig.dpi)
++            Ln.i(
++                "VirtualDisplay resized in place: displayId=${displayId.get()}, " +
++                    "${newConfig.width}x${newConfig.height}@${newConfig.dpi}"
++            )
++            if (forcedDisplaySize) {
++                // 建屏时强制过尺寸的设备，改完还得再强制一次，否则它按旧尺寸向 app 上报
++                runCatching {
++                    ServiceManager.getWindowManager()
++                        .setForcedDisplaySize(displayId.get(), newConfig.width, newConfig.height)
++                }.onFailure { e -> Ln.w("setForcedDisplaySize after resize failed: ${e.message}") }
++            }
++            true
++        } catch (e: Exception) {
++            Ln.w("Resize in place: the display did not take the new size, recreating", e)
++            false
+         }
+     }
+ 
+@@ -113,6 +160,7 @@ object VirtualDisplayManager {
+         NativeBridgeLib.releaseNativeCapturer()
+         displayId.set(DISPLAY_NONE)
+         flagTier.set(FLAG_TIER_NONE)
++        forcedDisplaySize = false
+     }
+ 
+     /** 0 为完整权限，大于 0 是兼容档；没建屏返回 [FLAG_TIER_NONE] */
+@@ -170,6 +218,7 @@ object VirtualDisplayManager {
+                 runCatching {
+                     wm.setForcedDisplaySize(vdId, cfg.width, cfg.height)
+                     Ln.i("setForcedDisplaySize(${cfg.width}x${cfg.height}) applied")
++                    forcedDisplaySize = true
+                 }.onFailure { e -> Ln.w("setForcedDisplaySize failed: ${e.message}") }
+             }
+         }
+diff --git a/app/src/test/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManagerTest.kt b/app/src/test/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManagerTest.kt
+index 78f23fa..6989c80 100644
+--- a/app/src/test/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManagerTest.kt
++++ b/app/src/test/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManagerTest.kt
+@@ -24,6 +24,7 @@ class VirtualDisplayManagerTest {
+     fun setUp() {
+         mockkStatic(Ln::class)
+         every { Ln.w(any()) } just runs
++        every { Ln.w(any(), any<Throwable>()) } just runs
+     }
+ 
+     @After
+@@ -54,6 +55,39 @@ class VirtualDisplayManagerTest {
+         }
+     }
+ 
++    @Test
++    fun `a display in use is resized where it stands`() {
++        val calls = mutableListOf<String>()
++
++        VirtualDisplayManager.changeSizeInUse(resizeInPlace = { calls += "resize"; true }, recreate = { calls += "recreate" })
++
++        assertEquals(listOf("resize"), calls)
++    }
++
++    @Test
++    fun `a display that would not resize is recreated`() {
++        val calls = mutableListOf<String>()
++
++        VirtualDisplayManager.changeSizeInUse(resizeInPlace = { calls += "resize"; false }, recreate = { calls += "recreate" })
++
++        assertEquals(listOf("resize", "recreate"), calls)
++    }
++
++    @Test
++    fun `a resize that throws is recreated too`() {
++        val calls = mutableListOf<String>()
++
++        VirtualDisplayManager.changeSizeInUse(
++            resizeInPlace = {
++                calls += "resize"
++                error("display gone")
++            },
++            recreate = { calls += "recreate" },
++        )
++
++        assertEquals(listOf("resize", "recreate"), calls)
++    }
++
+     @Test
+     fun `first accepted tier wins`() {
+         val tried = mutableListOf<Int>()

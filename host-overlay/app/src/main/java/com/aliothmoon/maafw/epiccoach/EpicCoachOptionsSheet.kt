@@ -249,9 +249,10 @@ internal fun EpicCoachOptionsSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("화면 자동 인식", style = MaterialTheme.typography.bodyMedium)
+                    Text("픽 칸 자동 인식", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "가상 화면에서 프리밴·픽 슬롯을 자동으로 읽습니다 (수동 수정한 칸은 잠금 유지)",
+                        "가상 화면에서 픽 칸에 카드가 놓이면 그 칸을 알려 줍니다 — 카드에 그려진 영웅은 직접 골라 주세요 " +
+                            "(직접 고른 칸은 화면이 바뀌어도 유지)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -283,6 +284,74 @@ internal fun EpicCoachOptionsSheet(
                         controller.updateSettings { it.copy(prebanRecommendationEnabled = enabled) }
                     },
                 )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("해상도 전환 시 게임 재시작 방지", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "가상 화면을 지웠다 다시 만들지 않고 크기만 바꿉니다. 게임이 제목 화면으로 돌아가지 않습니다",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = state.settings.resizeWithoutRestart,
+                    onCheckedChange = { enabled ->
+                        controller.updateSettings { it.copy(resizeWithoutRestart = enabled) }
+                    },
+                )
+            }
+
+            HorizontalDivider()
+
+            // Draft screen recognition: only frames like the registered screens, or frames that show the draft's
+            // empty slots, move the picks
+            Text(
+                text = "드래프트 화면 판별",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "등록한 화면이 없어도 빈 칸이 둘 이상 보이는 화면을 읽고, 열 자리를 한 번 찾으면 그 뒤에는 빈 칸이 " +
+                    "다 찬 화면도 읽습니다(카드 줄 사이의 검은 틈으로). 도우미를 드래프트 중간에 켜서 처음부터 카드가 " +
+                    "가득하면 읽지 못하니 그때는 직접 입력해 주세요.\n" +
+                    "20:9처럼 기본 추정이 어긋나는 비율이라면, 양쪽 빈 칸이 둘 이상 보이는 드래프트 화면에서 아래 버튼을 " +
+                    "한 번 눌러 주세요. 그 화면과 픽 열 자리를 함께 기억해 다음 판·재시작 뒤에도 그대로 읽습니다 " +
+                    "(화면 최대 ${ScreenTemplateGate.MAX_TEMPLATES}개).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val agreed = state.screenMatchRatio?.let { "${Math.round(it * 100)}%" } ?: "측정 전"
+            Text(
+                text = if (state.screenTemplates == 0) {
+                    "등록한 화면 없음 · 마지막 프레임의 빈 칸 ${state.emptySlotsSeen}개 (둘 이상이어야 읽습니다)"
+                } else {
+                    "등록한 화면 ${state.screenTemplates}개 · 마지막 일치율 $agreed · 빈 칸 ${state.emptySlotsSeen}개"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = { controller.registerDraftScreen() },
+                    enabled = state.running && !state.switchingDisplay,
+                ) {
+                    Text("지금 화면을 드래프트 화면으로 등록")
+                }
+                OutlinedButton(
+                    onClick = { controller.clearDraftScreens() },
+                    enabled = state.screenTemplates > 0,
+                ) {
+                    Text("지우기")
+                }
             }
 
             HorizontalDivider()

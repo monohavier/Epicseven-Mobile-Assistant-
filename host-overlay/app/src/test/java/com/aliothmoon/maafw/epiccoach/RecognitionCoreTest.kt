@@ -9,36 +9,40 @@ import org.junit.Test
 class RecognitionCoreTest {
 
     @Test
-    fun `layout config scales by height and anchors left, center, and right across 16_9 and 20_9 screens`() {
+    fun `row bands are placed by height, the same on 16 to 9 and 20 to 9 screens of one height`() {
         val config = DraftLayoutConfig.default()
-        val slots16x9 = config.resolveSlots(1920, 1080)
-        val slots20x9 = config.resolveSlots(2400, 1080)
 
-        assertEquals(14, slots16x9.size)
-        assertEquals(14, slots20x9.size)
+        val bands16x9 = (0 until 5).map { config.rowBand(it, 1080) }
+        val bands20x9 = (0 until 5).map { config.rowBand(it, 1080) }
+        assertEquals(bands16x9, bands20x9)
 
-        val ally0_16 = slots16x9.getValue(SlotRef(DraftSlotKind.ALLY_PICK, 0))
-        val ally0_20 = slots20x9.getValue(SlotRef(DraftSlotKind.ALLY_PICK, 0))
-        // Height is identical (1080), so slot size and left-anchor offset stay identical
-        assertEquals(ally0_16.width, ally0_20.width)
-        assertEquals(ally0_16.height, ally0_20.height)
-        assertEquals(ally0_16.left, ally0_20.left)
+        // The first row starts at 0.167 of the height, inside the card by the inset, and each row is 0.139 of the
+        // height below the one before
+        val first = bands16x9[0]!!
+        assertEquals(Math.round(0.181f * 1080), first.first)
+        assertEquals(Math.round(0.269f * 1080), first.second)
+        assertTrue(Math.abs((bands16x9[0]!!.second - bands16x9[0]!!.first) - (bands16x9[4]!!.second - bands16x9[4]!!.first)) <= 1)
+        assertTrue(Math.abs((bands16x9[1]!!.first - bands16x9[0]!!.first) - Math.round(0.139f * 1080)) <= 1)
 
-        // Center-anchored preban shifts with width / 2 (+240px when width increases by 480px)
-        val preban16 = slots16x9.getValue(SlotRef(DraftSlotKind.ALLY_PREBAN, 0))
-        val preban20 = slots20x9.getValue(SlotRef(DraftSlotKind.ALLY_PREBAN, 0))
-        assertEquals(240, preban20.left - preban16.left)
-
-        // Right-anchored enemy pick shifts with full width (+480px)
-        val enemy0_16 = slots16x9.getValue(SlotRef(DraftSlotKind.ENEMY_PICK, 0))
-        val enemy0_20 = slots20x9.getValue(SlotRef(DraftSlotKind.ENEMY_PICK, 0))
-        assertEquals(480, enemy0_20.left - enemy0_16.left)
-
-        // Every resolved slot fits inside the screen bounds
-        slots20x9.values.forEach { rect ->
-            assertTrue("rect $rect out of bounds", rect.left >= 0 && rect.top >= 0 && rect.right <= 2400 && rect.bottom <= 1080)
-            assertTrue("rect $rect non-empty", rect.width > 0 && rect.height > 0)
+        bands16x9.forEach { band ->
+            val (top, bottom) = band!!
+            assertTrue("band $top..$bottom", top >= 0 && bottom <= 1080 && bottom > top)
         }
+    }
+
+    @Test
+    fun `a row the frame has no room for, or that the layout does not have, is no band`() {
+        val config = DraftLayoutConfig.default()
+
+        assertNull(config.rowBand(-1, 720))
+        assertNull(config.rowBand(5, 720))
+        assertNull(config.rowBand(0, 0))
+        assertNull(config.rowBand(0, -5))
+        // Rows that would run past the bottom of the frame
+        val tall = DraftLayoutConfig(rowPitch = 0.25f)
+        assertNotNull(tall.rowBand(2, 500))
+        assertNull(tall.rowBand(3, 500))
+        assertNull(tall.rowBand(4, 500))
     }
 
     @Test
@@ -62,29 +66,5 @@ class RecognitionCoreTest {
         // Uniform dark empty slot must return null
         val emptySlot = IntArray(64 * 64) { 0xFF1A1E24.toInt() }
         assertNull(matcher.match(emptySlot, 64, 64))
-    }
-
-    @Test
-    fun `draft stabilizer requires two consecutive frames and never overwrites manually locked slots`() {
-        val stabilizer = DraftStabilizer(requiredFrames = 2)
-        val slot0 = SlotRef(DraftSlotKind.ALLY_PICK, 0)
-        val slot1 = SlotRef(DraftSlotKind.ENEMY_PICK, 0)
-
-        var state = DraftState(myFirstPick = true)
-            .withSlot(slot1, "c9999", lock = true) // user manually locked enemy pick 0
-
-        // Frame 1: sees c1001 on slot0 and c2222 on locked slot1 -> neither changes yet
-        state = stabilizer.observe(mapOf(slot0 to "c1001", slot1 to "c2222"), state)
-        assertNull(state.slotValue(slot0))
-        assertEquals("c9999", state.slotValue(slot1))
-
-        // Frame 2: same observation -> slot0 stabilizes to c1001, locked slot1 stays c9999
-        state = stabilizer.observe(mapOf(slot0 to "c1001", slot1 to "c2222"), state)
-        assertEquals("c1001", state.slotValue(slot0))
-        assertEquals("c9999", state.slotValue(slot1))
-
-        // Single-frame flicker to c3333 on slot0 does not overwrite
-        state = stabilizer.observe(mapOf(slot0 to "c3333"), state)
-        assertEquals("c1001", state.slotValue(slot0))
     }
 }

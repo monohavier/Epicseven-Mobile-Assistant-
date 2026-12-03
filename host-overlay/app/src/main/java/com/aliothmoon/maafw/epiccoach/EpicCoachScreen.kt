@@ -15,11 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
@@ -123,6 +125,13 @@ fun EpicCoachScreen(
             ) {
                 Text("새 판")
             }
+            // Keeps what the game shows now as "the draft screen"; other screens are not read after that
+            IconButton(
+                onClick = { controller.registerDraftScreen() },
+                enabled = state.running && !state.switchingDisplay,
+            ) {
+                Icon(Icons.Outlined.PhotoCamera, contentDescription = "드래프트 화면 등록")
+            }
             OutlinedButton(
                 onClick = { showOptions = true },
             ) {
@@ -168,6 +177,25 @@ fun EpicCoachScreen(
             state.statusMessage?.let { msg ->
                 Text(
                     text = msg,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (state.running) {
+                // What the registered screens say about the one being shown, and how many empty pick slots it shows
+                // where the draft has them; the share is what tells whether another phase of the draft still wants
+                // registering
+                val agreed = state.screenMatchRatio?.let { " (일치 ${Math.round(it * 100)}%)" }.orEmpty()
+                val slots = if (state.emptySlotsSeen > 0) " · 빈 칸 ${state.emptySlotsSeen}개" else ""
+                val gateText = when {
+                    state.screenTemplates == 0 && state.onDraftScreen ->
+                        "빈 칸·카드 줄의 모양으로 판별한 드래프트 화면$slots — 열 자리가 안 잡히는 비율이면 카메라 단추로 등록해 주세요"
+                    state.screenTemplates == 0 -> "드래프트 화면이 아님$slots — 읽지 않습니다. 드래프트 화면인데 이렇게 나오면 카메라 단추로 등록해 주세요"
+                    state.onDraftScreen -> "드래프트 화면$agreed$slots · 등록 ${state.screenTemplates}개"
+                    else -> "드래프트 화면이 아님$agreed — 픽 칸을 읽지 않습니다"
+                }
+                Text(
+                    text = gateText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -509,6 +537,8 @@ private fun SlotRow(
                 val ref = SlotRef(kind, i)
                 val code = draftState.slotValue(ref)
                 val name = code?.let { heroByCode[it.lowercase()]?.displayName ?: it }.orEmpty()
+                // A card the game put there whose hero is not entered yet
+                val unknown = code == null && draftState.isUnknownPick(ref)
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -519,17 +549,22 @@ private fun SlotRow(
                         ref = ref,
                         code = code,
                         locked = ref in draftState.lockedSlots,
+                        unknown = unknown,
                         heroByCode = heroByCode,
                         iconFileProvider = iconFileProvider,
                         sizeDp = 44,
                         onClick = { onSlotClick(ref) },
                     )
                     Text(
-                        text = name.ifEmpty { "${i + 1}픽" },
+                        text = if (name.isNotEmpty()) name else if (unknown) "픽됨 · 탭해서 선택" else "${i + 1}픽",
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        color = if (name.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        color = when {
+                            name.isNotEmpty() -> MaterialTheme.colorScheme.onSurface
+                            unknown -> MaterialTheme.colorScheme.tertiary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
             }
@@ -546,10 +581,21 @@ private fun SlotChip(
     iconFileProvider: (String) -> File,
     sizeDp: Int,
     onClick: () -> Unit,
+    unknown: Boolean = false,
 ) {
     val name = code?.let { heroByCode[it.lowercase()]?.displayName ?: it }.orEmpty()
     Box(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .then(
+                if (unknown) {
+                    Modifier
+                        .border(2.dp, MaterialTheme.colorScheme.tertiary, CircleShape)
+                        .padding(3.dp)
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = Alignment.BottomEnd,
     ) {
         HeroAvatar(
