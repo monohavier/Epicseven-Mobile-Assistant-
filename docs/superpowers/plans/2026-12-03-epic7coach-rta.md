@@ -175,3 +175,24 @@
 - [ ] **Step 4: Run Gradle JVM unit tests (`:app:testDebugUnitTest --tests "com.aliothmoon.maafw.epiccoach.*"`) with patches + overlay applied, verifying 100% PASS.**
 - [ ] **Step 5: Run Python test suite (`tests/test_host_patches.py`, `tests/test_build_script.py`, `tests/test_resources.py`, `tests/test_readme.py`) and verify PASS.**
 - [ ] **Step 6: Run `bash scripts/build_android.sh --release` and `bash scripts/build_android.sh` (debug) and verify both APKs build cleanly with R8 keep checks, Korean overlay check, and zero APK waste.**
+
+### Task 7: 감사 수정 — 멈춤 위험·상태 고착·토큰·부하 (2026-12-03, 사용자: "결함·오류·멈출 만한 여지·부하 살펴봐봐")
+
+설계: `docs/superpowers/specs/2026-12-03-epic7coach-rta-design.md` §5 (표 15줄).
+
+**Files:**
+- Modify: `host-overlay/app/src/main/java/com/aliothmoon/maafw/epiccoach/EpicCoachController.kt` (전부 다시 씀)
+- Modify: `EpicCoachApiClient.kt`, `EpicCoachStore.kt`, `PortraitMatcher.kt`, `EpicCoachWebViewDialog.kt`, `EpicCoachScreen.kt`
+- Create: `ReusableFrameBuffers.kt`, `WebViewTokenBridge.kt`
+- Modify: `host-overlay/patches/0005-eab-epiccoach.patch` (`/tmp/eab-scratch/make-patch-0005.py`로 다시 만듦: `AppRoot`는 해상도만 구독, `SessionViewModel.start()`가 시작 보호, `ViewModelModule`에 `runnerPort`)
+- Modify (tests): `EpicCoachControllerTest.kt`(20개로 다시 씀), `EpicCoachApiClientTest.kt`(+4), 새 `EpicCoachStoreTest.kt`(7), `PortraitMatcherIndexTest.kt`(3), `WebViewTokenBridgeTest.kt`(4), 공용 `TestPortraits.kt`; `tests/test_host_patches.py`(17개)
+
+- [x] **Step 1: RED.** 새 동작의 테스트를 먼저 쓰고 현재 코드에서 실패하는 것을 본다(50개 중 31개 실패 — 먼저 49개 중 30개, 화면 전환 중 시작된 스크립트 1개 더).
+- [x] **Step 2: 권한 서비스 호출은 전부 시간 제한**(`callOrRestart`): 시작·중지·롤백·캡처. 걸린 호출은 롤백으로 끝나고 깃발이 남지 않는다.
+- [x] **Step 3: 720p 복귀 뒤 게임을 다시 올린다.** 해상도 변경은 가상 화면을 다시 만들어 게임을 끝낸다. 열려 있던 화면이면 살림을 확인하고 `moveAppToVirtualDisplay`. 실패한 시작도 같은 길로 되돌린다.
+- [x] **Step 4: 모든 스크립트 시작 경로에서 먼저 멈춘다.** 작업 탭 감싸기를 걷어내고 `SessionViewModel.start()`에 둔다(플로팅 창·"그래도 시작" 대화상자 포함). 컨트롤러는 러너 단계와 권한 서비스 상태를 감시해 스스로 물러난다.
+- [x] **Step 5: 겹친 추천 요청.** API 클라이언트를 취소 가능한 `suspend`로, 컨트롤러는 세대 번호. `loadingRecommend`·`catalogSyncing`·`loggingIn`은 `finally`.
+- [x] **Step 6: 토큰.** `OptionSecretCipher`로 봉인, 설정 읽기·쓰기는 IO, 생성자는 디스크를 건드리지 않음. WebView는 열려 있는 동안 토큰을 읽고 문자열은 JSON 인용.
+- [x] **Step 7: 부하.** 색인은 처음 시작할 때, 다운로드 4개씩·디코딩 한 줄로, 깨진 아이콘은 보관하지 않음, 프레임 버퍼 재사용, 매처 플랫 인덱스, 루트는 해상도만 구독, 호출별 전체 시간 제한, 설정 변경은 요청이 바뀔 때만.
+- [x] **Step 8: GREEN.** Kotlin 50개, `tests/test_host_patches.py` 17개, 표준 라이브러리 651개 통과; 릴리스·디버그 APK 빌드.
+- [ ] **Step 9: 실기기 확인(폰 연결 필요).** 시작·중지·중지 뒤 720p 화면에 게임 복귀, 플로팅 창에서 스크립트 시작 시 먼저 멈추는지, WebView 로그인, 프레임 재사용.

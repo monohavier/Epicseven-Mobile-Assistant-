@@ -391,7 +391,11 @@ for patch in "$ROOT"/host-overlay/patches/*.patch; do
 done
 restore_host() {
   git -C "$HOST" checkout -- .
-  rm -rf "$HOST/app/src/main/res/values-ko" "$HOST/app/src/main/java/com/aliothmoon/maafw/ui/tasks/EabScriptLauncher.kt"
+  rm -rf "$HOST/app/src/main/res/values-ko" \
+         "$HOST/app/src/main/res/values/eab_epiccoach_strings.xml" \
+         "$HOST/app/src/main/java/com/aliothmoon/maafw/ui/tasks/EabScriptLauncher.kt" \
+         "$HOST/app/src/main/java/com/aliothmoon/maafw/epiccoach" \
+         "$HOST/app/src/test/java/com/aliothmoon/maafw/epiccoach"
 }
 trap restore_host EXIT
 
@@ -429,8 +433,7 @@ release_signing() {
 # reverted, host unit tests run unpatched): D8 then fails on an unrelated class. Forget them when the
 # source state differs from the last build.
 STATE_FILE="$BUILD_ROOT/.host-build-state"
-STATE="$(cat "$ROOT"/host-overlay/patches/*.patch "$ROOT"/host-overlay/app/src/main/res/values-ko/strings.xml \
-  "$ROOT"/host-overlay/app/src/main/java/com/aliothmoon/maafw/ui/tasks/EabScriptLauncher.kt | "$PYTHON" -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())')"
+STATE="$(find "$ROOT/host-overlay" -type f | LC_ALL=C sort | xargs cat | "$PYTHON" -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())')"
 if [[ "$(cat "$STATE_FILE" 2>/dev/null)" != "$MAAFWAPP_COMMIT $STATE" ]]; then
   rm -rf app/build/intermediates/built_in_kotlinc app/build/intermediates/dex \
          app/build/intermediates/packaged_res app/build/intermediates/incremental
@@ -4014,10 +4017,10 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
   "interface_version": 2,
   "name": "EABMobilePrototype",
   "label": "에픽세븐 어시스턴트",
-  "version": "v0.2.23",
+  "version": "v0.3.0",
   "license": "LICENSE",
   "welcome": [
-    "에픽세븐 어시스턴트 v0.2.23 — 게임 실행·비밀상점·펭귄런·차원탐사 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
+    "에픽세븐 어시스턴트 v0.3.0 — 게임 실행·비밀상점·펭귄런·차원탐사 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
     "[사용 방법]",
     "1. 홈 화면에서 Shizuku 권한을 허용합니다. 실행 모드는 백그라운드로 둡니다(백그라운드 모드 해상도는 720P로 고정돼 있습니다).",
     "2. 작업 탭의 스크립트 목록에서 \"게임 실행\"의 실행을 누릅니다. 미리보기에 게임이 뜨고, 타이틀 화면의 Tap 문구를 기다렸다가 눌러 로비까지 들어갑니다. 구성 만들기나 작업 추가는 필요 없습니다.",
@@ -18414,6 +18417,7 @@ FIRST = PATCHES / '0001-eab-ui.patch'
 SECOND = PATCHES / '0002-eab-ui-simplify.patch'
 THIRD = PATCHES / '0003-eab-ui-simplify-more.patch'
 FOURTH = PATCHES / '0004-eab-ui-no-reinstall.patch'
+FIFTH = PATCHES / '0005-eab-epiccoach.patch'
 LAUNCHER = ROOT / 'host-overlay' / 'app' / 'src' / 'main' / 'java' / 'com' / 'aliothmoon' / 'maafw' / 'ui' / 'tasks' / 'EabScriptLauncher.kt'
 HOST = Path(os.environ.get('EAB_HOST_CHECKOUT', Path.home() / '.cache' / 'eab-mobile' / 'MaaFwApp'))
 A = 'app/src/main/java/com/aliothmoon/maafw/'
@@ -18439,10 +18443,10 @@ class SimplificationPatch(unittest.TestCase):
         self.assertIn('git apply --check "$patch"', body)
         self.assertIn('git apply "$patch"', body)
 
-    def test_there_are_four_patches_and_the_simplifications_follow_the_first(self):
+    def test_there_are_five_patches_in_order(self):
         self.assertEqual([path.name for path in sorted(PATCHES.glob('*.patch'))],
                          ['0001-eab-ui.patch', '0002-eab-ui-simplify.patch', '0003-eab-ui-simplify-more.patch',
-                          '0004-eab-ui-no-reinstall.patch'])
+                          '0004-eab-ui-no-reinstall.patch', '0005-eab-epiccoach.patch'])
 
     def test_no_schedule_tab(self):
         added, removed = hunk(SECOND, A + 'ui/AppRoot.kt')
@@ -18548,6 +18552,38 @@ class NoReinstallPatch(unittest.TestCase):
         self.assertFalse([line for line in hunk(FOURTH, A + 'settings/search/SettingSearch.kt')[0] if 'pi_reinstall' in line], 'added')
 
 
+class EpicCoachPatch(unittest.TestCase):
+    """v0.3.0 (user: 에픽코치 bottom tab + native resolution on start, 720p on stop)."""
+
+    def test_adds_the_tab_and_the_root_collects_only_the_display_size(self):
+        added, _ = hunk(FIFTH, A + 'ui/AppRoot.kt')
+        text = '\n'.join(added)
+        self.assertIn('EpicCoach(R.string.nav_epiccoach,', text)
+        self.assertIn('TopDestination.EpicCoach -> EpicCoachScreen(', text)
+        self.assertIn('epicCoachController.uiState.map { it.activeResolution }.distinctUntilChanged()', text)
+        self.assertIn('effectivePreviewResolution = epicCoachResolution ?: state.previewResolution', text)
+        # The whole helper state would recompose the root on every recommendation, recognition and spinner change
+        self.assertNotIn('epicCoachController.uiState.collectAsStateWithLifecycle()', text)
+        vm_added, _ = hunk(FIFTH, A + 'di/ViewModelModule.kt')
+        vm_text = '\n'.join(vm_added)
+        self.assertIn('EpicCoachController(', vm_text)
+        # The runner's phase is how the helper learns of a run that starts by a path of its own
+        self.assertIn('runnerPort = get(),', vm_text)
+
+    def test_every_run_start_stops_the_helper_before_the_scripts_get_their_720p_screen(self):
+        """The scripts read a 1280x720 screen. A run can begin from the tasks tab, the floating window and the
+        start-anyway dialog; the one place they all pass is the view model's start(), so that is where the helper is
+        stopped (2026-12-03: it used to be wrapped around the tasks tab alone)."""
+        added, _ = hunk(FIFTH, A + 'session/SessionViewModel.kt')
+        text = '\n'.join(added)
+        self.assertIn('private val epicCoachController: EpicCoachController? = null,', text)
+        guard = text.index('epicCoachController?.takeIf { it.isActive }')
+        self.assertIn('helper.stopAndRestore720p()', text[guard:])
+        # (where the guard sits in start() is checked on the applied file below: a hunk has no context lines here)
+        root_added, _ = hunk(FIFTH, A + 'ui/AppRoot.kt')
+        self.assertNotIn('stopAndRestore720p', '\n'.join(root_added))
+
+
 @unittest.skipUnless((HOST / '.git').is_dir(), 'the pinned MaaFwApp checkout is not on this machine')
 class PatchesApplyInOrder(unittest.TestCase):
     def test_both_patches_apply_to_a_copy_of_the_pinned_checkout_and_the_screens_lose_what_was_asked(self):
@@ -18555,12 +18591,21 @@ class PatchesApplyInOrder(unittest.TestCase):
             subprocess.run(['git', '-C', str(HOST), 'worktree', 'add', '--detach', tmp, 'HEAD'],
                            check=True, capture_output=True)
             try:
-                for patch in (FIRST, SECOND, THIRD, FOURTH):
+                for patch in (FIRST, SECOND, THIRD, FOURTH, FIFTH):
                     subprocess.run(['git', '-C', tmp, 'apply', '--check', str(patch)], check=True, capture_output=True)
                     subprocess.run(['git', '-C', tmp, 'apply', str(patch)], check=True, capture_output=True)
                 root = Path(tmp)
-                self.assertNotIn('Schedule(R.string.nav_schedule', (root / A / 'ui/AppRoot.kt').read_text(encoding='utf-8'))
-                self.assertNotIn('TopDestination.Schedule', (root / A / 'ui/AppRoot.kt').read_text(encoding='utf-8'))
+                app_root = (root / A / 'ui/AppRoot.kt').read_text(encoding='utf-8')
+                self.assertNotIn('Schedule(R.string.nav_schedule', app_root)
+                self.assertNotIn('TopDestination.Schedule', app_root)
+                self.assertIn('EpicCoach(R.string.nav_epiccoach', app_root)
+                self.assertIn('TopDestination.EpicCoach -> EpicCoachScreen(', app_root)
+                # the run-start guard sits inside the view model's start(), between its first check and the launch
+                session_vm = (root / A / 'session/SessionViewModel.kt').read_text(encoding='utf-8')
+                guard = session_vm.index('epicCoachController?.takeIf { it.isActive }')
+                self.assertLess(session_vm.index('private suspend fun start('), guard)
+                self.assertLess(guard, session_vm.index('runLauncher.launch(trigger, acknowledged'))
+                self.assertIn('helper.stopAndRestore720p()', session_vm[guard:session_vm.index('runLauncher.launch(trigger, acknowledged')])
                 tasks = (root / A / 'ui/tasks/TasksContentComponents.kt').read_text(encoding='utf-8')
                 self.assertNotIn('tasks_add_task', tasks); self.assertIn('tasks_log', tasks)
                 row = (root / A / 'ui/tasks/TaskRow.kt').read_text(encoding='utf-8')

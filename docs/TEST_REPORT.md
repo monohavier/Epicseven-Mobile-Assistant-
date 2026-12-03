@@ -6,13 +6,13 @@
 
 | 실행 | 결과 |
 |---|---|
-| `python3 -m unittest discover -s tests` (3.11.0) | 650개 중 422개 실행·통과, 228개 건너뜀 (실제 엔진·jsonschema·EAB 체크아웃 필요) |
-| `./gradlew :app:testDebugUnitTest --tests "com.aliothmoon.maafw.epiccoach.*"` | **16개 전부 통과** (v0.3.0 에픽코치 코어·레이아웃·매처·API·컨트롤러) |
-| `EAB_CHECKOUT=/path/to/EAB .venv/bin/python -m unittest discover -s tests` (3.14.5, 실제 엔진) | v0.2.23 기준 **649개 전부 통과** (713초; v0.3.0은 에이전트 파이썬 코드 변경 0건이라 재실행 생략) |
-| `bash scripts/build_android.sh` (고정 버전) | 성공. v0.3.0 릴리스 APK 95.3MB(서명·R8)·디버그 171.6MB, APK 안 쓰이는 공간은 `docs/BUILD.md` |
+| `python3 -m unittest discover -s tests` (3.11.0) | 651개 중 423개 실행·통과, 228개 건너뜀 (실제 엔진·jsonschema·EAB 체크아웃 필요) |
+| `./gradlew :app:testDebugUnitTest --tests "com.aliothmoon.maafw.epiccoach.*"` | **50개 전부 통과** (v0.3.0 에픽코치 코어·레이아웃·매처·API·저장소·컨트롤러·웹뷰 브릿지; 2026-12-03 감사 수정 포함) |
+| `EAB_CHECKOUT=/path/to/EAB .venv/bin/python -m unittest discover -s tests` (3.14.5, 실제 엔진) | v0.3.0(감사 수정 뒤) **651개 전부 통과** (767초; 빌드·Kotlin 테스트와 겹쳐 돌려 v0.2.23의 713초보다 느리다) |
+| `bash scripts/build_android.sh` (고정 버전) | 성공. v0.3.0 릴리스 APK 95.3MB(서명·R8)·디버그 171.7MB, APK 안 쓰이는 공간은 `docs/BUILD.md` |
 | `interface.json`, `pipeline/*.json`(네 파일) → MaaFramework v5.16.1 JSON 스키마 | 통과 |
 
-APK: **`dist/app-release.apk` v0.3.0 (release, 95,314,839바이트 = 90.9MiB, R8 축소, 서명 인증서 `3be96e9c…`)**; `dist/app-debug.apk` v0.3.0 (debug, 171.6MB = 163.6MiB, 호스트 UI 한국어, 앱 이름 "에픽세븐 어시스턴트"·전용 아이콘, 스크립트 실행 패널·옵션 버튼, 펭귄런, 차원탐사(탐사 시작 화면에서 시작·실행하면 옵션 창이 먼저·묻힌 터치/판독 보류 복구), 비밀상점 직접 한도/자동 인식, **에픽코치 탭(실레나 라이브 드래프트 도우미 1단계·원본 해상도↔720p 자동 전환)**, 홈·작업·에픽코치·설정 네 탭, sha256 `0be62c98…`(릴리스)·`2e7a3779…`(디버그)).
+APK (2026-12-03 감사 수정 포함): **`dist/app-release.apk` v0.3.0 (release, 95,333,747바이트 = 90.9MiB, R8 축소, 서명 인증서 `3be96e9c…`)**; `dist/app-debug.apk` v0.3.0 (debug, 171,667,216바이트 = 163.7MiB, 호스트 UI 한국어, 앱 이름 "에픽세븐 어시스턴트"·전용 아이콘, 스크립트 실행 패널·옵션 버튼, 펭귄런, 차원탐사(탐사 시작 화면에서 시작·실행하면 옵션 창이 먼저·묻힌 터치/판독 보류 복구), 비밀상점 직접 한도/자동 인식, **에픽코치 탭(실레나 라이브 드래프트 도우미 1단계·원본 해상도↔720p 자동 전환)**, 홈·작업·에픽코치·설정 네 탭, sha256 `716099ea…`(릴리스)·`31c2d6ce…`(디버그)).
 
 v0.1.6에서 더한 검증(아래 각 절): 스크롤 뒤 상품 인식, 진입(Tap 문구·로비·비밀상점) 실제 엔진 15개, 앱 이름·아이콘 3개, 로그 스트림 1개, APK 구멍 4개, 그리고 에뮬레이터에서 Shizuku로 실제 실행.
 
@@ -943,12 +943,36 @@ EAB 실제 화면 네 장(목록·팝업·최대 이하 팝업·결과)에서 "�
 
 | 확인 | 결과 |
 |---|---|
-| Kotlin JVM 단위 테스트 (`:app:testDebugUnitTest --tests "com.aliothmoon.maafw.epiccoach.*"`) | **16개 전부 통과**: `DraftModelsTest` 5개(선/후픽 스네이크 순서, `/api/recommend` JSON 스키마, `/api/draft/win-probability` 4인 팀 제외, 한글/초성/영문 검색), `RecognitionCoreTest` 3개(16:9·20:9 좌/중앙/우 앵커 계산, 32×32 원형 벡터 매칭·빈 슬롯 거절, 2프레임 안정화·수동 잠금 보호), `EpicCoachApiClientTest` 4개(Bearer/익명 헤더, 401 만료, 403 `blocked_until` 쿨다운 단락), `EpicCoachControllerTest` 4개(작업 탭 실행 중 거부, 시작 시 가로 원본 해상도 전환↔중지 시 720p 복귀, `startVirtualDisplay` 실패 시 720p 롤백, 수동 슬롯 잠금·중복 호출 억제·승률 조회) |
-| 호스트 패치 · 한국어 오버레이 | `tools/check_korean_overlay.py` OK(960/960), `tests/test_host_patches.py` 16개 통과(`0001..0005` 패치가 고정 체크아웃 사본에 순서대로 적용됨), `tests/test_build_script.py` 5개 통과 |
-| 표준 라이브러리 전체 | 650개 중 422개 실행·통과(228개 건너뜀) |
-| APK | `dist/app-release.apk` v0.3.0 95,314,839바이트(90.9MiB), sha256 `0be62c98…`, R8 축소·서명(`3be96e9c…`), `versionName=0.3.0`. `dist/app-debug.apk` v0.3.0 171,589,448바이트, sha256 `2e7a3779…`. 두 APK DEX에서 에픽코치 런타임과 엔드포인트 문자열 확인 |
+| Kotlin JVM 단위 테스트 (`:app:testDebugUnitTest --tests "com.aliothmoon.maafw.epiccoach.*"`) | 처음 **16개 전부 통과**: `DraftModelsTest` 5개(선/후픽 스네이크 순서, `/api/recommend` JSON 스키마, `/api/draft/win-probability` 4인 팀 제외, 한글/초성/영문 검색), `RecognitionCoreTest` 3개(16:9·20:9 좌/중앙/우 앵커 계산, 32×32 원형 벡터 매칭·빈 슬롯 거절, 2프레임 안정화·수동 잠금 보호), `EpicCoachApiClientTest` 4개(Bearer/익명 헤더, 401 만료, 403 `blocked_until` 쿨다운 단락), `EpicCoachControllerTest` 4개(작업 탭 실행 중 거부, 시작 시 가로 원본 해상도 전환↔중지 시 720p 복귀, `startVirtualDisplay` 실패 시 720p 롤백, 수동 슬롯 잠금·중복 호출 억제·승률 조회). 같은 날 감사로 50개가 되었다(아래 "에픽코치 감사 수정" 절) |
+| 호스트 패치 · 한국어 오버레이 | `tools/check_korean_overlay.py` OK(960/960), `tests/test_host_patches.py` 17개 통과(`0001..0005` 패치가 고정 체크아웃 사본에 순서대로 적용됨, 시작 보호의 자리와 루트의 구독 범위 확인), `tests/test_build_script.py` 5개 통과 |
+| 표준 라이브러리 전체 | 651개 중 423개 실행·통과(228개 건너뜀) |
+| APK | `dist/app-release.apk` v0.3.0 95,333,747바이트(90.9MiB), sha256 `716099ea…`, R8 축소·서명(`3be96e9c…`), `versionName=0.3.0`. `dist/app-debug.apk` v0.3.0 171,667,216바이트(163.7MiB), sha256 `31c2d6ce…`. 두 APK의 DEX에서 에픽코치 런타임·엔드포인트 문자열과 감사 수정의 호출 이름·안내 문구 확인 |
 
-미검증: 실기기에서의 가상 화면 원본 해상도 전환·터치 좌표·WebView 로그인, 그리고 **실제 실레나 드래프트 스크린샷 기반 슬롯 좌표 캘리브레이션(2단계)**. 에이전트 파이썬 코드는 수정 0건이라 713초 전체 실제 엔진 스위트는 재실행하지 않았다.
+미검증: 실기기에서의 가상 화면 원본 해상도 전환·터치 좌표·WebView 로그인, 그리고 **실제 실레나 드래프트 스크린샷 기반 슬롯 좌표 캘리브레이션(2단계)**. 전체 실제 엔진 스위트는 같은 날 감사 수정 뒤 651개 전부 통과했다(위 요약).
+
+## 에픽코치 감사 수정 (2026-12-03, v0.3.0)
+
+설계 `docs/superpowers/specs/2026-12-03-epic7coach-rta-design.md` §5(표 15줄), 계획 `docs/superpowers/plans/2026-12-03-epic7coach-rta.md` Task 7. 사용자: "혹시 결함이나 오류 멈출만한 여지는 없는지 부는 없을지 살펴봐봐". 에픽코치 코드 전체와 호스트(권한 프로세스의 가상 화면·`callOrRestart`·러너의 `prepareAndStart`·플로팅 창·시작 대화상자)를 대조해 읽었다. 에이전트 파이썬 코드는 고친 것이 없다.
+
+| 확인 | 결과 |
+|---|---|
+| 방식 | 새 동작의 테스트를 먼저 쓰고 현재 코드에서 실패하는 것을 본 뒤(처음 49개 중 30개 실패, 뒤에 1개 더) 고쳤다 |
+| Kotlin JVM 단위 테스트 (`:app:testDebugUnitTest --tests "com.aliothmoon.maafw.epiccoach.*"`) | **50개 전부 통과**(감사 전 16개). 더한 것: `EpicCoachControllerTest` 20개 — 권한 호출이 걸릴 때 720p 롤백과 깃발 고착 없음, 실패한 시작이 열려 있던 720p 화면을 게임과 함께 되살림(닫혀 있던 화면은 열지 않음), 중지 뒤 720p 설정 다음에 게임 재배치, 권한 서비스 사망 시 스스로 중지, 다른 길로 시작된 스크립트에 물러남(디스플레이 건드리지 않음)·화면 전환 중 시작된 스크립트에는 시작을 포기하고 720p 반환, 러너가 바쁠 때 시작 거부, 캡처가 시간 제한 경로로 재사용 버퍼에 디코딩, 색인은 처음 시작할 때(앱을 켤 때 0), 아이콘 동시 다운로드 4 이하·디코딩 한 줄, 깨진 아이콘 보관 안 함, 디코딩 실패 뒤 `catalogSyncing` 해제, 늦게 옛 추천이 새 추천을 덮어쓰지 않음·스피너 해제, 요청을 바꾸지 않는 설정은 재요청 없음, 거절된 토큰 재확인 없음, 저장된 설정을 먼저 읽은 뒤 저장. `EpicCoachApiClientTest` 8개 — 응답 없는 서버가 호출 시간 제한 안에 실패, 취소가 HTTP 호출까지 취소, 1MB 넘는 다운로드 거절. `EpicCoachStoreTest` 7개 — 토큰 봉인·봉인 불가 시 미저장·알 수 없는 형식은 로그아웃·생성 시 디스크 작업 없음·임시 파일로 저장·깨진 카탈로그는 없음으로. `PortraitMatcherIndexTest`·`ReusableFrameBuffersTest` 3개, `WebViewTokenBridgeTest` 4개(JSON 문자열 판독·인용) |
+| 호스트 패치 | `tests/test_host_patches.py` 17개 통과: 패치가 고정 체크아웃 사본에 순서대로 적용되고, 시작 보호가 `SessionViewModel.start()`의 첫 검사 뒤·`runLauncher.launch` 앞에 있으며, `AppRoot`는 활성 해상도만 구독한다 |
+| APK | 두 APK의 DEX에서 새 호출 이름(`getVirtualDisplayFlagTier`·`captureFrameJpeg`·`moveAppToVirtualDisplay`)·새 안내 문구·`e7_google_session_token`·`disallowed_useragent` 확인, 디버그 APK에서 클래스 3개 확인 |
+
+고친 것(자세한 것은 설계 §5):
+
+1. **멈춤 위험**: 시작·중지 중 `moveAppToVirtualDisplay` 등을 시간 제한 없이 직접 불러, 권한 프로세스가 한 번 멈추면 `displayLock`이 풀리지 않아 중지 단추와 스크립트 시작이 굳었다. 권한 서비스 호출 전부(캡처 포함)를 `callOrRestart`로 바꿨다. 걸리면 호스트가 권한 프로세스를 재시작하고 시작은 롤백된다.
+2. **시작 우회 경로**: 720p 보호가 작업 탭의 `onIntent`만 감쌌다. 호스트의 플로팅 창 실행 버튼과 "그래도 시작" 대화상자는 그 길을 쓰지 않아, 에픽코치가 켜진 채 스크립트가 시작할 수 있었다. 모든 시작이 지나가는 `SessionViewModel.start()`에서 먼저 멈추고(720p 복귀·게임 재배치까지 기다림), 컨트롤러는 러너 단계를 감시해 스스로 물러난다.
+3. **중지 뒤 검은 화면**: 해상도를 되돌리면 가상 화면이 다시 만들어져 게임이 사라지는데 되살리는 코드가 없었다(실패한 시작 뒤에는 화면 자체가 닫혀 남았다). 열려 있던 화면이면 살림을 확인하고 게임을 다시 올린다.
+4. **상태 고착**: 권한 서비스가 죽어도 "실행 중"으로 남던 것, 겹친 추천의 옛 답이 새 답을 덮어쓰던 것, `connect()` 예외로 `switchingDisplay`가 굳던 것, 아이콘 디코딩 실패 뒤 `catalogSyncing`이 남던 것.
+5. **보안·동기화**: 세션 토큰을 호스트의 AndroidKeyStore 암호(`OptionSecretCipher`)로 봉인. WebView의 토큰 동기화는 닫을 때 비동기로 읽어 유실될 수 있어 열려 있는 동안 0.5초마다 읽는다. 자바스크립트 문자열은 JSON 인용, 파일 접근 차단.
+6. **부하**: 앱을 켤 때마다 초상화 394장을 색인하던 것 → 처음 시작할 때. 첫 동기화 때 394장을 모든 코어에서 동시에 디코딩 → 다운로드 4개씩·디코딩 한 줄. 0.6초마다 프레임 크기의 픽셀 배열·비트맵을 새로 만들던 것 → 버퍼 재사용. 매처가 칸마다 수백 개 항목 목록을 만들던 것 → 이어진 색인. 루트가 도우미 상태 전체를 구독 → 활성 해상도만. 호출별 전체 시간 제한(DNS 포함). 요청을 바꾸지 않는 설정 변경으로 추천을 다시 묻던 것 → 묻지 않음.
+
+남은 부하(설계상 그대로인 것): 실행 중 0.6초마다 권한 프로세스가 원본 프레임을 긴변 1280으로 줄여 JPEG로 만든다(한 번에 수십 ms). 원본 해상도 가상 화면 자체가 게임의 GPU 부담을 키운다(사용자가 고른 동작). 대기 중(시작 전)에는 캡처 루프도 네트워크도 없다.
+
+미검증: 폰이 연결되어 있지 않아 실기기 확인은 하지 못했다 — 시작·중지·중지 뒤 720p 화면에 게임 복귀, 플로팅 창에서 스크립트를 시작할 때 먼저 멈추는지, WebView 로그인, `inBitmap` 프레임 재사용(되지 않으면 새 비트맵으로 되돌리는 길이 함께 있다). 드래프트 화면 판별이 없어 다른 화면의 초상화가 픽으로 적힐 수 있는 것과 슬롯 좌표 보정은 2단계다.
 
 ## 미검증
 
