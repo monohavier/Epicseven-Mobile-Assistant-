@@ -196,3 +196,60 @@
 - [x] **Step 7: 부하.** 색인은 처음 시작할 때, 다운로드 4개씩·디코딩 한 줄로, 깨진 아이콘은 보관하지 않음, 프레임 버퍼 재사용, 매처 플랫 인덱스, 루트는 해상도만 구독, 호출별 전체 시간 제한, 설정 변경은 요청이 바뀔 때만.
 - [x] **Step 8: GREEN.** Kotlin 50개, `tests/test_host_patches.py` 17개, 표준 라이브러리 651개 통과; 릴리스·디버그 APK 빌드.
 - [ ] **Step 9: 실기기 확인(폰 연결 필요).** 시작·중지·중지 뒤 720p 화면에 게임 복귀, 플로팅 창에서 스크립트 시작 시 먼저 멈추는지, WebView 로그인, 프레임 재사용.
+
+### Task 8: 재시작 없는 해상도 전환 · 드래프트 화면 판별 (2026-12-03, v0.3.1, 사용자: "처음부터 다시뜨는 문제는 좋은 해결방법 없어? 화면판별방법은 생각해둔거 없고?")
+
+설계: `docs/superpowers/specs/2026-12-03-epic7coach-rta-design.md` §6 (6.1 제자리 리사이즈, 6.2 등록 화면 비교).
+
+**Files:**
+- Create: `host-overlay/patches/0006-eab-vd-resize-in-place.patch` (`/tmp/eab-scratch/make-patch-0006.py`로 만듦: 호스트 `VirtualDisplayManager.setResolution`이 제자리 리사이즈를 먼저, 실패하면 `restart()`; 호스트 단위 테스트 3개)
+- Create: `host-overlay/app/src/main/java/com/aliothmoon/maafw/epiccoach/ScreenTemplateGate.kt`
+- Modify: `EpicCoachController.kt`(dpi 정책·재생성 토글·화면 게이트·`registerDraftScreen`/`clearDraftScreens`), `EpicCoachStore.kt`(설정 `resizeWithoutRestart`, 등록 화면 파일), `EpicCoachScreen.kt`(카메라 단추·판별 상태 줄), `EpicCoachOptionsSheet.kt`(토글·화면 판별 구절)
+- Modify (tests): 새 `ScreenTemplateGateTest.kt`(18), `EpicCoachControllerTest.kt`(+7 → 27), `EpicCoachStoreTest.kt`(+2 → 9), `tests/test_host_patches.py`(+2 → 19)
+- Modify: `resource-project/interface.json`, `README.md` (version `v0.3.1`)
+
+- [x] **Step 1: 조사.** `VirtualDisplay.resize(int,int,int)`·`setSurface`는 공개 API다(SDK 37 `android.jar`에 있고 숨은 클래스는 없다). 호스트의 네이티브 캡처는 `AImageReader`라 크기가 다르면 새로 만들어야 한다(`setupNativeCapturer`가 먼저 옛 것을 놓는다). 유니티 기본 매니페스트는 `screenSize|smallestScreenSize`(버전에 따라 `density`도)를 스스로 받는다. scrcpy 4.0의 "flex"도 같은 길이다.
+- [x] **Step 2: 호스트 패치.** `changeSizeInUse(재시도 실패 시 재생성)` + `resizeInPlace`(새 면 → `setSurface` → `resize`, 강제 크기 기기는 재적용). 호스트 JVM 테스트 11개(새 3개).
+- [x] **Step 3: 게이트 순수 로직.** `ScreenTemplateGate`(12×7 블록·8×8 휘도·코사인 0.85·비율 0.5·최소 16블록·최대 8개·이진 저장). 테스트 18개. 한 가지 배움: 테스트용 노이즈 무늬(`x*K1 xor y*K2 xor seed*K3`의 위 비트)가 씨앗마다 95% 같게 나와 게이트가 아니라 테스트 영상이 문제였다 — 씨앗마다 다른 사인 무늬로 바꿨다.
+- [x] **Step 4: 컨트롤러·저장소.** 설정(기본 켬), dpi 정책(`configChanges & CONFIG_DENSITY`), 토글이 꺼지면 `stopVirtualDisplay()` 먼저, 틱마다 게이트 평가(다른 화면이면 안정화 기록을 지우고 건너뜀), 등록(실행 중일 때만, 시간 제한 통로), 지우기, 시작 때 저장된 등록 읽기. 테스트 7개.
+- [x] **Step 5: UI.** 화면 바에 카메라 단추(실행 중에만), 상태 줄(일치율 포함), 옵션 시트에 토글과 화면 판별 구절.
+- [x] **Step 6: GREEN·빌드.** Kotlin 77개 + 호스트 `VirtualDisplayManagerTest` 11개, `tests/test_host_patches.py` 19개, 표준 라이브러리 653개(228 건너뜀) 통과. 릴리스·디버그 APK v0.3.1 빌드, DEX에서 새 문자열·클래스 확인.
+- [ ] **Step 7: 실기기 확인(폰 연결 필요).** 시작·중지 때 게임이 제목 화면으로 돌아가지 않는지, 중지 뒤 720p 화면에서 게임이 그대로인지, 240dpi로 둔 화면의 게임 모습, 미리보기가 제자리 리사이즈 뒤에도 나오는지, 드래프트 화면 등록 뒤 일치율(드래프트 화면과 로비에서), 문턱값 맞추기.
+
+### Task 9: 실제 화면으로 좌표 보정 · 픽 칸 읽기 (2026-12-03, v0.3.1, 사용자: "검색을 통해서 찾을수 있을걸?")
+
+설계: `docs/superpowers/specs/2026-12-03-epic7coach-rta-design.md` §7.
+
+**Files:**
+- Delete: `host-overlay/app/src/main/java/com/aliothmoon/maafw/epiccoach/DraftStabilizer.kt` (2프레임 안정화는 컨트롤러의 줄별 연속 카운트가 대신)
+- Modify: `DraftLayoutConfig.kt` (줄 밴드는 높이 기준, `PickCardReader` — 빈 슬롯 투표로 열을 찾고 그 안에서 줄마다 카드/빈 슬롯), `DraftModels.kt` (`unknownPicks`), `EpicCoachController.kt` (읽기 경로·연속 카운트·열 기억·미입력 픽이 있는 동안 요청 보류·등록 없으면 투표 둘 이상), `EpicCoachScreen.kt` ("픽됨 · 탭해서 선택" 강조·상태 줄에 빈 칸 수), `EpicCoachOptionsSheet.kt` (설명 문구)
+- Modify (tests): 새 `PickCardReaderTest.kt`(12)와 `TestDraftFrames.kt`(합성 드래프트 화면·로비), `RecognitionCoreTest.kt`(줄 밴드 2개 + 매처), `DraftModelsTest.kt`(+1 → 6), `EpicCoachControllerTest.kt`(인식 테스트를 카드 읽기 8개로 다시 씀 → 33)
+- Modify (docs): 설계 §2·§3.3·§4·§6.2·§7, `docs/TEST_REPORT.md`, `docs/SPECIFICATION.md`, `docs/BUILD.md`, `README.md`
+
+- [x] **Step 1: 이미지 확보.** 유튜브 검색 → 썸네일 56장, 이미지 검색 172장(각각 새 빈 디렉터리, 스크립트는 다른 디렉터리, 여는 파이썬은 `-I`). 연락판(4×4 썸네일)으로 훑어 드래프트 화면 4장(1560×720·1216×681·912×511·1280×720 레터박스)과 드래프트가 아닌 화면 6장(로비 2·경기 결과 팝업·영웅 목록·편성 화면)을 골랐다. **20:9 드래프트 화면은 없다.**
+- [x] **Step 2: 측정.** 픽은 원형 슬롯이 아니라 가로로 긴 카드 5장씩(첫 줄 `0.167H`, 간격 `0.139H`, 높이 `0.116H`). 아군 열 여백은 비율에 따라 달라진다(16:9 `0.02H` → 2.167:1 `0.101H`), 적군 열은 오른쪽에서 `0.425H`로 항상 같다(친구 목록 패널). 빈 슬롯은 회색(명도 0.12~0.14)에 위·아래 검은 틈. 프리밴은 하단 중앙의 원형 아이콘. 카드의 영웅 그림은 카탈로그 아이콘과 **다른 그림**(아이콘 392개로 여러 축척 찾기: 5장 중 2장만 1위) → 카드에서 영웅을 자동으로 알아내는 것은 포기하고 "어느 줄이 채워졌는지"만 읽는다.
+- [x] **Step 3: 규칙 보정(파이썬 쌍둥이).** ① 밴드 안의 색 수 + 가는 색 지우기: 링의 파란 호를 카드로, 적군 카드를 빈 것으로 봄. ② 어두운 회색만으로 빈 슬롯: 로비의 남색 배경이 드래프트 화면으로 판정됨. ③ 빈 슬롯 투표 + 줄 바로 위의 고정 띠가 검정: 로비는 걸러지만 `0.02H` 내려앉은 줄을 놓침. ④ **빈 슬롯 투표 + 검은 틈을 창에서 찾기 + 열 안에서만 판정**: 실제 10장을 모두 맞힘.
+- [x] **Step 4: 코틀린.** `DraftLayoutConfig`를 줄 배치로 다시 쓰고 `PickCardReader`(투표·열·줄 읽기·열 기억)를 넣었다. `DraftState.unknownPicks`(차례 계산에는 픽으로, 요청 본문에는 넣지 않음). 컨트롤러: 카드 2프레임 연속 → 미입력 픽, 빈 칸 3프레임 연속 → 지움, 직접 넣은 영웅은 안 지움, 미입력 픽이 있는 동안 사이트에 묻지 않음, 등록한 화면이 없으면 투표 둘 이상인 프레임만. UI: 칸 강조와 "픽됨 · 탭해서 선택", 상태 줄에 "빈 칸 N개".
+- [x] **Step 5: 테스트.** 합성 영상으로 Kotlin 96개 통과. 그리고 **실제 사진 10장을 코틀린 리더에 직접 돌렸다**(임시 테스트, 사진은 저장소 밖에 두고 테스트 파일은 지웄): 드래프트 3장은 카드·빈 칸을 전부 맞힘(912×511의 아군 열은 일러스트가 덮어 그 프레임에서는 못 찾음 — 앞 프레임의 열 기억으로 커버), 드래프트가 아닌 7장은 투표 0~1개로 읽지 않음. 배운 것: 매 틱 `triggerRemoteEvaluation`을 부르면 빈 드래프트로 요청이 나간다(상태가 바뀔 때만 불러야 한다 — 테스트가 잡았다), `when (val x = …)`의 `x`는 `when` 안에서만 보인다, 백틱 테스트 이름에는 `:`를 못 넣는다, 블록 `{`를 지울 때 짝 `}`도 지운다(안 지우면 `companion`이 파일 수준으로 나와 참조가 전부 깨진다).
+- [x] **Step 6: 빌드·문서.** Kotlin 96개, 파이썬 653개(228 건너뜀), 릴리스·디버그 APK 다시 빌드.
+- [ ] **Step 7: 실기기 확인(폰 연결 필요).** 드래프트 화면에서 상태 줄 "빈 칸 N개"가 둘 이상인지, 카드가 놓이면 "픽됨 · 탭해서 선택"이 뜨는지, 발광 테두리·"Ban Protection" 슬롯이 빈 것으로 보이는지, 로비에서 아무것도 뜨지 않는지, 20:9에서 아군 열 자리(빈 칸이 0~1개면 `PickCardReader.ALLY_EDGE_SLOPE`·`ALLY_EDGE_OFFSET` 조정), 마지막 1~2픽은 화면 등록으로 읽히는지.
+
+### Task 10: 픽 칸 읽기 보강 — 등록 없이 마지막 픽·카메라 열 학습/저장·실제 세션 검증 (2026-12-04, v0.3.1, 사용자: "좀더 다시 보강해봐.")
+
+설계: `docs/superpowers/specs/2026-12-03-epic7coach-rta-design.md` §8.
+
+**Files:**
+- Modify: `host-overlay/app/src/main/java/com/aliothmoon/maafw/epiccoach/DraftLayoutConfig.kt` (`Column`/`Columns` `data class` 및 이진 `encode`/`decode`, 틈 덮인 줄 합류, `Reading.blocks`, `locateColumns()`, `locate()`의 `chosen = emptyList()`·`chosenAnchor` 수정, 학습 열에 맞춘 탐색 창 확장)
+- Modify: `EpicCoachStore.kt` (`readRegisteredColumns`/`writeRegisteredColumns` → `screens/{W}x{H}.cols`, `deleteScreenTemplates()`에 함께 삭제)
+- Modify: `EpicCoachController.kt` (`registeredColumns` 유지·복원·새 판 유지·좌/우 단계별 병합, `onDraft = verdict is DraftScreen || byShape`, 상태 메시지 3단계)
+- Modify: `EpicCoachScreen.kt`, `EpicCoachOptionsSheet.kt` (안내 문구 반영)
+- Modify (tests): `PickCardReaderTest.kt`(+4 → 16), `EpicCoachStoreTest.kt`(+1 → 10), `EpicCoachControllerTest.kt`(+5 → 38), `TestDraftFrames.kt`(`enemyInnerRight`·`lobbyWithCards`)
+- Modify (docs): 설계 §8, `docs/TEST_REPORT.md`, `docs/SPECIFICATION.md`, `docs/BUILD.md`, `README.md`
+
+- [x] **Step 1: 추가 표본 확보·측정.** 에뮬레이터 "Your Turn" 화면(`1652×952`) 확보, 넓은 비율 후보 21장(160장 추가 스캔) 확인(새 20:9 픽 화면 없음), 카드 아이콘 상위 3후보 측정(5장 중 ~1장 → 미채택).
+- [x] **Step 2: 열 찾기·블록 판정 강화.** 틈 덮인 줄 합류(검은 틈이 확인된 앵커 옆), `Reading.blocks`(카드·빈 슬롯 + 바깥 60% 검은 틈, 양쪽 합 `≥ 6`), `locate()`의 `chosen = emptyList()` 초기화 버그·`chosenAnchor` 수정.
+- [x] **Step 3: 카메라 등록 열 학습·영구 저장·판정 보정.** `locateColumns()` + `Columns.encode/decode` + `EpicCoachStore` `.cols` 저장(`newMatch()`·재시작 유지, `clearDraftScreens()` 삭제), 학습 열에 맞춘 `read()` 탐색 창 확장. 실제 사진 `035` vs `055` 템플릿 일치율 `0.095` 측정 결과를 반영해 `onDraft = (verdict is DraftScreen) || byShape`로 보정.
+- [x] **Step 4: 검증.** Kotlin JVM 단위 테스트 **106개 전부 통과**, 실제 사진 세션·`locateColumns`·`ScreenTemplateGate` 복합 검증을 코틀린 리더로 직접 통과(`ZzRealFramesVerifyTest` 임시 실행 후 삭제), 파이썬 표준 라이브러리 653개(425 실행·228 건너뜀) 통과, plan-sync 109/109 일치.
+- [x] **Step 5: 빌드·문서.** 릴리스·디버그 APK v0.3.1 재빌드 및 문서 갱신.
+- [ ] **Step 6: 실기기 확인(폰 연결 필요).** 20:9 폰에서 기본 감지 또는 카메라 등록 1회로 열 학습→새 판·재시작 뒤 유지, 1픽→10픽까지 등록 없이/등록 후 모두 끊김 없이 읽히는지, 폰 JPEG 80 색상/검정 분포.
+
