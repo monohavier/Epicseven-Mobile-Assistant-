@@ -1,10 +1,10 @@
 # Android 빌드 및 실기기 체크리스트
 
-## 빌드 결과 (2026-12-02, v0.2.23)
+## 빌드 결과 (2026-12-03, v0.3.0)
 
 | 항목 | 값 |
 |---|---|
-| APK | **`dist/app-release.apk` v0.2.23 (릴리스: R8 축소·서명, 95,129,927바이트 = 90.7MiB)**, `dist/app-debug.apk` v0.2.23 (debug, 171,015,156바이트 = 163.1MiB);
+| APK | **`dist/app-release.apk` v0.3.0 (릴리스: R8 축소·서명, 95,314,839바이트 = 90.9MiB)**, `dist/app-debug.apk` v0.3.0 (debug, 171,589,448바이트 = 163.6MiB);
 | 호스트 | MaaFwApp `1736e50deef562dc7bc0addf7c232a64897b55ac` |
 | 프레임워크 | MaaFramework v5.16.1 (SHA-256 GitHub digest 일치) |
 | 에이전트 코어 | `3.13.15-maafw5.16.1`, CPython 3.13.15, 바인딩 5.16.1 (SHA-256 일치) |

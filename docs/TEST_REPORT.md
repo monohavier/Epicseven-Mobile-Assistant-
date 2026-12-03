@@ -1,4 +1,4 @@
-# 검증 결과 (2026-11-27, v0.1.6~v0.2.23 반영 2026-11-28~12-02)
+# 검증 결과 (2026-11-27, v0.1.6~v0.3.0 반영 2026-11-28~12-03)
 
 환경: macOS arm64 (darwin 25.5.0). Python 3.11.0 (기본 `python3`), Python 3.14.5 (`.venv`), maafw 5.16.1 (MaaFramework 실제 엔진), NumPy 2.3.2, JDK 17, NDK 28.2.13676358, Android SDK platform 37.0·build-tools 36.0.0·CMake 3.22.1.
 
@@ -6,12 +6,13 @@
 
 | 실행 | 결과 |
 |---|---|
-| `python3 -m unittest discover -s tests` (3.11.0) | 649개 중 421개 실행·통과, 228개 건너뜀 (실제 엔진·jsonschema·EAB 체크아웃 필요) |
-| `EAB_CHECKOUT=/path/to/EAB .venv/bin/python -m unittest discover -s tests` (3.14.5, 실제 엔진) | **649개 전부 통과** (713초, 원본의 실제 화면 재생 포함) |
-| `bash scripts/build_android.sh` (고정 버전) | 성공. v0.2.23 릴리스 APK 95.1MB(서명)·디버그 171.0MB, APK 안 쓰이는 공간은 `docs/BUILD.md` |
+| `python3 -m unittest discover -s tests` (3.11.0) | 650개 중 422개 실행·통과, 228개 건너뜀 (실제 엔진·jsonschema·EAB 체크아웃 필요) |
+| `./gradlew :app:testDebugUnitTest --tests "com.aliothmoon.maafw.epiccoach.*"` | **16개 전부 통과** (v0.3.0 에픽코치 코어·레이아웃·매처·API·컨트롤러) |
+| `EAB_CHECKOUT=/path/to/EAB .venv/bin/python -m unittest discover -s tests` (3.14.5, 실제 엔진) | v0.2.23 기준 **649개 전부 통과** (713초; v0.3.0은 에이전트 파이썬 코드 변경 0건이라 재실행 생략) |
+| `bash scripts/build_android.sh` (고정 버전) | 성공. v0.3.0 릴리스 APK 95.3MB(서명·R8)·디버그 171.6MB, APK 안 쓰이는 공간은 `docs/BUILD.md` |
 | `interface.json`, `pipeline/*.json`(네 파일) → MaaFramework v5.16.1 JSON 스키마 | 통과 |
 
-APK: **`dist/app-release.apk` v0.2.23 (release, 95,129,927바이트 = 90.7MiB, R8 축소, 서명 인증서 `3be96e9c…`)**; `dist/app-debug.apk` v0.2.23 (debug, 171.0MB = 163.1MiB, 호스트 UI 한국어, 앱 이름 "에픽세븐 어시스턴트"·전용 아이콘, 스크립트 실행 패널·옵션 버튼, 펭귄런, 차원탐사(탐사 시작 화면에서 시작), 차원탐사(반 해상도 찾기·대기 겹침·분류 힌트, 실행하면 옵션 창이 먼저), 비밀상점 직접 한도(잔액 자동 인식 스위치)와 비밀상점 잔액 자동 인식, 덮어설치 지원, OCR 모델 영어·한국어, 로비·비밀상점 자동 진입 포함, 홈·작업·설정 세 탭, sha256 `ce59288a…`(릴리스)·`6160f51e…`(디버그)).
+APK: **`dist/app-release.apk` v0.3.0 (release, 95,314,839바이트 = 90.9MiB, R8 축소, 서명 인증서 `3be96e9c…`)**; `dist/app-debug.apk` v0.3.0 (debug, 171.6MB = 163.6MiB, 호스트 UI 한국어, 앱 이름 "에픽세븐 어시스턴트"·전용 아이콘, 스크립트 실행 패널·옵션 버튼, 펭귄런, 차원탐사(탐사 시작 화면에서 시작·실행하면 옵션 창이 먼저·묻힌 터치/판독 보류 복구), 비밀상점 직접 한도/자동 인식, **에픽코치 탭(실레나 라이브 드래프트 도우미 1단계·원본 해상도↔720p 자동 전환)**, 홈·작업·에픽코치·설정 네 탭, sha256 `0be62c98…`(릴리스)·`2e7a3779…`(디버그)).
 
 v0.1.6에서 더한 검증(아래 각 절): 스크롤 뒤 상품 인식, 진입(Tap 문구·로비·비밀상점) 실제 엔진 15개, 앱 이름·아이콘 3개, 로그 스트림 1개, APK 구멍 4개, 그리고 에뮬레이터에서 Shizuku로 실제 실행.
 
@@ -935,6 +936,19 @@ EAB 실제 화면 네 장(목록·팝업·최대 이하 팝업·결과)에서 "�
 | 전체 | 표준 라이브러리 649개 중 421개 실행·통과(228개 건너뜀), 실제 엔진 649개 전부 통과 (713초) |
 
 미검증: 실기기에서의 실제 터치 묻힘 빈도와 체감(데스크톱 실제 엔진 재생과 단위 테스트로만 확인). 에뮬레이터에서는 호스트 OpenCV 문제로 차원탐사를 돌릴 수 없다(설계 27).
+
+## 에픽코치 실시간 아레나 라이브 드래프트 도우미 1단계 (2026-12-03, v0.3.0)
+
+설계: `docs/superpowers/specs/2026-12-03-epic7coach-rta-design.md`, 계획: `docs/superpowers/plans/2026-12-03-epic7coach-rta.md`
+
+| 확인 | 결과 |
+|---|---|
+| Kotlin JVM 단위 테스트 (`:app:testDebugUnitTest --tests "com.aliothmoon.maafw.epiccoach.*"`) | **16개 전부 통과**: `DraftModelsTest` 5개(선/후픽 스네이크 순서, `/api/recommend` JSON 스키마, `/api/draft/win-probability` 4인 팀 제외, 한글/초성/영문 검색), `RecognitionCoreTest` 3개(16:9·20:9 좌/중앙/우 앵커 계산, 32×32 원형 벡터 매칭·빈 슬롯 거절, 2프레임 안정화·수동 잠금 보호), `EpicCoachApiClientTest` 4개(Bearer/익명 헤더, 401 만료, 403 `blocked_until` 쿨다운 단락), `EpicCoachControllerTest` 4개(작업 탭 실행 중 거부, 시작 시 가로 원본 해상도 전환↔중지 시 720p 복귀, `startVirtualDisplay` 실패 시 720p 롤백, 수동 슬롯 잠금·중복 호출 억제·승률 조회) |
+| 호스트 패치 · 한국어 오버레이 | `tools/check_korean_overlay.py` OK(960/960), `tests/test_host_patches.py` 16개 통과(`0001..0005` 패치가 고정 체크아웃 사본에 순서대로 적용됨), `tests/test_build_script.py` 5개 통과 |
+| 표준 라이브러리 전체 | 650개 중 422개 실행·통과(228개 건너뜀) |
+| APK | `dist/app-release.apk` v0.3.0 95,314,839바이트(90.9MiB), sha256 `0be62c98…`, R8 축소·서명(`3be96e9c…`), `versionName=0.3.0`. `dist/app-debug.apk` v0.3.0 171,589,448바이트, sha256 `2e7a3779…`. 두 APK DEX에서 에픽코치 런타임과 엔드포인트 문자열 확인 |
+
+미검증: 실기기에서의 가상 화면 원본 해상도 전환·터치 좌표·WebView 로그인, 그리고 **실제 실레나 드래프트 스크린샷 기반 슬롯 좌표 캘리브레이션(2단계)**. 에이전트 파이썬 코드는 수정 0건이라 713초 전체 실제 엔진 스위트는 재실행하지 않았다.
 
 ## 미검증
 
