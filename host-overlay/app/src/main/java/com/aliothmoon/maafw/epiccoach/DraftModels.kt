@@ -349,8 +349,9 @@ object DraftRequestBuilder {
             return null
         }
         if (banByAlly.isEmpty() || banByEnemy.isEmpty()) return null
-        val allyTeam = allyPicks.filter { it != banByEnemy }.take(4)
-        val enemyTeam = enemyPicks.filter { it != banByAlly }.take(4)
+        if (banByEnemy !in allyPicks || banByAlly !in enemyPicks) return null
+        val allyTeam = allyPicks.filter { it != banByEnemy }
+        val enemyTeam = enemyPicks.filter { it != banByAlly }
         if (allyTeam.size != 4 || enemyTeam.size != 4) return null
         return WinProbabilityRequest(
             allyTeam = allyTeam,

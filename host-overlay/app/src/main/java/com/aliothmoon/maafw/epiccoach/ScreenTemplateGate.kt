@@ -52,7 +52,7 @@ class ScreenTemplateGate(
      * Returns how many are registered now.
      */
     fun register(pixels: IntArray, width: Int, height: Int): Int = synchronized(this) {
-        if (width <= 0 || height <= 0 || pixels.size < width * height) return templates.size
+        if (width <= 0 || height <= 0 || pixels.size.toLong() < width.toLong() * height.toLong()) return templates.size
         if (width != frameWidth || height != frameHeight) {
             // Screens of another size cannot be compared with these: they start over
             templates.clear()
@@ -75,18 +75,26 @@ class ScreenTemplateGate(
         templates.clear()
     }
 
-    /** Takes the registrations of [other] in place of its own. */
-    fun replaceWith(other: ScreenTemplateGate): Unit = synchronized(this) {
-        synchronized(other) {
+    /** Takes the registrations of [other] in place of its own without nested locking. */
+    fun replaceWith(other: ScreenTemplateGate) {
+        if (this === other) return
+        val (otherW, otherH, copies) = synchronized(other) {
+            Triple(
+                other.frameWidth,
+                other.frameHeight,
+                other.templates.map { Template(it.blocks.map { block -> block?.copyOf() }.toTypedArray()) },
+            )
+        }
+        synchronized(this) {
             templates.clear()
-            frameWidth = other.frameWidth
-            frameHeight = other.frameHeight
-            other.templates.forEach { templates += Template(it.blocks.map { block -> block?.copyOf() }.toTypedArray()) }
+            frameWidth = otherW
+            frameHeight = otherH
+            templates.addAll(copies)
         }
     }
 
     fun evaluate(pixels: IntArray, width: Int, height: Int): ScreenVerdict = synchronized(this) {
-        if (templates.isEmpty() || width != frameWidth || height != frameHeight || pixels.size < width * height) {
+        if (templates.isEmpty() || width != frameWidth || height != frameHeight || pixels.size.toLong() < width.toLong() * height.toLong()) {
             return ScreenVerdict.Open
         }
         val blocks = blocksOf(pixels, width, height)
@@ -250,7 +258,13 @@ class ScreenTemplateGate(
                         val blocks = arrayOfNulls<FloatArray>(COLS * ROWS)
                         for (i in blocks.indices) {
                             blocks[i] = if (input.readBoolean()) {
-                                FloatArray(SAMPLE * SAMPLE).also { vector -> for (k in vector.indices) vector[k] = input.readFloat() }
+                                FloatArray(SAMPLE * SAMPLE).also { vector ->
+                                    for (k in vector.indices) {
+                                        val v = input.readFloat()
+                                        if (!v.isFinite()) return null
+                                        vector[k] = v
+                                    }
+                                }
                             } else {
                                 null
                             }

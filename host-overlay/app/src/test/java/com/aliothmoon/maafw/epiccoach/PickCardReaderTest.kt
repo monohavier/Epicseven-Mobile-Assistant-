@@ -335,6 +335,57 @@ class PickCardReaderTest {
         assertEquals(found, PickCardReader.Columns.decode(encoded))
         assertEquals(PickCardReader.Columns.NONE, PickCardReader.Columns.decode(PickCardReader.Columns.NONE.encode()))
         assertNull(PickCardReader.Columns.decode(byteArrayOf(1, 2, 3)))
+        // A column no screen could have (a frame 20,000 px wide is past any phone) is damaged bytes too
+        val absurd = PickCardReader.Columns(ally = PickCardReader.Column(10, 500_000, 3))
+        assertNull(PickCardReader.Columns.decode(absurd.encode()))
+        val absurdVotes = PickCardReader.Columns(ally = PickCardReader.Column(10, 200, 5_000))
+        assertNull(PickCardReader.Columns.decode(absurdVotes.encode()))
+    }
+
+    @Test
+    fun `a remembered column that does not fit the frame is not read, and never throws`() {
+        // No empty slot on this frame, so the remembered column is what the rows are read by
+        val width = 640
+        val height = 360
+        val frame = draftFrame(width, height, List(5) { RowState.CARD }, List(5) { RowState.CARD })
+
+        // A column reaching past the frame: dropped as nothing there, never an exception and never a pick
+        for (right in listOf(width, width * 2, width * 8, width * 400, 1_000_000)) {
+            val past = PickCardReader.Columns(
+                ally = PickCardReader.Column(width - 5, right, 3),
+                enemy = PickCardReader.Column(width - 2, right, 3),
+            )
+            val reading = reads(frame, past)
+            assertFalse("ally right $right", reading.allyRead)
+            assertFalse("enemy right $right", reading.enemyRead)
+            assertFalse("ally right $right", reading.filled(ally, 0))
+            assertFalse("enemy right $right", reading.filled(enemy, 0))
+            assertEquals("right $right: nothing is a block of the column", 0, reading.blocks)
+        }
+
+        // A column that fits the frame is read as before: the cards are found, and counted as blocks
+        val fitting = PickCardReader.Columns(
+            ally = PickCardReader.Column(width - 5 - 160, width - 5, 3),
+            enemy = PickCardReader.Column(5, 9 + 120, 3),
+        )
+        val reading = reads(frame, fitting)
+        assertTrue(reading.bothColumns)
+    }
+
+    @Test
+    fun `dimensions whose product overflows 32-bit int and non-positive row counts are safely ignored`() {
+        val tiny = IntArray(4)
+        // 65536 * 65536 overflows 32-bit Int to 0; must not bypass the buffer-size check
+        val overflowRead = reader.read(tiny, 65536, 65536)
+        assertEquals(0, overflowRead.slotsSeen)
+        assertEquals(0, overflowRead.blocks)
+        assertEquals(PickCardReader.Columns.NONE, reader.locateColumns(tiny, 65536, 65536))
+
+        val zeroRowReader = PickCardReader(DraftLayoutConfig(rows = 0))
+        assertEquals(0, zeroRowReader.read(tiny, 2, 2).slotsSeen)
+        assertEquals(PickCardReader.Columns.NONE, zeroRowReader.locateColumns(tiny, 2, 2))
+        val negRowReader = PickCardReader(DraftLayoutConfig(rows = -3))
+        assertEquals(0, negRowReader.read(tiny, 2, 2).slotsSeen)
     }
 
     @Test

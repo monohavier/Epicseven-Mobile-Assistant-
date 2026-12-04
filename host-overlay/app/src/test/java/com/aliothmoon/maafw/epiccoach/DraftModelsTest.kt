@@ -188,4 +188,23 @@ class DraftModelsTest {
         assertFalse(HangulSearch.matches(hero, "세실리아"))
         assertFalse(HangulSearch.matches(hero, "ㅅㅅ"))
     }
+
+    @Test
+    fun `win probability request is null when a final ban is not among that team's five picks`() {
+        val state = DraftState(
+            allyPrebans = listOf("c1001", "c1002"),
+            enemyPrebans = listOf("c1003", "c1004"),
+            allyPicks = listOf("c2001", "c2002", "c2003", "c2004", "c2005"),
+            enemyPicks = listOf("c3001", "c3002", "c3003", "c3004", "c3005"),
+            allyFinalBan = "c3001",
+            enemyFinalBan = "c9999", // not in allyPicks — must not silently drop c2005
+        )
+        assertNull(DraftRequestBuilder.buildWinProbabilityRequest(state))
+
+        val valid = state.copy(enemyFinalBan = "c2005")
+        val req = DraftRequestBuilder.buildWinProbabilityRequest(valid)
+        assertNotNull(req)
+        assertEquals(listOf("c2001", "c2002", "c2003", "c2004"), req!!.allyTeam)
+        assertEquals(listOf("c3002", "c3003", "c3004", "c3005"), req.enemyTeam)
+    }
 }

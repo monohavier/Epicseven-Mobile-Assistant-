@@ -20,6 +20,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -129,6 +131,9 @@ class EpicCoachControllerTest {
         @Volatile var onRecommend: (callIndex: Int) -> Unit = {}
         @Volatile var onIcon: (callIndex: Int) -> Unit = {}
 
+        /** When on, the site vouches for whatever token it is shown, and answers a mail login with one. */
+        @Volatile var acceptsLogin: Boolean = false
+
         val client: OkHttpClient = OkHttpClient.Builder()
             .apply { if (inline) dispatcher(Dispatcher(InlineExecutor())) }
             .addInterceptor { chain -> answer(chain.request()) }
@@ -169,8 +174,16 @@ class EpicCoachControllerTest {
                     )
                 }
 
+                path.endsWith("/api/auth/email/login") -> ok(
+                    req, "application/json",
+                    (if (acceptsLogin) """{"session_token":"tok-mail","user":{"email":"a@x","name":"A"}}""" else "{}").toByteArray(),
+                )
+
                 path.endsWith("/api/me") -> {
                     meCalls.incrementAndGet()
+                    if (acceptsLogin) {
+                        return ok(req, "application/json", """{"email":"a@x","name":"A"}""".toByteArray())
+                    }
                     Response.Builder()
                         .request(req)
                         .protocol(Protocol.HTTP_1_1)
@@ -204,12 +217,14 @@ class EpicCoachControllerTest {
         var pooledDecoder: ((ByteArray, ReusableFrameBuffers) -> DecodedFrame?)? = null
         var densityChangeHandled = true
         var nativeDisplay = DisplayConfigSpec(2400, 1080, 420)
+        var onCaptureCall: (suspend () -> Unit)? = null
+        var onBoundedCall: (suspend (String) -> Unit)? = null
 
         /** What reached a scope's handler: a test fails when anything does. */
         val uncaught = CopyOnWriteArrayList<Throwable>()
     }
 
-    private class Harness(val world: World, appScope: CoroutineScope, ioDispatcher: CoroutineDispatcher) {
+    private class Harness(val world: World, val appScope: CoroutineScope, ioDispatcher: CoroutineDispatcher) {
         /** Names of the privileged calls made through the time-limited path, in order. */
         val boundedCalls = CopyOnWriteArrayList<String>()
         val serviceState = MutableStateFlow<PrivilegedServiceState>(PrivilegedServiceState.Connected)
@@ -231,9 +246,13 @@ class EpicCoachControllerTest {
             }
             every { servicePort.serviceOrNull() } returns service
             every { servicePort.serviceState } returns serviceState
-            coEvery { servicePort.callOrRestart<Any?>(any(), any(), any(), any()) } answers {
+            coEvery { servicePort.callOrRestart<Any?>(any(), any(), any(), any()) } coAnswers {
                 val name = arg<String>(1)
                 boundedCalls += name
+                // As the host's bounded path: a caller that was cancelled gets no answer, so its block is not run
+                currentCoroutineContext().ensureActive()
+                if (name == "captureFrameJpeg") world.onCaptureCall?.invoke()
+                world.onBoundedCall?.invoke(name)
                 if (name in world.stuckCalls) throw RemoteCallStuckException(name, null)
                 arg<(RemoteService) -> Any?>(3)(service)
             }
@@ -986,6 +1005,49 @@ class EpicCoachControllerTest {
     }
 
     @Test
+    fun `a registration that was under way when the screens were cleared does not bring them back`() = runTest {
+        var shown = firstPickTaken()
+        val (h, world) = runningWithScreen { shown }
+        // The registration captures and decodes its frame; the user presses "clear" while it does
+        world.frameDecoder = { bytes ->
+            world.frameDecoder = { shown }
+            h.controller.clearDraftScreens()
+            shown
+        }
+        h.controller.registerDraftScreen()
+        // Only the registration's own work: the capture loop keeps scheduling ticks while the helper runs
+        testScheduler.runCurrent()
+
+        assertEquals("the screens cleared stay cleared", 0, h.controller.uiState.value.screenTemplates)
+        assertTrue("and so do the learned columns", world.store.registeredColumns.isEmpty())
+        assertTrue(world.store.screenTemplates.isEmpty())
+    }
+
+    @Test
+    fun `a registration that was under way when the helper stopped does not register a screen`() = runTest {
+        var shown = firstPickTaken()
+        val (h, world) = runningWithScreen { shown }
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        world.frameDecoder = { shown }
+        world.onCaptureCall = {
+            world.onCaptureCall = null
+            gate.await()
+        }
+        h.controller.registerDraftScreen()
+        testScheduler.runCurrent()
+
+        // While the registration is suspended in captureFrameJpeg, the helper stops to completion
+        h.controller.stopAndRestore720p()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(h.controller.uiState.value.running)
+        assertEquals(0, h.controller.uiState.value.screenTemplates)
+        assertTrue(world.store.screenTemplates.isEmpty())
+        assertTrue(world.store.registeredColumns.isEmpty())
+    }
+
+    @Test
     fun `once the columns are known, the last picks are read with no screen registered`() = runTest {
         var shown = firstPickTaken()
         val (h, world) = runningWithScreen { shown }
@@ -1129,5 +1191,300 @@ class EpicCoachControllerTest {
         h.controller.newMatch()
 
         assertTrue(h.controller.uiState.value.draftState.unknownPicks.isEmpty())
+    }
+
+    @Test
+    fun `a pick the user cleared stays cleared, until they hand the slot back with auto restore`() = runTest {
+        var shown = firstPickTaken()
+        val (h, _) = runningWithScreen { shown }
+        val ally0 = SlotRef(DraftSlotKind.ALLY_PICK, 0)
+        repeat(2) { nextTick() }
+        assertEquals(setOf(ally0), h.controller.uiState.value.draftState.unknownPicks)
+
+        // The user says this row is no pick: cleared by hand, which locks the empty slot
+        h.controller.setSlotManually(ally0, null)
+        testScheduler.runCurrent()
+        assertTrue(h.controller.uiState.value.draftState.unknownPicks.isEmpty())
+        assertTrue(ally0 in h.controller.uiState.value.draftState.lockedSlots)
+
+        // The screen keeps showing its card there: a slot cleared by hand is not re-noted
+        repeat(4) { nextTick() }
+        assertTrue("a slot cleared by hand is not filled by the screen", h.controller.uiState.value.draftState.unknownPicks.isEmpty())
+
+        // The card flickers — a frame of animation, or the row hidden for a moment — and is back: still not re-noted
+        shown = draftFrame(960, 540, List(5) { RowState.EMPTY }, List(5) { RowState.EMPTY })
+        nextTick()
+        shown = firstPickTaken()
+        repeat(3) { nextTick() }
+        assertTrue(
+            "a slot cleared by hand is not filled by the screen after a flicker",
+            h.controller.uiState.value.draftState.unknownPicks.isEmpty(),
+        )
+
+        // The user hands the slot back ("자동 복귀"): the card is noted again
+        h.controller.clearSlotLock(ally0)
+        repeat(2) { nextTick() }
+        assertEquals(setOf(ally0), h.controller.uiState.value.draftState.unknownPicks)
+    }
+
+    @Test
+    fun `screens and learned columns reload after restart when host downscales 2400x1080 captures to 1280x576`() = runTest {
+        // Real phone: virtual display is 2400x1080, while RemoteServiceImpl.captureFrameJpeg caps long edge at 1280 -> 1280x576
+        val capW = 1280
+        val capH = 576
+        val allyLeft = DraftGeometry.expectedAllyInnerLeft(capW, capH) + 0.28f * capH
+        val enemyRight = capW - 0.60f * capH
+        fun unseen(ally: List<RowState>, enemy: List<RowState>) =
+            draftFrame(capW, capH, ally, enemy, allyInnerLeft = allyLeft, enemyInnerRight = enemyRight)
+        val frame = unseen(listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY), List(5) { RowState.EMPTY })
+        val world = cachedIcons().apply {
+            nativeDisplay = DisplayConfigSpec(2400, 1080, 420)
+            capturedJpeg = byteArrayOf(1)
+            pooledDecoder = { _, _ -> frame }
+            frameDecoder = { frame }
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+
+        // Register while running -> saved under captured size 1280x576
+        h.controller.registerDraftScreen()
+        testScheduler.runCurrent()
+        assertNotNull(world.store.screenTemplates["1280x576"])
+        assertNotNull(world.store.registeredColumns["1280x576"])
+
+        // Stop and start a fresh session on the same 2400x1080 display: must immediately reload 1280x576 screens & columns
+        h.controller.stopAndRestore720p()
+        h.controller.newMatch()
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+        assertEquals(1, h.controller.uiState.value.screenTemplates)
+
+        repeat(2) { nextTick() }
+        assertTrue(h.controller.uiState.value.onDraftScreen)
+        assertEquals(setOf(SlotRef(DraftSlotKind.ALLY_PICK, 0)), h.controller.uiState.value.draftState.unknownPicks)
+    }
+
+    @Test
+    fun `screens and columns saved under an arbitrary captured size are lazily loaded on the first frame`() = runTest {
+        // Captured frames arrive at 960x540 even though nativeDisplay is 2400x1080
+        val capW = 960
+        val capH = 540
+        val allyLeft = DraftGeometry.expectedAllyInnerLeft(capW, capH) + 0.28f * capH
+        val enemyRight = capW - 0.56f * capH
+        val frame = draftFrame(
+            capW, capH,
+            ally = listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+            enemy = List(5) { RowState.EMPTY },
+            allyInnerLeft = allyLeft,
+            enemyInnerRight = enemyRight,
+        )
+        val world = cachedIcons().apply {
+            nativeDisplay = DisplayConfigSpec(2400, 1080, 420)
+            capturedJpeg = byteArrayOf(1)
+            pooledDecoder = { _, _ -> frame }
+            frameDecoder = { frame }
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+        h.controller.registerDraftScreen()
+        testScheduler.runCurrent()
+        assertNotNull(world.store.registeredColumns["960x540"])
+
+        h.controller.stopAndRestore720p()
+        h.controller.newMatch()
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+        // First two ticks lazily load 960x540 from disk and read the off-model pick
+        repeat(2) { nextTick() }
+        assertEquals(1, h.controller.uiState.value.screenTemplates)
+        assertTrue(h.controller.uiState.value.onDraftScreen)
+        assertEquals(setOf(SlotRef(DraftSlotKind.ALLY_PICK, 0)), h.controller.uiState.value.draftState.unknownPicks)
+    }
+
+    @Test
+    fun `newMatch while a recommendation is queued never leaves loadingRecommend stuck`() = runTest {
+        val world = World()
+        val h = harness(world)
+        h.controller.setSlotManually(SlotRef(DraftSlotKind.ALLY_PICK, 0), "c1001")
+        // Call newMatch before the launched recommendation coroutine has run on the scheduler
+        h.controller.newMatch()
+        advanceUntilIdle()
+
+        assertFalse(h.controller.uiState.value.loadingRecommend)
+        assertTrue(h.controller.uiState.value.recommendations.isEmpty())
+    }
+
+    @Test
+    fun `logout asks for the site's token to be cleared and the request is dropped once the site has done it`() = runTest {
+        val (h, world) = runningWithScreen { firstPickTaken() }
+        nextTick()
+        assertFalse(h.controller.uiState.value.draftState.unknownPicks.isEmpty())
+
+        // Refresh button with unknown picks gives an actionable hint instead of a silent no-op
+        h.controller.requestRecommendationNow()
+        assertTrue(h.controller.uiState.value.statusMessage.orEmpty().contains("미입력 픽"))
+
+        // Nothing to forget while logged out as it is
+        h.controller.logout()
+        assertFalse(h.controller.uiState.value.settings.clearSiteTokenOnOpen)
+
+        world.web.acceptsLogin = true
+
+        // A session is logged out of: the site is to forget its token the next time it is opened
+        h.controller.loginWithEmail("a@x", "secret")
+        testScheduler.runCurrent()
+        assertTrue(h.controller.uiState.value.settings.isLoggedIn)
+        h.controller.logout()
+        assertFalse(h.controller.uiState.value.settings.isLoggedIn)
+        assertTrue(h.controller.uiState.value.settings.clearSiteTokenOnOpen)
+        testScheduler.runCurrent()
+        assertTrue("kept for a restart", world.store.current.clearSiteTokenOnOpen)
+
+        // The site has done it: nothing is owed any more, now or after a restart
+        h.controller.markWebViewTokenCleared()
+        assertFalse(h.controller.uiState.value.settings.clearSiteTokenOnOpen)
+        testScheduler.runCurrent()
+        assertFalse(world.store.current.clearSiteTokenOnOpen)
+    }
+
+    @Test
+    fun `editing a completed draft clears stale win probability when the draft is no longer complete`() = runTest {
+        val h = harness(World())
+        // Fill a full valid draft so winProbability is fetched
+        h.controller.setSlotManually(SlotRef(DraftSlotKind.ALLY_PREBAN, 0), "c1001")
+        h.controller.setSlotManually(SlotRef(DraftSlotKind.ALLY_PREBAN, 1), "c1002")
+        h.controller.setSlotManually(SlotRef(DraftSlotKind.ENEMY_PREBAN, 0), "c1003")
+        h.controller.setSlotManually(SlotRef(DraftSlotKind.ENEMY_PREBAN, 1), "c1004")
+        for (i in 0 until 5) {
+            h.controller.setSlotManually(SlotRef(DraftSlotKind.ALLY_PICK, i), "c200$i")
+            h.controller.setSlotManually(SlotRef(DraftSlotKind.ENEMY_PICK, i), "c300$i")
+        }
+        h.controller.setSlotManually(SlotRef(DraftSlotKind.ALLY_FINAL_BAN, 0), "c3000")
+        h.controller.setSlotManually(SlotRef(DraftSlotKind.ENEMY_FINAL_BAN, 0), "c2000")
+        advanceUntilIdle()
+        assertNotNull(h.controller.uiState.value.winProbability)
+
+        // Clearing one pick makes the draft incomplete -> old winProbability must vanish immediately
+        h.controller.setSlotManually(SlotRef(DraftSlotKind.ALLY_PICK, 4), null)
+        assertNull(h.controller.uiState.value.winProbability)
+    }
+
+    @Test
+    fun `if the privileged service disconnects mid-start, start rolls back instead of marking running`() = runTest {
+        val world = World().apply { gameInstalled = true }
+        val h = harness(world)
+        every { h.service.isAppOnVirtualDisplay(any()) } answers {
+            // Simulate service disconnect right as startNative finishes moving the game
+            h.serviceState.value = PrivilegedServiceState.Disconnected
+            true
+        }
+        h.controller.start(isTasksBusy = false)
+        advanceUntilIdle()
+
+        assertFalse(h.controller.uiState.value.running)
+        assertFalse(h.controller.uiState.value.switchingDisplay)
+        assertNull(h.controller.uiState.value.activeResolution)
+        assertNotNull(h.controller.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun `the logout owed to the site outlives the app, and a login made meanwhile does not cancel it`() = runTest {
+        val world = World().apply {
+            web.acceptsLogin = true
+            store.current = EpicCoachSettings(sessionToken = "tok-1", userLabel = "a@x")
+        }
+        val first = harness(world)
+        advanceUntilIdle()
+        assertTrue(first.controller.uiState.value.settings.isLoggedIn)
+        assertFalse("nothing is owed before a logout", first.controller.uiState.value.settings.clearSiteTokenOnOpen)
+
+        // Logged out: the token stays in the site's own storage, which is to be cleared before any is read there
+        first.controller.logout()
+        advanceUntilIdle()
+        assertTrue(world.store.current.clearSiteTokenOnOpen)
+
+        // Logged in again by mail before the site was ever opened: the old session is still to be forgotten there
+        first.controller.loginWithEmail("a@x", "secret")
+        advanceUntilIdle()
+        assertTrue(first.controller.uiState.value.settings.isLoggedIn)
+        assertEquals("tok-mail", world.store.current.sessionToken)
+        assertTrue(world.store.current.clearSiteTokenOnOpen)
+
+        // The app is killed and started again: what the next start loads still asks for it
+        val again = harness(world)
+        advanceUntilIdle()
+        assertTrue(again.controller.uiState.value.settings.clearSiteTokenOnOpen)
+        assertEquals("tok-mail", again.controller.uiState.value.settings.sessionToken)
+    }
+
+    @Test
+    fun `a start cancelled while the display is being switched still puts the display back`() = runTest {
+        val world = World().apply { gameInstalled = true }
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        world.onBoundedCall = { name ->
+            if (name == "moveAppToVirtualDisplay") {
+                world.onBoundedCall = null
+                gate.await()
+            }
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+        assertTrue("the start is under way", h.controller.switching)
+
+        // The scope the controller lives in goes away mid-start
+        h.appScope.cancel()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(h.controller.running)
+        assertFalse(h.controller.switching)
+        verify(exactly = 1) { h.service.setVirtualDisplayResolution(1280, 720, 240) }
+        verify(exactly = 2) { h.service.startVirtualDisplay() }
+    }
+
+    @Test
+    fun `stopping waits for a frame that is being decoded, and nothing of that frame is written after the stop`() {
+        val decoding = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val taken = draftFrame(
+            960, 540,
+            ally = listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+            enemy = List(5) { RowState.EMPTY },
+        )
+        val world = cachedIcons().apply {
+            nativeDisplay = DisplayConfigSpec(960, 540, 420)
+            capturedJpeg = byteArrayOf(1)
+            // A decode that takes as long as the test likes: it is plain work, not a suspension, so it cannot be cancelled
+            pooledDecoder = { _, _ ->
+                decoding.countDown()
+                release.await(15, TimeUnit.SECONDS)
+                taken
+            }
+        }
+        val h = Harness(world, newScope(Dispatchers.IO, world), Dispatchers.IO)
+        h.controller.start(isTasksBusy = false)
+        awaitUntil("the capture tick to be decoding") { decoding.count == 0L }
+
+        h.controller.stop()
+        // The display is put back at once; the session itself waits for the tick that holds a pooled buffer
+        awaitUntil("the 720p restore", state = { h.boundedCalls.toString() }) {
+            h.boundedCalls.count { it == "setVirtualDisplayResolution" } >= 2 &&
+                h.boundedCalls.count { it == "startVirtualDisplay" } >= 2
+        }
+        awaitUntil("running to be cleared") { !h.controller.running }
+        Thread.sleep(200)
+        assertTrue("the stop waits for the frame being decoded", h.controller.switching)
+
+        release.countDown()
+        awaitUntil("the stop to finish", state = { "switching=${h.controller.switching} uncaught=${world.uncaught}" }) {
+            !h.controller.switching
+        }
+        assertFalse(h.controller.isActive)
+        assertTrue(h.controller.uiState.value.draftState.unknownPicks.isEmpty())
+        assertEquals(0, h.controller.uiState.value.emptySlotsSeen)
+        assertTrue("nothing should reach the scope's handler: ${world.uncaught}", world.uncaught.isEmpty())
     }
 }

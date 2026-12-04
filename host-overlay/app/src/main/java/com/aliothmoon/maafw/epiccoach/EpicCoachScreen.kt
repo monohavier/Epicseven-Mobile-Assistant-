@@ -101,7 +101,7 @@ fun EpicCoachScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (state.running) {
+            if (state.running || (state.switchingDisplay && state.activeResolution != null)) {
                 Button(
                     onClick = { controller.stop() },
                     enabled = !state.switchingDisplay,
@@ -188,6 +188,8 @@ fun EpicCoachScreen(
                 val agreed = state.screenMatchRatio?.let { " (일치 ${Math.round(it * 100)}%)" }.orEmpty()
                 val slots = if (state.emptySlotsSeen > 0) " · 빈 칸 ${state.emptySlotsSeen}개" else ""
                 val gateText = when {
+                    !state.settings.autoRecognizeEnabled ->
+                        "픽 칸 자동 인식 끔 — 칸을 탭해 직접 입력해 주세요"
                     state.screenTemplates == 0 && state.onDraftScreen ->
                         "빈 칸·카드 줄의 모양으로 판별한 드래프트 화면$slots — 열 자리가 안 잡히는 비율이면 카메라 단추로 등록해 주세요"
                     state.screenTemplates == 0 -> "드래프트 화면이 아님$slots — 읽지 않습니다. 드래프트 화면인데 이렇게 나오면 카메라 단추로 등록해 주세요"
@@ -267,6 +269,7 @@ fun EpicCoachScreen(
                                     heroByCode = state.heroByCode,
                                     iconFileProvider = controller::heroIconFile,
                                     sizeDp = 36,
+                                    iconVersion = state.indexedHeroCount,
                                     onClick = { editingSlot = ref },
                                 )
                             }
@@ -281,6 +284,7 @@ fun EpicCoachScreen(
                                     heroByCode = state.heroByCode,
                                     iconFileProvider = controller::heroIconFile,
                                     sizeDp = 36,
+                                    iconVersion = state.indexedHeroCount,
                                     onClick = { editingSlot = ref },
                                 )
                             }
@@ -297,6 +301,7 @@ fun EpicCoachScreen(
                         draftState = state.draftState,
                         heroByCode = state.heroByCode,
                         iconFileProvider = controller::heroIconFile,
+                        iconVersion = state.indexedHeroCount,
                         onSlotClick = { editingSlot = it },
                     )
 
@@ -309,6 +314,7 @@ fun EpicCoachScreen(
                         draftState = state.draftState,
                         heroByCode = state.heroByCode,
                         iconFileProvider = controller::heroIconFile,
+                        iconVersion = state.indexedHeroCount,
                         onSlotClick = { editingSlot = it },
                     )
 
@@ -330,6 +336,7 @@ fun EpicCoachScreen(
                                     heroByCode = state.heroByCode,
                                     iconFileProvider = controller::heroIconFile,
                                     sizeDp = 36,
+                                    iconVersion = state.indexedHeroCount,
                                     onClick = { editingSlot = ref },
                                 )
                             }
@@ -343,6 +350,7 @@ fun EpicCoachScreen(
                                     heroByCode = state.heroByCode,
                                     iconFileProvider = controller::heroIconFile,
                                     sizeDp = 36,
+                                    iconVersion = state.indexedHeroCount,
                                     onClick = { editingSlot = ref },
                                 )
                             }
@@ -452,6 +460,7 @@ fun EpicCoachScreen(
                                         displayName = name,
                                         iconFileProvider = controller::heroIconFile,
                                         size = 42.dp,
+                                        iconVersion = state.indexedHeroCount,
                                     )
                                     Spacer(Modifier.height(3.dp))
                                     Text(
@@ -490,6 +499,8 @@ fun EpicCoachScreen(
     if (showWebView) {
         EpicCoachWebViewDialog(
             savedSessionToken = state.settings.sessionToken,
+            clearExistingSiteToken = state.settings.clearSiteTokenOnOpen,
+            onSiteTokenCleared = { controller.markWebViewTokenCleared() },
             onTokenSynced = { token -> controller.applySessionToken(token) },
             onDismiss = { showWebView = false },
         )
@@ -512,6 +523,7 @@ fun EpicCoachScreen(
             onSelectHero = { code -> controller.setSlotManually(slot, code) },
             onUnlockSlot = { controller.clearSlotLock(slot) },
             onDismiss = { editingSlot = null },
+            iconVersion = state.indexedHeroCount,
         )
     }
 }
@@ -525,6 +537,7 @@ private fun SlotRow(
     draftState: DraftState,
     heroByCode: Map<String, HeroInfo>,
     iconFileProvider: (String) -> File,
+    iconVersion: Int,
     onSlotClick: (SlotRef) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -553,6 +566,7 @@ private fun SlotRow(
                         heroByCode = heroByCode,
                         iconFileProvider = iconFileProvider,
                         sizeDp = 44,
+                        iconVersion = iconVersion,
                         onClick = { onSlotClick(ref) },
                     )
                     Text(
@@ -582,6 +596,7 @@ private fun SlotChip(
     sizeDp: Int,
     onClick: () -> Unit,
     unknown: Boolean = false,
+    iconVersion: Int = 0,
 ) {
     val name = code?.let { heroByCode[it.lowercase()]?.displayName ?: it }.orEmpty()
     Box(
@@ -603,6 +618,7 @@ private fun SlotChip(
             displayName = name,
             iconFileProvider = iconFileProvider,
             size = sizeDp.dp,
+            iconVersion = iconVersion,
         )
         if (locked) {
             Icon(

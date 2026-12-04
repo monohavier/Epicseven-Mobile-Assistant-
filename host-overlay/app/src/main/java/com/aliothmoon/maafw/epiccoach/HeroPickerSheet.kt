@@ -35,9 +35,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,17 +62,17 @@ internal fun HeroAvatar(
     iconFileProvider: (String) -> File,
     size: Dp,
     modifier: Modifier = Modifier,
+    iconVersion: Int = 0,
 ) {
     val cleanCode = code?.trim()?.lowercase().orEmpty()
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = cleanCode) {
-        value = if (cleanCode.isEmpty()) {
-            null
-        } else {
-            withContext(Dispatchers.IO) {
-                val file = iconFileProvider(cleanCode)
-                if (!file.isFile) return@withContext null
-                runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull()
-            }
+    var bitmap by remember(cleanCode) { mutableStateOf<ImageBitmap?>(null) }
+    // Re-check disk when background icon indexing advances, without flickering bitmaps already loaded
+    LaunchedEffect(cleanCode, iconVersion) {
+        if (cleanCode.isEmpty() || bitmap != null) return@LaunchedEffect
+        bitmap = withContext(Dispatchers.IO) {
+            val file = iconFileProvider(cleanCode)
+            if (!file.isFile) return@withContext null
+            runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull()
         }
     }
 
@@ -112,6 +112,7 @@ internal fun HeroPickerSheet(
     onSelectHero: (String?) -> Unit,
     onUnlockSlot: () -> Unit,
     onDismiss: () -> Unit,
+    iconVersion: Int = 0,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
@@ -216,6 +217,7 @@ internal fun HeroPickerSheet(
                                 displayName = hero.displayName,
                                 iconFileProvider = iconFileProvider,
                                 size = 48.dp,
+                                iconVersion = iconVersion,
                             )
                             Spacer(Modifier.height(3.dp))
                             Text(

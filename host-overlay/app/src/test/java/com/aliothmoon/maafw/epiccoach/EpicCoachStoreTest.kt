@@ -15,6 +15,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 class EpicCoachStoreTest {
 
@@ -202,5 +203,54 @@ class EpicCoachStoreTest {
 
         assertNull(store.readRegisteredColumns(2400, 1080))
         assertNull(store.readScreenTemplates(2400, 1080))
+    }
+
+    @Test
+    fun `the logout owed to the site is kept with the settings, and is off to begin with`() {
+        val (store, _) = newStore()
+        assertFalse(store.loadSettings().clearSiteTokenOnOpen)
+
+        store.saveSettings(EpicCoachSettings(sessionToken = "", clearSiteTokenOnOpen = true))
+        assertTrue(store.loadSettings().clearSiteTokenOnOpen)
+        store.saveSettings(store.loadSettings().copy(clearSiteTokenOnOpen = false))
+        assertFalse(store.loadSettings().clearSiteTokenOnOpen)
+    }
+
+    @Test
+    fun `a write that cannot be finished leaves no temporary file behind`() {
+        val (store, _) = newStore()
+        // The target exists and is a directory with something in it: no file can be renamed onto it
+        val blocked = store.iconFile("blocked")
+        blocked.mkdirs()
+        File(blocked, "x").writeText("x")
+
+        store.writeIconBytes("blocked", byteArrayOf(1, 2, 3))
+
+        val icons = blocked.parentFile!!
+        assertEquals("only the directory itself is there: ${icons.listFiles()?.map { it.name }}", listOf("blocked.png"), icons.listFiles()?.map { it.name })
+    }
+
+    @Test
+    fun `writes of the same file from several threads leave whole files and no temporary ones`() {
+        val (store, _) = newStore()
+        val big = ByteArray(100_000) { 'A'.code.toByte() }
+        val small = ByteArray(1_000) { 'B'.code.toByte() }
+        // Two threads give the same icon different contents; two write icons of their own
+        val writers = listOf("shared" to big, "shared" to small, "own1" to big, "own2" to small).map { (code, bytes) ->
+            Thread { repeat(150) { store.writeIconBytes(code, bytes) } }
+        }
+        writers.forEach { it.start() }
+        writers.forEach { it.join(TimeUnit.SECONDS.toMillis(60)) }
+        assertTrue(writers.none { it.isAlive })
+
+        val shared = store.readIconBytes("shared")
+        assertTrue(
+            "the shared icon is one of the two, whole: ${shared?.size} bytes",
+            java.util.Arrays.equals(big, shared) || java.util.Arrays.equals(small, shared),
+        )
+        assertTrue(java.util.Arrays.equals(big, store.readIconBytes("own1")))
+        assertTrue(java.util.Arrays.equals(small, store.readIconBytes("own2")))
+        val icons = store.iconFile("shared").parentFile!!
+        assertEquals("no temporary file is left: ${icons.listFiles()?.map { it.name }}", 3, icons.listFiles()?.size)
     }
 }

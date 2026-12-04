@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -148,7 +149,7 @@ internal fun EpicCoachOptionsSheet(
                         modifier = Modifier.weight(1f),
                     ) {
                         if (state.loggingIn) {
-                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.height(18.dp))
+                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                         } else {
                             Text("이메일로 로그인")
                         }
@@ -329,7 +330,7 @@ internal fun EpicCoachOptionsSheet(
             val agreed = state.screenMatchRatio?.let { "${Math.round(it * 100)}%" } ?: "측정 전"
             Text(
                 text = if (state.screenTemplates == 0) {
-                    "등록한 화면 없음 · 마지막 프레임의 빈 칸 ${state.emptySlotsSeen}개 (둘 이상이어야 읽습니다)"
+                    "등록한 화면 없음 · 마지막 프레임의 빈 칸 ${state.emptySlotsSeen}개 (빈 칸이 둘 이상이거나 열이 잡힌 드래프트 화면을 읽습니다)"
                 } else {
                     "등록한 화면 ${state.screenTemplates}개 · 마지막 일치율 $agreed · 빈 칸 ${state.emptySlotsSeen}개"
                 },
@@ -348,7 +349,7 @@ internal fun EpicCoachOptionsSheet(
                 }
                 OutlinedButton(
                     onClick = { controller.clearDraftScreens() },
-                    enabled = state.screenTemplates > 0,
+                    enabled = state.screenTemplates > 0 || !state.running,
                 ) {
                     Text("지우기")
                 }

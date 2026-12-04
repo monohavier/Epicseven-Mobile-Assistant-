@@ -83,11 +83,17 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
     data class Column(val left: Int, val right: Int, val votes: Int) {
         /** The edge the column is known by: the left one of the ally column, the right one of the enemy column. */
         fun edge(ally: Boolean): Int = if (ally) left else right
+
+        /** Whether this column can be on a frame of [width]: inside it, with something in it. */
+        fun fits(width: Int): Boolean = left >= 0 && right >= left && right < width
     }
 
     /** The columns found on earlier frames of one size. */
     data class Columns(val ally: Column? = null, val enemy: Column? = null) {
         val isEmpty: Boolean get() = ally == null && enemy == null
+
+        /** These columns as far as they fit a frame of [width]; one that does not is left out. */
+        fun fitting(width: Int): Columns = Columns(ally?.takeIf { it.fits(width) }, enemy?.takeIf { it.fits(width) })
 
         fun encode(): ByteArray {
             val bytes = ByteArrayOutputStream()
@@ -105,6 +111,10 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
             private const val MAGIC = 0x50434F4C // "PCOL"
             private const val VERSION = 1
 
+            /** Past these a stored edge or vote count cannot be a column that was found on a screen. */
+            private const val MAX_EDGE = 20_000
+            private const val MAX_VOTES = 64
+
             private fun writeColumn(out: DataOutputStream, column: Column?) {
                 if (column == null) {
                     out.writeBoolean(false)
@@ -121,7 +131,8 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
                 val left = input.readInt()
                 val right = input.readInt()
                 val votes = input.readInt()
-                if (left < 0 || right < left || votes < 0) error("invalid column")
+                // A frame no phone has (20,000 px wide) and more rows than a draft has are damaged bytes, not a column
+                if (left < 0 || right < left || right > MAX_EDGE || votes !in 0..MAX_VOTES) error("invalid column")
                 return Column(left, right, votes)
             }
 
@@ -179,14 +190,16 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
     }
 
     fun read(pixels: IntArray, width: Int, height: Int, known: Columns = Columns.NONE): Reading {
-        val rows = layout.rows
+        val rows = layout.rows.coerceAtLeast(0)
         val allyFilled = BooleanArray(rows)
         val enemyFilled = BooleanArray(rows)
         val allyEmpty = BooleanArray(rows)
         val enemyEmpty = BooleanArray(rows)
-        if (width <= 0 || height <= 0 || pixels.size < width * height) {
+        if (rows == 0 || width <= 0 || height <= 0 || pixels.size.toLong() < width.toLong() * height.toLong()) {
             return Reading(rows, null, null, false, false, allyFilled, enemyFilled, allyEmpty, enemyEmpty, 0)
         }
+        // A remembered column is pixels of a frame; one that lies outside this frame is nothing to read by
+        val known = known.fitting(width)
         val h = height.toFloat()
         val edgeTolPx = (EDGE_TOLERANCE * h).roundToInt()
         // Where a column was found before on a frame of this size stands in for the layout's guess at it, and the
@@ -230,7 +243,7 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
             val d = top - min(r, min(g, b))
             if (top < VIVID_VALUE || d * 100 < top * VIVID_SATURATION_PERCENT) return false
             return if (rule == ALLY) {
-                // blue to cyan, hue 170..260: blue on top, red not far above green
+                // blue to cyan, hue 180..260: blue on top, red not far above green
                 b == top && (r - g) * 3 <= d
             } else {
                 // red, hue -30..40: red on top, green about level with blue
@@ -247,7 +260,9 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
      * with the black gap beside it at one place; a side with no such rows is null.
      */
     fun locateColumns(pixels: IntArray, width: Int, height: Int): Columns {
-        if (width <= 0 || height <= 0 || pixels.size < width * height) return Columns.NONE
+        if (layout.rows <= 0 || width <= 0 || height <= 0 || pixels.size.toLong() < width.toLong() * height.toLong()) {
+            return Columns.NONE
+        }
         val h = height.toFloat()
         // Keep each side within its half of a narrow screen, while reaching far enough in on wide ones
         val reach = min((width * 0.55f).roundToInt(), (FREE_SEARCH_REACH * h).roundToInt()).coerceIn(1, width)
@@ -338,7 +353,7 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
         filled: BooleanArray,
         empty: BooleanArray,
     ): Int {
-        if (column == null || column.right < column.left) return 0
+        if (column == null || !column.fits(width)) return 0
         val extra = (CARD_EXTRA * height).roundToInt()
         val columnWidth = column.right + 1 - column.left
         // The gap of a block is looked for over the outer 60% of the column: its inner side neighbours the ring
@@ -380,16 +395,18 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
 
     /** The most rows in a row of the clipped rectangle in which [GAP_ROW_BLACK_SHARE] of its columns are black. */
     private fun blackRun(pixels: IntArray, width: Int, height: Int, x0: Int, x1: Int, y0: Int, y1: Int): Int {
+        val left = x0.coerceAtLeast(0)
+        val right = min(x1, width)
         val top = y0.coerceAtLeast(0)
         val bottom = min(y1, height)
-        if (x1 <= x0 || bottom <= top) return 0
-        val needed = ceil((x1 - x0) * GAP_ROW_BLACK_SHARE)
+        if (right <= left || bottom <= top) return 0
+        val needed = ceil((right - left) * GAP_ROW_BLACK_SHARE)
         var best = 0
         var run = 0
         for (y in top until bottom) {
             var dark = 0
             val base = y * width
-            for (x in x0 until x1) {
+            for (x in left until right) {
                 if (isBlack(pixels[base + x])) dark++
             }
             if (dark >= needed) {
@@ -420,7 +437,7 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
                 if (test(pixels[base + x])) hits++
             }
         }
-        return hits.toFloat() / ((x1 - x0) * (y1 - y0))
+        return hits.toFloat() / ((x1 - x0).toFloat() * (y1 - y0).toFloat())
     }
 
     /** Black, and everything as dark: below a ninth of the range. */

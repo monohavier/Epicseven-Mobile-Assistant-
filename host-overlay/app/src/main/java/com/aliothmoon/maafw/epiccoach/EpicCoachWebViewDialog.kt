@@ -29,8 +29,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -52,21 +54,40 @@ private const val EPICCOACH_HOST = "epic7coach.com"
 /** How often the site's storage is read for its session token while the dialog is open. */
 private const val TOKEN_POLL_MS = 500L
 
-private fun isOfficialSite(url: String): Boolean = Uri.parse(url).host == EPICCOACH_HOST
+private fun isOfficialSite(url: String): Boolean {
+    val uri = Uri.parse(url)
+    return uri.scheme.equals("https", ignoreCase = true) && uri.host.equals(EPICCOACH_HOST, ignoreCase = true)
+}
 
 /** Google answers an embedded browser with a page whose address says so; that is the one case worth a notice. */
 private fun googleRefusesEmbedded(url: String): Boolean = "disallowed_useragent" in url
 
-private fun isGoogleAccountPage(url: String): Boolean = Uri.parse(url).host?.endsWith("accounts.google.com") == true
+private fun isGoogleAccountPage(url: String): Boolean {
+    val host = Uri.parse(url).host?.lowercase() ?: return false
+    return host == "accounts.google.com" || host.endsWith(".accounts.google.com")
+}
+
+/**
+ * Whether the address of a page of the site carries what a login elsewhere sent it back: the site finishes that login
+ * on this page, by its own account of its storage.
+ */
+private fun carriesLogin(url: String): Boolean {
+    val query = Uri.parse(url)
+    return query.getQueryParameter("auth_code") != null || query.getQueryParameter("session_token") != null
+}
 
 /**
  * In-app WebView opening the official Epic7Coach web app so the user can log in there and set up the hero roster,
  * preban presets and Patreon tier. The site keeps its session token in its own localStorage under
  * [WebViewTokenBridge.STORAGE_KEY]; this dialog hands that token to [onTokenSynced] and, the other way round, gives
- * the site ours when it has none.
+ * the site ours when it has none. Which reads of the site's storage are worth handing over is [SiteTokenSync]'s to
+ * say: a login made on the site while it is open, and no token that was there before.
  *
  * The token is read while the dialog is open, not on the way out: the site writes it without a page load, and the
  * WebView is destroyed the moment the dialog closes, which would swallow a read asked for at that point.
+ *
+ * When the app was logged out of, [clearExistingSiteToken] has the site's stored token removed before anything is
+ * read, and [onSiteTokenCleared] says so once it is.
  *
  * Google OAuth inside embedded WebViews can be blocked by Google's `disallowed_useragent` policy. This dialog does not
  * disguise itself; it notices the refusal and points to email login or to a browser plus the token field.
@@ -75,31 +96,74 @@ private fun isGoogleAccountPage(url: String): Boolean = Uri.parse(url).host?.end
 @Composable
 internal fun EpicCoachWebViewDialog(
     savedSessionToken: String,
+    clearExistingSiteToken: Boolean = false,
+    onSiteTokenCleared: () -> Unit = {},
     onTokenSynced: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val currentOnTokenSynced by rememberUpdatedState(onTokenSynced)
+    val currentOnSiteTokenCleared by rememberUpdatedState(onSiteTokenCleared)
     val currentSavedToken by rememberUpdatedState(savedSessionToken)
+
+    /** Which tokens read from the site's storage are news; it outlives a token adopted while the site is open. */
+    val siteSync = remember { SiteTokenSync(savedSessionToken, clearExistingSiteToken) }
     var mainWebView by remember { mutableStateOf<WebView?>(null) }
     var popupWebView by remember { mutableStateOf<WebView?>(null) }
     var googleBlockedNotice by remember { mutableStateOf(false) }
 
-    /** The token last handed over: the same one again is not news. */
-    val deliveredToken = remember { java.util.concurrent.atomic.AtomicReference<String?>(null) }
+    /** Reads the site's token from the storage of the page [webView] shows, and gives it to [take]. */
+    fun readTokenFrom(webView: WebView?, take: (String?) -> Unit) {
+        // Not the site's page, then not the site's storage: a third party's is none of our business either
+        val url = webView?.url ?: return
+        if (!isOfficialSite(url)) return
+        webView.evaluateJavascript(WebViewTokenBridge.readScript()) { raw -> take(WebViewTokenBridge.decodeResult(raw)) }
+    }
 
-    fun readTokenFrom(webView: WebView?) {
-        webView?.evaluateJavascript(WebViewTokenBridge.readScript()) { raw ->
-            val token = WebViewTokenBridge.decodeResult(raw) ?: return@evaluateJavascript
-            if (deliveredToken.getAndSet(token) != token) currentOnTokenSynced(token)
+    /** A token read while the site is open: news only when the user logged in on the site. */
+    fun takePolled(token: String?) {
+        siteSync.appToken = currentSavedToken
+        siteSync.polled(token)?.let { currentOnTokenSynced(it) }
+    }
+
+    /** A page of the site has been shown: what the app owes the site's storage is written, then the storage is read. */
+    fun pageShown(view: WebView, url: String) {
+        if (!isOfficialSite(url)) return
+        siteSync.appToken = currentSavedToken
+        val loginReturn = carriesLogin(url)
+        val page = siteSync.onPageShown(loginReturn)
+        fun read() = readTokenFrom(view) { token ->
+            siteSync.pageShown(token, loginReturn)?.let { currentOnTokenSynced(it) }
         }
+        // One script after the other, each once the one before has run, and the read last of all
+        fun runScripts(remaining: List<String>, clears: Boolean) {
+            if (remaining.isEmpty()) {
+                read()
+            } else {
+                view.evaluateJavascript(remaining.first()) {
+                    // Told only once the site's token is really gone: until then the logout is still owed
+                    if (clears) currentOnSiteTokenCleared()
+                    runScripts(remaining.drop(1), clears = false)
+                }
+            }
+        }
+        runScripts(page.scripts, clears = page.clearsSiteToken)
     }
 
     LaunchedEffect(mainWebView) {
         // The site writes its token after its own login call answers, with no page load to wait for
         while (isActive) {
-            readTokenFrom(mainWebView)
+            readTokenFrom(mainWebView) { takePolled(it) }
             delay(TOKEN_POLL_MS)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            // Destroy any popup that was created just before dismiss and never reached AndroidView.onRelease
+            popupWebView?.let { it.stopLoading(); it.destroy() }
+            popupWebView = null
+            mainWebView = null
         }
     }
 
@@ -188,12 +252,8 @@ internal fun EpicCoachWebViewDialog(
                                     setGeolocationEnabled(false)
                                 }
                                 webViewClient = officialSiteClient(
-                                    onPageShown = { view, url ->
-                                        if (isOfficialSite(url) && currentSavedToken.isNotBlank()) {
-                                            view.evaluateJavascript(WebViewTokenBridge.writeScript(currentSavedToken), null)
-                                        }
-                                        readTokenFrom(view)
-                                    },
+                                    onPageStarted = { siteSync.onPageStarted() },
+                                    onPageShown = { view, url -> pageShown(view, url) },
                                     onGoogleRefused = { googleBlockedNotice = true },
                                 )
                                 webChromeClient = object : WebChromeClient() {
@@ -220,16 +280,22 @@ internal fun EpicCoachWebViewDialog(
                                                 setGeolocationEnabled(false)
                                             }
                                             webViewClient = officialSiteClient(
-                                                onPageShown = { _, _ -> readTokenFrom(mainWebView) },
+                                                // A page of the login popup says nothing new; the site's own page is still the one shown
+                                                onPageStarted = {},
+                                                onPageShown = { _, _ -> readTokenFrom(mainWebView) { takePolled(it) } },
                                                 onGoogleRefused = { googleBlockedNotice = true },
                                             )
                                             webChromeClient = object : WebChromeClient() {
                                                 override fun onCloseWindow(window: WebView?) {
                                                     // The site has taken the login in by now; read the token at once
-                                                    readTokenFrom(mainWebView)
+                                                    readTokenFrom(mainWebView) { takePolled(it) }
                                                     popupWebView = null
                                                 }
                                             }
+                                        }
+                                        popupWebView?.let { previous ->
+                                            previous.stopLoading()
+                                            previous.destroy()
                                         }
                                         popupWebView = child
                                         transport.webView = child
@@ -242,7 +308,11 @@ internal fun EpicCoachWebViewDialog(
                             }
                         },
                         // Compose detaches the view first; destroying an attached WebView is what must be avoided
-                        onRelease = { it.stopLoading(); it.destroy() },
+                        onRelease = {
+                            if (mainWebView === it) mainWebView = null
+                            it.stopLoading()
+                            it.destroy()
+                        },
                     )
 
                     popupWebView?.let { child ->
@@ -260,17 +330,23 @@ internal fun EpicCoachWebViewDialog(
                                 ) {
                                     Text("로그인 창", style = MaterialTheme.typography.titleSmall)
                                     IconButton(onClick = {
-                                        readTokenFrom(mainWebView)
+                                        readTokenFrom(mainWebView) { takePolled(it) }
                                         popupWebView = null
                                     }) {
                                         Icon(Icons.Outlined.Close, contentDescription = "팝업 닫기")
                                     }
                                 }
-                                AndroidView(
-                                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                                    factory = { child },
-                                    onRelease = { it.stopLoading(); it.destroy() },
-                                )
+                                key(child) {
+                                    AndroidView(
+                                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                                        factory = { child },
+                                        onRelease = {
+                                            if (popupWebView === it) popupWebView = null
+                                            it.stopLoading()
+                                            it.destroy()
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -281,9 +357,15 @@ internal fun EpicCoachWebViewDialog(
 }
 
 private fun officialSiteClient(
+    onPageStarted: () -> Unit,
     onPageShown: (WebView, String) -> Unit,
     onGoogleRefused: () -> Unit,
 ): WebViewClient = object : WebViewClient() {
+    override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+        super.onPageStarted(view, url, favicon)
+        onPageStarted()
+    }
+
     override fun onPageFinished(view: WebView, url: String?) {
         super.onPageFinished(view, url)
         if (url != null) {

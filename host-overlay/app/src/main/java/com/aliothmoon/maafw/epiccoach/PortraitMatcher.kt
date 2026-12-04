@@ -54,7 +54,7 @@ class PortraitMatcher(
     fun isIndexed(code: String): Boolean = vectors.containsKey(code)
 
     fun extractVector(argb: IntArray, width: Int, height: Int): FloatArray? {
-        if (width <= 0 || height <= 0 || argb.size < width * height) return null
+        if (width <= 0 || height <= 0 || argb.size.toLong() < width.toLong() * height.toLong()) return null
         val rBuf = FloatArray(GRID_PIXELS)
         val gBuf = FloatArray(GRID_PIXELS)
         val bBuf = FloatArray(GRID_PIXELS)

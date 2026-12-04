@@ -222,6 +222,36 @@ class ScreenTemplateGateTest {
         assertEquals(ScreenVerdict.Unclear, verdict)
     }
 
+    @Test
+    fun `replaceWith self preserves templates, decode rejects non-finite floats, and overflow sizes are ignored`() {
+        val gate = ScreenTemplateGate()
+        val draft = textured(1)
+        gate.register(draft, width, height)
+
+        // Self-replacement must not wipe its own templates
+        gate.replaceWith(gate)
+        assertEquals(1, gate.registered)
+        assertTrue(gate.evaluate(draft, width, height) is ScreenVerdict.DraftScreen)
+
+        // Hostile dimensions whose Int product overflows to 0 must not throw
+        assertEquals(1, gate.register(IntArray(4), 65536, 65536))
+        assertEquals(ScreenVerdict.Open, gate.evaluate(IntArray(4), 65536, 65536))
+
+        // Corrupt a float inside encoded template to NaN -> decode must reject it
+        val bytes = gate.encode()
+        // Header is 5 ints (20 bytes) + 1 boolean (1 byte) before the first block's floats
+        val nanBits = java.lang.Float.floatToRawIntBits(Float.NaN)
+        // Find the first true boolean after the 20-byte header and overwrite its first float with NaN
+        var pos = 20
+        while (pos < bytes.size && bytes[pos].toInt() == 0) pos++
+        assertTrue(pos + 4 < bytes.size)
+        bytes[pos + 1] = ((nanBits ushr 24) and 0xFF).toByte()
+        bytes[pos + 2] = ((nanBits ushr 16) and 0xFF).toByte()
+        bytes[pos + 3] = ((nanBits ushr 8) and 0xFF).toByte()
+        bytes[pos + 4] = (nanBits and 0xFF).toByte()
+        assertNull(ScreenTemplateGate.decode(bytes))
+    }
+
     /** A frame of one deterministic texture per seed; grayscale, so that luma is the whole of it. */
     private fun textured(seed: Int, w: Int = width, h: Int = height): IntArray = IntArray(w * h) { i ->
         val x = i % w

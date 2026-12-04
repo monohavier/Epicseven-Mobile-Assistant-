@@ -17,6 +17,11 @@ data class EpicCoachSettings(
     val autoRecognizeEnabled: Boolean = true,
     /** Resize the virtual display where it stands when the helper starts and stops, instead of rebuilding it. */
     val resizeWithoutRestart: Boolean = true,
+    /**
+     * The site's own login outlived an explicit logout of the app: its stored token is to be removed before any is
+     * read, the next time the site is opened. Kept until that has happened, so that it survives the app being killed.
+     */
+    val clearSiteTokenOnOpen: Boolean = false,
 ) {
     val isLoggedIn: Boolean get() = sessionToken.isNotBlank()
 }
@@ -75,6 +80,7 @@ class EpicCoachStore(
         recommendK = prefs.getInt(KEY_RECOMMEND_K, 5).coerceIn(3, 10),
         autoRecognizeEnabled = prefs.getBoolean(KEY_AUTO_RECOGNIZE, true),
         resizeWithoutRestart = prefs.getBoolean(KEY_RESIZE_WITHOUT_RESTART, true),
+        clearSiteTokenOnOpen = prefs.getBoolean(KEY_CLEAR_SITE_TOKEN, false),
     )
 
     override fun saveSettings(settings: EpicCoachSettings) {
@@ -87,6 +93,7 @@ class EpicCoachStore(
             .putInt(KEY_RECOMMEND_K, settings.recommendK.coerceIn(3, 10))
             .putBoolean(KEY_AUTO_RECOGNIZE, settings.autoRecognizeEnabled)
             .putBoolean(KEY_RESIZE_WITHOUT_RESTART, settings.resizeWithoutRestart)
+            .putBoolean(KEY_CLEAR_SITE_TOKEN, settings.clearSiteTokenOnOpen)
             .apply()
     }
 
@@ -159,16 +166,23 @@ class EpicCoachStore(
         screensDir.listFiles()?.forEach { it.delete() }
     }
 
-    /** Written to a temporary name first and renamed, so that a file is either the old whole one or the new whole one. */
+    /** Written to a unique temporary file first and renamed, so concurrent writes never collide or leave orphans. */
     private inline fun writeWhole(target: File, write: (File) -> Unit) {
+        var tmp: File? = null
         runCatching {
-            val tmp = File(target.parentFile, "${target.name}.tmp")
-            write(tmp)
-            if (!tmp.renameTo(target)) {
-                tmp.delete()
+            val dir = target.parentFile ?: error("missing parent dir")
+            dir.mkdirs()
+            val temp = File.createTempFile("${target.name}.", ".tmp", dir)
+            tmp = temp
+            write(temp)
+            if (!temp.renameTo(target)) {
                 error("rename failed")
             }
-        }.onFailure { Timber.w(it, "EpicCoach: writing ${target.name} failed") }
+            tmp = null
+        }.onFailure {
+            tmp?.delete()
+            Timber.w(it, "EpicCoach: writing ${target.name} failed")
+        }
     }
 
     companion object {
@@ -181,6 +195,7 @@ class EpicCoachStore(
         private const val KEY_RECOMMEND_K = "recommend_k"
         private const val KEY_AUTO_RECOGNIZE = "auto_recognize"
         private const val KEY_RESIZE_WITHOUT_RESTART = "resize_without_restart"
+        private const val KEY_CLEAR_SITE_TOKEN = "clear_site_token_on_open"
         private val SAFE_CODE_REGEX = Regex("[^A-Za-z0-9_-]")
     }
 }
