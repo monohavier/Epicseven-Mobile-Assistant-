@@ -253,3 +253,20 @@
 - [x] **Step 5: 빌드·문서.** 릴리스·디버그 APK v0.3.1 재빌드 및 문서 갱신.
 - [ ] **Step 6: 실기기 확인(폰 연결 필요).** 20:9 폰에서 기본 감지 또는 카메라 등록 1회로 열 학습→새 판·재시작 뒤 유지, 1픽→10픽까지 등록 없이/등록 후 모두 끊김 없이 읽히는지, 폰 JPEG 80 색상/검정 분포.
 
+
+### Task 11: 코드 리뷰 — 등록이 폰에서 사라지던 것·경쟁 상태·사용자 입력을 덮어쓰던 것·로그인 연동 (2026-12-04, v0.3.1, 사용자: "커밋후에 코드 리뷰 및 결함찾기도 한번 하자")
+
+설계: `docs/superpowers/specs/2026-12-03-epic7coach-rta-design.md` §9.
+
+**Files:**
+- Modify: `host-overlay/app/src/main/java/com/aliothmoon/maafw/epiccoach/EpicCoachController.kt` (캡처 크기로 읽기·지연 로드 `expectedCapturedSize`/`ensureScreenStateLoaded`, `running` 직전 재확인, 취소 롤백 `NonCancellable`, `recommendLock`·`catalogLock`, `endSession`의 `cancelAndJoin`, `newMatch` 전체를 `draftLock` 안으로, `columnsGeneration`·`registrationGeneration`, 등록 커밋의 `CommittedRegistration`, 잠긴 칸·`>= CARD_FRAMES`, 설정 `clearSiteTokenOnOpen`, 오래된 상태 요청 가드)
+- Modify: `DraftLayoutConfig.kt` (`Column.fits`, `decode` 상한, 크기 검사를 `Long`으로), `DraftModels.kt` (밴 검증), `ScreenTemplateGate.kt` (`replaceWith`·`isFinite`), `PortraitMatcher.kt`, `ReusableFrameBuffers.kt`, `EpicCoachStore.kt` (고유 tmp·실패 시 삭제, 설정 `clear_site_token_on_open`), `WebViewTokenBridge.kt` (`clearScript`, 저장소 변경 이벤트, 못 읽으면 `null`, `SiteTokenSync`), `EpicCoachWebViewDialog.kt` (`https`+URL 검사, `SiteTokenSync` 배선, `onPageStarted`, 로그인 복귀 페이지, 팝업 `key`·`destroy`), `EpicCoachScreen.kt`, `EpicCoachOptionsSheet.kt`, `HeroPickerSheet.kt` (아이콘 갱신·문구·단추 조건)
+- Modify: `scripts/build_android.sh` (동기화 사본 검사: 캐시 폴더 제외, 파이프 없음 — `2026-11-27-m1-foundation.md`의 블록도 같은 글로)
+- Modify (tests): 새 `SiteTokenSyncTest.kt`(8), `EpicCoachControllerTest.kt`(+9 → 50; 하네스 `onBoundedCall`·`onCaptureCall`·`ensureActive`), `EpicCoachStoreTest.kt`(+3 → 13), `WebViewTokenBridgeTest.kt`(+2 → 7), `PickCardReaderTest.kt`(+2 → 18), `ScreenTemplateGateTest.kt`(+1 → 19), `DraftModelsTest.kt`(+1 → 7)
+- Modify (docs): 설계 §7·§8 정정과 §9, `docs/TEST_REPORT.md`, `docs/SPECIFICATION.md`, `docs/BUILD.md`
+
+- [x] **Step 1: 조사.** 호스트 패치 `0006`과 오버레이 전체를 두 갈래로 검토했다. 컨트롤러 diff를 처음부터 다시 읽으며 리뷰 첫 판에서 놓친 것을 찾았다: 사이트 저장소의 옛 토큰이 앱 세션을 덮어쓰는 것, 로그아웃 깃발이 프로세스와 함께 사라지는 것. epic7coach.com의 공개 스크립트를 읽기만 해(실행·포함 없음) 토큰을 저장하는 때·이벤트·로그인 중단 조건을 확인하고 그 근거로 정책을 정했다.
+- [x] **Step 2: 수정 + 테스트.** 결함 29건(§9.1). 테스트 하네스의 시간 제한 통로가 호스트처럼 취소된 호출자에게 답하지 않게 해야 취소 롤백 테스트가 뜻을 가졌다. 배운 것: 코루틴 안에서 `loggingIn`을 올리면 두 번 누르기가 둘 다 지나간다(동기 가드), 저장은 비동기라 가짜 시계를 한 번 돌려야 저장소 값을 볼 수 있다, 읽기 실패와 "없음"은 스크립트가 `null`과 빈 문자열로 가려야 한다, `polled(null)` 가드는 `handOver`가 이미 하던 일이라 지웠다(되돌려도 아무 테스트가 실패하지 않는 줄은 남기지 않는다).
+- [x] **Step 3: 검증.** Kotlin JVM 136개 전부 통과, 되돌리기 검증 14회(정확히 해당 테스트만 실패), Node로 실제 스크립트 11가지, 파이썬 653개(228 건너뜀), plan-sync 109/109.
+- [x] **Step 4: 빌드.** 첫 시도가 `exit 141`로 죽어 원인을 찾았다: iCloud가 만든 캐시 사본 895개와 빌드 스크립트의 `find | head -5`. 캐시 사본만 지우고 검사를 고쳤다(임시 트리 네 경우). 릴리스·디버그 APK v0.3.1 재빌드 — 릴리스 95,366,075바이트 sha256 `f7e015a2…`, 디버그 171,788,064바이트 sha256 `3c9a2c83…`.
+- [ ] **Step 5: 실기기 확인(폰 연결 필요).** ① 가로 1280px보다 넓은 폰에서 카메라 등록 → 중지 → 다시 시작해 "등록 N개"가 그대로인지, 앱을 완전히 끄고 다시 열어도 그런지. ② 로그아웃 → 앱을 완전히 끔 → 다시 열어 "공식 사이트 열기": 사이트가 로그아웃 상태로 열리고 앱도 게스트인지. ③ 이메일로 로그인 → "공식 사이트 열기": 앱 계정이 그대로인지, "로그인 만료" 오류가 뜨지 않는지. ④ 사이트 안에서 다른 계정으로 로그인: 앱이 따라가는지. ⑤ Google 로그인(팝업)이 사이트에서 끝까지 되는지. ⑥ 시작 직후 권한을 끄는 등 서비스를 끊었을 때 "실행 중"이 남지 않는지. ⑦ API 34~35에서 잠든 화면(§9.3).

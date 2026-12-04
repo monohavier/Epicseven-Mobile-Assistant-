@@ -293,8 +293,13 @@ SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 export ANDROID_HOME="$SDK"
 
 # Sync could also duplicate files inside the project. That must be fixed by hand, so stop and name them.
-duplicates="$(cd "$ROOT" && find host-overlay resource-project/agent resource-project/resource -name '* [2-9].*' | head -5)"
-[[ -z "$duplicates" ]] || die "duplicate copies made by file sync; delete them first: $duplicates"
+# Left out are caches nothing is built from (`__pycache__`, the matcher's PNG cache): every test run writes them
+# anew and sync copies them again, so counting them would stop the build for nothing.
+duplicates="$(cd "$ROOT" && find host-overlay resource-project/agent resource-project/resource \
+  \( -name __pycache__ -o -name eabmobile-cache \) -prune -o -name '* [2-9].*' -print)"
+# Read to the end before showing the first few: cut short by `head`, find is stopped by the closed pipe, and pipefail
+# would then end the build with a bare 141 instead of this message
+[[ -z "$duplicates" ]] || die "duplicate copies made by file sync; delete them first: $(printf '%s\n' "$duplicates" | awk 'NR <= 5')"
 
 mkdir -p "$BUILD_ROOT"
 if [[ ! -d "$HOST/.git" ]]; then
