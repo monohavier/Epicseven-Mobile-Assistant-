@@ -99,8 +99,81 @@ class EpicCoachApiClientTest {
             200 to """{"heroCount":0,"heroes":[],"available_models":[],"effective_tier":"guest"}"""
         }
         val res = client.fetchBootstrap(token = null)
-        assertTrue(res is ApiResult.Success)
+        assertTrue("$res", res is ApiResult.Success)
         assertNull(seenAuth)
+    }
+
+    @Test
+    fun `a hero with no rarity still synces, and so does any null where the app has a default`() = runTest {
+        // What the site sent on 2026-12-04: two entries of its catalog have no rarity
+        val client = fakeClient {
+            200 to """
+                {
+                  "heroCount": 3,
+                  "heroes": [
+                    {"code":"c1144","name":"Abigail","star":5,"role":"warrior"},
+                    {"code":"m0063","name":"Mighty Scout","star":null,"role":"assassin"},
+                    {"code":"m0171","name":"Wild Angara","star":null,"name_ko":null,"icon":null}
+                  ],
+                  "available_models": [{"key":"free","label":null,"group":null,"available":null,"elite":null}],
+                  "recommend_quota": {"feature_key":"recommend","daily_limit":null,"used_today":null,"is_limited":null,"quota_mode":null},
+                  "effective_tier": null,
+                  "can_use_all_models": null
+                }
+            """.trimIndent()
+        }
+
+        val res = client.fetchBootstrap(null)
+        assertTrue("$res", res is ApiResult.Success)
+        val data = (res as ApiResult.Success).data
+        assertEquals(listOf("c1144", "m0063", "m0171"), data.heroes.map { it.code })
+        assertNull("no rarity is no rarity, not five stars", data.heroes[1].star)
+        assertEquals("", data.heroes[2].icon)
+        assertEquals(listOf("free"), data.availableModels.map { it.key })
+        assertEquals("free", data.availableModels[0].displayLabel)
+        assertTrue(data.availableModels[0].available)
+        assertEquals(0, data.recommendQuota?.usedToday)
+        assertEquals("guest", data.effectiveTier)
+    }
+
+    @Test
+    fun `an entry of the catalog that does not read is left out, and the rest of the catalog still comes`() = runTest {
+        val client = fakeClient {
+            200 to """
+                {
+                  "heroCount": 5,
+                  "heroes": [
+                    {"code":"c1144","name":"Abigail"},
+                    {"code":null,"name":"No code"},
+                    {"name":"No code at all"},
+                    {"code":"c0001","star":"five"},
+                    {"code":"c2016","name":"Abyssal Yufine"}
+                  ],
+                  "available_models": [{"key":"free"},{"label":"No key"},{"key":"premium","elite":"yes"}]
+                }
+            """.trimIndent()
+        }
+
+        val res = client.fetchBootstrap(null)
+        assertTrue("$res", res is ApiResult.Success)
+        val data = (res as ApiResult.Success).data
+        assertEquals(listOf("c1144", "c2016"), data.heroes.map { it.code })
+        assertEquals(listOf("free"), data.availableModels.map { it.key })
+    }
+
+    @Test
+    fun `a catalog in which nothing reads is an answer the app does not understand, not an empty one`() = runTest {
+        val nothingReads = fakeClient { 200 to """{"heroCount":2,"heroes":[{"nope":1},{"nope":2}]}""" }
+        val first = nothingReads.fetchBootstrap(null)
+        assertTrue("$first", first is ApiResult.Failure)
+        assertTrue((first as ApiResult.Failure).message.contains("응답 형식 오류"))
+
+        val notAList = fakeClient { 200 to """{"heroCount":2,"heroes":{"code":"c1144"}}""" }
+        assertTrue(notAList.fetchBootstrap(null) is ApiResult.Failure)
+
+        // No list at all is a catalog with nothing in it: another thing, and it reads
+        val none = fakeClient { 200 to """{"heroCount":0,"heroes":null,"available_models":[],"effective_tier":"guest"}""" }
+        assertTrue(none.fetchBootstrap(null) is ApiResult.Success)
     }
 
     @Test

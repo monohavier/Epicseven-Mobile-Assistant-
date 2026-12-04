@@ -207,4 +207,30 @@ class DraftModelsTest {
         assertEquals(listOf("c2001", "c2002", "c2003", "c2004"), req!!.allyTeam)
         assertEquals(listOf("c3002", "c3003", "c3004", "c3005"), req.enemyTeam)
     }
+
+    @Test
+    fun `whose first pick it is follows from the picks by the 1-2-2-2-2-1 order, and from nothing else`() {
+        fun after(ally: Int, enemy: Int): DraftState {
+            var state = DraftState(myFirstPick = true)
+            // A pick the screen shows that nobody has entered yet counts the same
+            repeat(ally) { state = state.withUnknownPick(SlotRef(DraftSlotKind.ALLY_PICK, it), true) }
+            repeat(enemy) { state = state.withSlot(SlotRef(DraftSlotKind.ENEMY_PICK, it), "e$it", lock = false) }
+            return state
+        }
+        // After every step of a draft the ally side began: the answer once the two counts differ, none before
+        val allyFirst = listOf(1 to 0, 1 to 1, 1 to 2, 2 to 2, 3 to 2, 3 to 3, 3 to 4, 4 to 4, 5 to 4, 5 to 5)
+        for ((ally, enemy) in allyFirst) {
+            val expected = if ((ally + enemy) % 2 == 1) true else null
+            assertEquals("ally first, after $ally and $enemy picks", expected, after(ally, enemy).inferredFirstPick())
+        }
+        // The same steps of a draft the enemy side began
+        val enemyFirst = listOf(0 to 1, 1 to 1, 2 to 1, 2 to 2, 2 to 3, 3 to 3, 4 to 3, 4 to 4, 4 to 5, 5 to 5)
+        for ((ally, enemy) in enemyFirst) {
+            val expected = if ((ally + enemy) % 2 == 1) false else null
+            assertEquals("enemy first, after $ally and $enemy picks", expected, after(ally, enemy).inferredFirstPick())
+        }
+        // Nothing picked yet, and a difference that is not one
+        assertNull(DraftState().inferredFirstPick())
+        assertNull(after(2, 0).inferredFirstPick())
+    }
 }

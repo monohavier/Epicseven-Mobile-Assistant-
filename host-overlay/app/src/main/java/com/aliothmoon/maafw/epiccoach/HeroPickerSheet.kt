@@ -113,6 +113,8 @@ internal fun HeroPickerSheet(
     onUnlockSlot: () -> Unit,
     onDismiss: () -> Unit,
     iconVersion: Int = 0,
+    /** The heroes the card's picture fit best when none of them fit for sure (design §10): offered first, one tap each. */
+    suggestions: List<HeroInfo> = emptyList(),
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
@@ -156,6 +158,48 @@ internal fun HeroPickerSheet(
                         onDismiss()
                     }) {
                         Text("비우기")
+                    }
+                }
+            }
+
+            if (suggestions.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "카드로 보임",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                    for (hero in suggestions) {
+                        Column(
+                            modifier = Modifier
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable {
+                                    onSelectHero(hero.code)
+                                    onDismiss()
+                                }
+                                .padding(4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            HeroAvatar(
+                                code = hero.code,
+                                displayName = hero.displayName,
+                                iconFileProvider = iconFileProvider,
+                                size = 48.dp,
+                                iconVersion = iconVersion,
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = hero.displayName,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
                 }
             }

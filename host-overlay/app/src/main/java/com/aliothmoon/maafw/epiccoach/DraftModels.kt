@@ -8,7 +8,8 @@ data class HeroInfo(
     val code: String,
     val name: String = "",
     @SerialName("name_ko") val nameKo: String = "",
-    val star: Int = 5,
+    /** How many stars; null where the site lists an entry without a rarity (two such on 2026-12-04). */
+    val star: Int? = null,
     val role: String = "",
     val attribute: String = "",
     val icon: String = "",
@@ -193,6 +194,19 @@ data class DraftState(
         return DraftStepInfo(DraftPhase.PICK, actor, step)
     }
 
+    /**
+     * Whose first pick this draft is, as the picks so far tell it. The order is 1-2-2-2-2-1 ([inferStep]): after the
+     * first, fifth and ninth pick the side that picked first is one pick ahead, after the third and seventh one behind.
+     * Null when they do not tell: no pick yet, an even number of them, or a difference that is not one.
+     */
+    fun inferredFirstPick(): Boolean? {
+        val ally = allyPicks.count { !it.isNullOrBlank() } + unknownPicks.count { it.kind == DraftSlotKind.ALLY_PICK }
+        val enemy = enemyPicks.count { !it.isNullOrBlank() } + unknownPicks.count { it.kind == DraftSlotKind.ENEMY_PICK }
+        val total = ally + enemy
+        if (total !in FIRST_PICK_TELLS || ally - enemy !in setOf(-1, 1)) return null
+        return (ally > enemy) == (total % 4 == 1)
+    }
+
     fun isWinProbabilityReady(): Boolean = DraftRequestBuilder.buildWinProbabilityRequest(this) != null
 
     fun signature(): String = buildString {
@@ -211,6 +225,9 @@ data class DraftState(
 
     companion object {
         private val FIRST_PICK_STEPS = setOf(1, 4, 5, 8, 9)
+
+        /** The numbers of picks after which the two sides' counts differ. */
+        private val FIRST_PICK_TELLS = setOf(1, 3, 5, 7, 9)
 
         private fun List<String?>.replaceAt(index: Int, value: String?): List<String?> {
             if (index !in indices) return this

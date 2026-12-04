@@ -47,6 +47,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -64,6 +65,9 @@ private class CommittedRegistration(
     val templates: ByteArray,
     val columns: PickCardReader.Columns,
 )
+
+/** A card cut out of a frame, waiting for the matcher: [generation] is the one the rows were read under. */
+private class CardRequest(val generation: Int, val ref: SlotRef, val zone: CardFaceZone)
 
 data class DecodedFrame(
     val width: Int,
@@ -99,6 +103,17 @@ data class EpicCoachUiState(
     val screenMatchRatio: Float? = null,
     /** How many empty pick slots the last frame showed where the draft has them: the draft screen's own mark. */
     val emptySlotsSeen: Int = 0,
+    /** How many of the catalog's face arts the card matcher holds (design §10). */
+    val indexedFaceCount: Int = 0,
+    /** False while the face arts of the catalog are still being fetched and indexed; the cards are matched only from then on. */
+    val faceArtsReady: Boolean = false,
+    /**
+     * For a pick slot whose card the matcher could not tell for sure, the heroes its picture fits best, best first:
+     * the picker offers them first (design §10).
+     */
+    val cardSuggestions: Map<SlotRef, List<String>> = emptyMap(),
+    /** Pick slots the card matcher filled by itself, for the screen to mark as such until the user edits them. */
+    val autoFilledSlots: Set<SlotRef> = emptySet(),
 )
 
 /**
@@ -130,6 +145,10 @@ class EpicCoachController(
     private val cardReader: PickCardReader = PickCardReader(layoutConfig),
     /** Brings the matcher's index level with the catalog; the index serves the hero picker's icons, not the reading. */
     private val matcher: PortraitMatcher = PortraitMatcher(),
+    /** Tells the hero on a pick card from the picture on it (design §10); a fake stands in for it in the tests. */
+    private val cardFaces: CardFaceMatching = CardFaceMatcher(),
+    /** Matches the cards one at a time away from the capture loop; nothing but this dispatcher ever runs a match. */
+    private val cardMatchDispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
     /**
      * The screens the user registered as the draft. Until there are, a frame is read when it shows the draft's empty
      * slots where the layout has them.
@@ -177,6 +196,7 @@ class EpicCoachController(
     private val recommendLock = Any()
     private val catalogLock = Any()
     private val iconMutex = Mutex()
+    private val faceMutex = Mutex()
     private val persistMutex = Mutex()
     private val screenStoreMutex = Mutex()
     private val frameBuffers = ReusableFrameBuffers()
@@ -211,6 +231,27 @@ class EpicCoachController(
     /** Under [draftLock]: how many frames in a row each pick row has shown a card, and an empty slot. */
     private val cardStreaks = IntArray(PICK_KINDS.size * PICK_ROWS)
     private val emptyStreaks = IntArray(PICK_KINDS.size * PICK_ROWS)
+
+    /**
+     * Under [draftLock]: how many times the card now in each pick row was handed to the matcher, and how many frames
+     * must pass before it is handed again.
+     */
+    private val cardAttempts = IntArray(PICK_KINDS.size * PICK_ROWS)
+    private val cardRetryIn = IntArray(PICK_KINDS.size * PICK_ROWS)
+
+    /** Under [draftLock]: bumped whenever the rows are read from scratch, so that a match of a card no longer there writes nothing. */
+    private var cardsGeneration = 0
+
+    /** Cards waiting for the matcher, first in first out. Only touched under [draftLock]. */
+    private val cardQueue = ArrayDeque<CardRequest>()
+    private var cardMatchJob: Job? = null
+
+    /** Under [draftLock]: false until the face arts there are going to be are indexed; from then on cards are matched. */
+    private var facesReady = false
+
+    /** Under [draftLock]: the first pick the picks of the last frames point to, and for how many frames in a row. */
+    private var firstPickVote: Boolean? = null
+    private var firstPickFrames = 0
 
     /**
      * Under [draftLock]: bumped whenever the registered screens are forgotten or the helper stops, so that a
@@ -443,10 +484,12 @@ class EpicCoachController(
                 onDraftScreen = true,
                 screenMatchRatio = null,
                 emptySlotsSeen = 0,
+                faceArtsReady = false,
             )
         }
         ensureCatalogLoaded()
         launchIconIndexing()
+        launchFaceIndexing()
         launchCaptureLoop()
     }
 
@@ -579,6 +622,7 @@ class EpicCoachController(
             registeredColumns = PickCardReader.Columns.NONE
             registeredColumnsWidth = 0
             registeredColumnsHeight = 0
+            facesReady = false
             resetReader()
         }
         synchronized(recommendLock) {
@@ -593,6 +637,8 @@ class EpicCoachController(
                 onDraftScreen = true,
                 screenMatchRatio = null,
                 emptySlotsSeen = 0,
+                cardSuggestions = emptyMap(),
+                autoFilledSlots = emptySet(),
                 statusMessage = statusMessage ?: it.statusMessage,
             )
         }
@@ -696,13 +742,18 @@ class EpicCoachController(
         val after = synchronized(draftLock) {
             if (!_uiState.value.running) return@synchronized null
             val before = _uiState.value.draftState
-            val next = applyReading(reading, before)
+            var next = applyReading(reading, before)
+            // Whose first pick it is, while the user has not set that: the picks themselves say, once they can
+            if (!next.firstPickLocked) next = inferFirstPick(next, reading)
             // Kept only from the draft screen, and only if no clear/register/newMatch changed columns mid-frame
             if (colGen == columnsGeneration) {
                 knownColumns = reading.columns(known)
                 columnsFrameWidth = frame.width
                 columnsFrameHeight = frame.height
+                // By these columns the cards taken on this frame, and those still without a hero, go to the matcher
+                queueCards(frame, before, next, knownColumns)
             }
+            forgetSuggestions(next)
             if (next == before) {
                 null
             } else {
@@ -748,7 +799,161 @@ class EpicCoachController(
         columnsFrameWidth = registeredColumnsWidth
         columnsFrameHeight = registeredColumnsHeight
         columnsGeneration++
+        // Cards cut before this moment belong to rows read by other columns, or to another match
+        cardsGeneration++
+        cardQueue.clear()
+        cardAttempts.fill(0)
+        cardRetryIn.fill(0)
+        firstPickVote = null
+        firstPickFrames = 0
         clearStreaks()
+    }
+
+    /**
+     * Under [draftLock]. Whose first pick it is, when the user has not set it ([DraftState.firstPickLocked]): the picks
+     * tell it after an odd number of them ([DraftState.inferredFirstPick]). The answer is taken once it holds for
+     * [FIRST_PICK_FRAMES] frames in a row, each with every unnamed pick still showing its card, so that a card seen
+     * on one frame does not set it. What the user chose ([setFirstPick]) is never touched.
+     */
+    private fun inferFirstPick(state: DraftState, reading: PickCardReader.Reading): DraftState {
+        val tell = if (state.unknownPicks.all { reading.filled(it.kind, it.index) }) state.inferredFirstPick() else null
+        if (tell == null) {
+            firstPickVote = null
+            firstPickFrames = 0
+        } else if (tell != firstPickVote) {
+            firstPickVote = tell
+            firstPickFrames = 1
+        } else {
+            firstPickFrames++
+        }
+        if (tell == null || firstPickFrames < FIRST_PICK_FRAMES || tell == state.myFirstPick) return state
+        return state.copy(myFirstPick = tell)
+    }
+
+    /**
+     * Under [draftLock]. Hands the matcher the face of every card that is noted as taken and whose hero is not entered
+     * ([DraftState.unknownPicks]): a card noted on this frame at once, and a card still without a hero again after
+     * [CARD_RETRY_FRAMES] frames, up to [CARD_ATTEMPTS] times in all — a later frame may show it clearer. A row that
+     * is no longer an unnamed pick starts over when it becomes one again. Nothing is matched before the face arts
+     * are indexed; a row noted before then is picked up by the next frame.
+     */
+    private fun queueCards(frame: DecodedFrame, before: DraftState, after: DraftState, columns: PickCardReader.Columns) {
+        if (!facesReady || cardFaces.indexedCount() == 0) return
+        val height = frame.height.toFloat()
+        for (k in PICK_KINDS.indices) {
+            val kind = PICK_KINDS[k]
+            val ally = kind == DraftSlotKind.ALLY_PICK
+            val outerEdge = (if (ally) columns.ally else columns.enemy)?.edge(ally) ?: continue
+            for (row in 0 until PICK_ROWS) {
+                val i = k * PICK_ROWS + row
+                val ref = SlotRef(kind, row)
+                if (ref !in after.unknownPicks) {
+                    cardAttempts[i] = 0
+                    cardRetryIn[i] = 0
+                    continue
+                }
+                if (ref !in before.unknownPicks) {
+                    cardAttempts[i] = 0
+                    cardRetryIn[i] = 0
+                }
+                if (cardRetryIn[i] > 0) {
+                    cardRetryIn[i]--
+                    continue
+                }
+                if (cardAttempts[i] >= CARD_ATTEMPTS) continue
+                // A filled card's outer edge is its slot's, its top and bottom the row's (design §10)
+                val zone = CardFaceZone.cut(
+                    frame.pixels,
+                    frame.width,
+                    frame.height,
+                    ally,
+                    outerEdge,
+                    (layoutConfig.firstRowTop + row * layoutConfig.rowPitch) * height,
+                    layoutConfig.rowHeight * height,
+                ) ?: continue
+                cardAttempts[i]++
+                cardRetryIn[i] = CARD_RETRY_FRAMES
+                cardQueue.addLast(CardRequest(cardsGeneration, ref, zone))
+            }
+        }
+        launchCardMatching()
+    }
+
+    /** Under [draftLock]: starts the one coroutine that works the queued cards off, unless it is already running. */
+    private fun launchCardMatching() {
+        if (cardMatchJob?.isActive == true) return
+        cardMatchJob = appScope.launch(cardMatchDispatcher) {
+            while (true) {
+                val request = synchronized(draftLock) { cardQueue.removeFirstOrNull() } ?: break
+                val excluded = synchronized(draftLock) { enteredHeroes(_uiState.value.draftState) }
+                val match = try {
+                    cardFaces.match(request.zone, excluded)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // One card the matcher could not work leaves the others to it: the user enters this one
+                    Timber.w(e, "EpicCoach: a card could not be matched")
+                    null
+                }
+                applyCardMatch(request, match)
+            }
+        }
+    }
+
+    /**
+     * Notes what the matcher made of a card cut under [CardRequest.generation]. Sure of the hero: the slot is filled
+     * with it, unlocked for the user to change. Not sure: its best candidates are kept for the picker to offer.
+     * A match of a card cut before the draft moved on — another match, the slot filled or emptied by hand, the helper
+     * stopped — writes nothing.
+     */
+    private fun applyCardMatch(request: CardRequest, match: CardFaceMatch?) {
+        val filled = synchronized(draftLock) {
+            if (request.generation != cardsGeneration || !_uiState.value.running) return@synchronized null
+            val before = _uiState.value.draftState
+            if (request.ref !in before.unknownPicks) return@synchronized null
+            val heroes = _uiState.value.heroByCode
+            val sure = match?.takeIf { it.confident }?.code?.lowercase()?.takeIf { it in heroes }
+            if (sure != null) {
+                val updated = before.withSlot(request.ref, sure, lock = false)
+                _uiState.update {
+                    if (it.running && it.draftState == before) {
+                        it.copy(draftState = updated, cardSuggestions = it.cardSuggestions - request.ref, autoFilledSlots = it.autoFilledSlots + request.ref)
+                    } else {
+                        it
+                    }
+                }
+                // Only what the state now holds is worth asking about: a manual edit may have landed in between
+                if (_uiState.value.draftState == updated) updated else null
+            } else {
+                val offered = match?.candidates?.map { it.first.lowercase() }?.filter { it in heroes }.orEmpty()
+                _uiState.update {
+                    if (it.draftState != before) {
+                        it
+                    } else {
+                        it.copy(cardSuggestions = if (offered.isEmpty()) it.cardSuggestions - request.ref else it.cardSuggestions + (request.ref to offered))
+                    }
+                }
+                null
+            }
+        } ?: return
+        triggerRemoteEvaluation(filled)
+    }
+
+    /** Under [draftLock]: the suggestions of pick slots that no longer hold an unnamed card are dropped. */
+    private fun forgetSuggestions(state: DraftState) {
+        val stale = _uiState.value.cardSuggestions.keys.filterNot { it in state.unknownPicks }
+        if (stale.isEmpty()) return
+        _uiState.update { it.copy(cardSuggestions = it.cardSuggestions - stale.toSet()) }
+    }
+
+    /** The heroes entered anywhere in the draft: a card is never matched against them, the game shows none twice. */
+    private fun enteredHeroes(state: DraftState): Set<String> = buildSet {
+        for (code in state.allyPrebans + state.enemyPrebans + state.allyPicks + state.enemyPicks) {
+            code?.takeIf { it.isNotBlank() }?.let { add(it.lowercase()) }
+        }
+        for (code in listOfNotNull(state.allyFinalBan, state.enemyFinalBan)) {
+            if (code.isNotBlank()) add(code.lowercase())
+        }
     }
 
     private fun clearStreaks() {
@@ -771,11 +976,15 @@ class EpicCoachController(
                 it.copy(
                     draftState = DraftState(
                         myFirstPick = it.draftState.myFirstPick,
-                        firstPickLocked = it.draftState.firstPickLocked,
+                        // Another draft has another first pick to be found from its picks: the last answer is only the
+                        // one to go by until then, not a lock
+                        firstPickLocked = false,
                     ),
                     recommendations = emptyList(),
                     winProbability = null,
                     loadingRecommend = false,
+                    cardSuggestions = emptyMap(),
+                    autoFilledSlots = emptySet(),
                     errorMessage = null,
                 )
             }
@@ -799,6 +1008,8 @@ class EpicCoachController(
                 it.copy(
                     draftState = updated,
                     winProbability = if (clearWinProb) null else it.winProbability,
+                    cardSuggestions = it.cardSuggestions - ref,
+                    autoFilledSlots = it.autoFilledSlots - ref,
                     errorMessage = null,
                 )
             }
@@ -1132,6 +1343,7 @@ class EpicCoachController(
                             store.saveBootstrapCache(res.data)
                             applyBootstrap(res.data)
                             ensureIconsIndexed(forceIcons)
+                            ensureFacesIndexed()
                         }
 
                         is ApiResult.AuthExpired -> if (generation == catalogGeneration.get()) {
@@ -1197,6 +1409,15 @@ class EpicCoachController(
         }
     }
 
+    /** Brings the card matcher's index level with the catalog when the helper is started (design §10). */
+    private fun launchFaceIndexing() {
+        appScope.launch(ioDispatcher) {
+            initJob.join()
+            runCatching { ensureFacesIndexed() }
+                .onFailure { Timber.w(it, "EpicCoach face indexing failed") }
+        }
+    }
+
     /**
      * Brings the matcher's index level with the catalog. Icons that are missing are downloaded first, a few at a
      * time; then every icon is decoded and indexed one after another, so that the first sync is not a burst on every
@@ -1246,24 +1467,80 @@ class EpicCoachController(
     }
 
     /** Downloads the icons of [heroes], at most [ICON_DOWNLOAD_CONCURRENCY] at a time; a failed one is simply absent. */
-    private suspend fun downloadIcons(heroes: List<HeroInfo>, onDownloaded: (String, ByteArray) -> Unit) {
-        if (heroes.isEmpty()) return
+    private suspend fun downloadIcons(heroes: List<HeroInfo>, onDownloaded: (String, ByteArray) -> Unit) =
+        downloadAll(heroes.map { it.code.lowercase() to it.icon }, onDownloaded)
+
+    /** Downloads [paths], at most [ICON_DOWNLOAD_CONCURRENCY] at a time; a failed one is simply absent. */
+    private suspend fun downloadAll(paths: List<Pair<String, String>>, onDownloaded: (String, ByteArray) -> Unit) {
+        if (paths.isEmpty()) return
         val gate = Semaphore(ICON_DOWNLOAD_CONCURRENCY)
         coroutineScope {
-            heroes.map { hero ->
+            paths.map { (key, path) ->
                 async {
                     val bytes = try {
-                        gate.withPermit { apiClient.downloadBytes(hero.icon) }
+                        gate.withPermit { apiClient.downloadBytes(path) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        Timber.d(e, "EpicCoach: icon of %s was not downloaded", hero.code)
+                        Timber.d(e, "EpicCoach: %s was not downloaded", path)
                         null
                     }
-                    if (bytes != null) onDownloaded(hero.code.lowercase(), bytes)
+                    if (bytes != null) onDownloaded(key, bytes)
                 }
             }.awaitAll()
         }
+    }
+
+    /**
+     * Indexes the wide face art of every hero of the catalog, as [ensureIconsIndexed] does the icons: the arts that
+     * are missing are downloaded first, a few at a time — from the open collection the site itself falls back to for
+     * its icons — then every art is decoded and indexed one after another. A file is kept only once its bytes have
+     * decoded and is a face art. Whatever could not be had is simply left out: its cards are left to the user, and
+     * it is fetched again next time. From then on the cards on the screen are matched.
+     */
+    private suspend fun ensureFacesIndexed() {
+        faceMutex.withLock {
+            try {
+                val heroes = _uiState.value.heroes.filter { it.code.isNotBlank() }
+                val missing = heroes.filter { hero ->
+                    val code = hero.code.lowercase()
+                    ART_CODE.matches(code) && !cardFaces.isIndexed(code) && store.readFaceBytes(code) == null
+                }
+                val downloaded = ConcurrentHashMap<String, ByteArray>()
+                downloadAll(missing.map { it.code.lowercase() to faceArtUrl(it.code.lowercase()) }) { code, bytes -> downloaded[code] = bytes }
+
+                var sinceProgress = 0
+                for (hero in heroes) {
+                    val code = hero.code.lowercase()
+                    if (!ART_CODE.matches(code) || cardFaces.isIndexed(code)) continue
+                    val fresh = downloaded[code]
+                    val bytes = fresh ?: store.readFaceBytes(code) ?: continue
+                    val decoded = try {
+                        frameDecoder(bytes)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null
+                    } ?: continue // not an image: never written, so it is fetched again next time
+                    // Nor is what decoded but is no face art
+                    if (!cardFaces.indexArt(code, decoded.width, decoded.height, decoded.pixels)) continue
+                    if (fresh != null) store.writeFaceBytes(code, fresh)
+                    if (++sinceProgress >= INDEX_PROGRESS_EVERY) {
+                        sinceProgress = 0
+                        reportFacesIndexed()
+                    }
+                }
+                reportFacesIndexed()
+            } finally {
+                // With what there is: the rows noted already are handed over by the next frame
+                synchronized(draftLock) { facesReady = true }
+                _uiState.update { it.copy(faceArtsReady = true) }
+            }
+        }
+    }
+
+    private fun reportFacesIndexed() {
+        _uiState.update { it.copy(indexedFaceCount = cardFaces.indexedCount()) }
     }
 
     private fun triggerRemoteEvaluation(state: DraftState) {
@@ -1382,6 +1659,26 @@ class EpicCoachController(
         private const val CAPTURE_JPEG_QUALITY = 80
         private const val ICON_DOWNLOAD_CONCURRENCY = 4
         private const val INDEX_PROGRESS_EVERY = 16
+
+        /**
+         * The wide face art of a hero in the open collection epic7coach.com itself loads its icons from when it has
+         * none of its own (its bundle asks for `assets/face/<code>_s.png` there); a draft card shows the `_l` art.
+         */
+        private const val FACE_ART_URL = "https://raw.githubusercontent.com/CeciliaBot/E7Assets-Temp/main/assets/face/%s_l.png"
+
+        /** What a hero's code is made of; any other is no code to name a file by. */
+        private val ART_CODE = Regex("[A-Za-z0-9_-]+")
+
+        private fun faceArtUrl(code: String): String = String.format(Locale.ROOT, FACE_ART_URL, code)
+
+        /** Times at most a card still without a hero is handed to the matcher. */
+        private const val CARD_ATTEMPTS = 3
+
+        /** Frames between two goes at the same card. */
+        private const val CARD_RETRY_FRAMES = 10
+
+        /** Frames in a row the picks must point to the same first pick before it is taken. */
+        private const val FIRST_PICK_FRAMES = 3
 
         private val PICK_KINDS = arrayOf(DraftSlotKind.ALLY_PICK, DraftSlotKind.ENEMY_PICK)
         private const val PICK_ROWS = 5

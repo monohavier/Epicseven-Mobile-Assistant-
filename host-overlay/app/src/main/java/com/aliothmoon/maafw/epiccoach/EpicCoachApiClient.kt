@@ -1,8 +1,13 @@
 package com.aliothmoon.maafw.epiccoach
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
@@ -17,6 +22,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
+import timber.log.Timber
 
 /** Overall limits per call kind. A call that exceeds its limit ends as a Failure instead of holding a thread. */
 data class ApiTimeouts(
@@ -61,12 +67,57 @@ class EpicCoachApiClient(
         ignoreUnknownKeys = true
         encodeDefaults = true
         isLenient = true
+        // The site's data is not ours to keep in step with: where a field has a default, a null is that default
+        coerceInputValues = true
     }
 
     private val recommendBlockedUntilMs = AtomicLong(0L)
 
     suspend fun fetchBootstrap(token: String?): ApiResult<BootstrapResponse> =
-        getJson("/api/bootstrap", token) { body -> json.decodeFromString<BootstrapResponse>(body) }
+        getJson("/api/bootstrap", token, ::decodeBootstrap)
+
+    /**
+     * The catalog is the site's data and changes without notice: on 2026-12-04 two entries came with no rarity, and
+     * the whole catalog stopped syncing. Its lists are read one entry at a time, so that an entry that does not read
+     * is left out and the rest still come. A list in which nothing reads is not a list with bad entries but an answer
+     * we do not understand, and is reported as such; so is a field that is not the kind we know.
+     */
+    private fun decodeBootstrap(body: String): BootstrapResponse {
+        val root = json.parseToJsonElement(body) as? JsonObject
+            ?: throw SerializationException("the catalog is not a JSON object")
+        val heroes = root.listAt("heroes")
+        val models = root.listAt("available_models")
+        val quota = root["recommend_quota"]?.let { element ->
+            runCatching { json.decodeFromJsonElement<QuotaInfo>(element) }.getOrNull()
+        }
+        val base = json.decodeFromJsonElement<BootstrapResponse>(
+            JsonObject(root - "heroes" - "available_models" - "recommend_quota"),
+        )
+        return base.copy(
+            heroes = heroes.readEntries<HeroInfo>("heroes"),
+            availableModels = models.readEntries<ModelInfo>("available_models"),
+            recommendQuota = quota,
+        )
+    }
+
+    /** The list under [name]: null when the answer has none; something else there is an answer we do not understand. */
+    private fun JsonObject.listAt(name: String): JsonArray? = when (val element = this[name]) {
+        null, is JsonNull -> null
+        is JsonArray -> element
+        else -> throw SerializationException("$name is not a list")
+    }
+
+    /** Every entry of the list that reads, in order; what does not read is left out and said of in the log. */
+    private inline fun <reified T> JsonArray?.readEntries(name: String): List<T> {
+        val entries = this ?: return emptyList()
+        val read = entries.mapNotNull { element -> runCatching { json.decodeFromJsonElement<T>(element) }.getOrNull() }
+        // An empty list is a catalog with nothing in it; a list from which nothing reads is not understood
+        if (read.isEmpty() && entries.isNotEmpty()) throw SerializationException("no entry of $name could be read")
+        if (read.size < entries.size) {
+            Timber.w("EpicCoach: %d of %d entries of %s were left out: they did not read", entries.size - read.size, entries.size, name)
+        }
+        return read
+    }
 
     suspend fun fetchMe(token: String): ApiResult<UserProfileResponse> =
         getJson("/api/me", token) { body -> json.decodeFromString<UserProfileResponse>(body) }

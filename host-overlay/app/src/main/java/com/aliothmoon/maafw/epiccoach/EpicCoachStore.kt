@@ -41,6 +41,12 @@ interface EpicCoachStorePort {
     fun readIconBytes(code: String): ByteArray?
     fun writeIconBytes(code: String, bytes: ByteArray)
     fun iconFile(code: String): File
+
+    /** The wide face art a draft card shows for the hero: `assets/face/<code>_l.png` of the collection the site takes its icons from. */
+    fun readFaceBytes(code: String): ByteArray?
+    fun writeFaceBytes(code: String, bytes: ByteArray)
+    fun faceFile(code: String): File
+
     fun readScreenTemplates(width: Int, height: Int): ByteArray?
     fun writeScreenTemplates(width: Int, height: Int, bytes: ByteArray)
     fun readRegisteredColumns(width: Int, height: Int): ByteArray?
@@ -63,6 +69,7 @@ class EpicCoachStore(
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val rootDir = File(context.filesDir, "epiccoach")
     private val iconsDir = File(rootDir, "icons")
+    private val facesDir = File(rootDir, "faces")
     private val screensDir = File(rootDir, "screens")
     private val bootstrapFile = File(rootDir, "bootstrap.json")
 
@@ -125,20 +132,29 @@ class EpicCoachStore(
         }
     }
 
-    override fun iconFile(code: String): File {
-        val safe = code.replace(SAFE_CODE_REGEX, "")
-        return File(iconsDir, "$safe.png")
-    }
+    override fun iconFile(code: String): File = File(iconsDir, "${safeCode(code)}.png")
 
-    override fun readIconBytes(code: String): ByteArray? {
-        val file = iconFile(code)
-        return if (file.isFile && file.length() > 0) runCatching { file.readBytes() }.getOrNull() else null
-    }
+    override fun faceFile(code: String): File = File(facesDir, "${safeCode(code)}.png")
+
+    override fun readIconBytes(code: String): ByteArray? = readIfPresent(iconFile(code))
 
     override fun writeIconBytes(code: String, bytes: ByteArray) {
         iconsDir.mkdirs()
         writeWhole(iconFile(code)) { it.writeBytes(bytes) }
     }
+
+    override fun readFaceBytes(code: String): ByteArray? = readIfPresent(faceFile(code))
+
+    override fun writeFaceBytes(code: String, bytes: ByteArray) {
+        facesDir.mkdirs()
+        writeWhole(faceFile(code)) { it.writeBytes(bytes) }
+    }
+
+    private fun safeCode(code: String): String = code.replace(SAFE_CODE_REGEX, "")
+
+    /** A file's bytes when it is there and has something in them; null otherwise, a damaged one being as good as absent. */
+    private fun readIfPresent(file: File): ByteArray? =
+        if (file.isFile && file.length() > 0) runCatching { file.readBytes() }.getOrNull() else null
 
     /** The registered draft screens of a display of this size; a size has its own, since the layout scales with it. */
     override fun readScreenTemplates(width: Int, height: Int): ByteArray? {

@@ -146,6 +146,31 @@ class EpicCoachStoreTest {
     }
 
     @Test
+    fun `the face arts are kept apart from the icons, written whole and read back`() {
+        val (store, _) = newStore()
+        val root = File(tmp.root, "epiccoach")
+        val faces = File(root, "faces")
+
+        // asking is no disk work, and a code cannot name a file outside the arts' own folder
+        assertEquals(File(faces, "c1144.png"), store.faceFile("c1144"))
+        assertEquals(File(faces, "evilc1144.png"), store.faceFile("../evil/c1144"))
+        assertNull(store.readFaceBytes("c1144"))
+        assertFalse(root.exists())
+
+        store.writeFaceBytes("c1144", byteArrayOf(1, 2, 3))
+        store.writeIconBytes("c1144", byteArrayOf(9))
+
+        assertEquals(listOf("c1144.png"), faces.list()!!.toList())
+        assertArrayEquals(byteArrayOf(1, 2, 3), store.readFaceBytes("c1144"))
+        assertArrayEquals(byteArrayOf(9), store.readIconBytes("c1144"))
+        assertNull(store.readFaceBytes("missing"))
+
+        // a file with nothing in it, or one that cannot be read, is as good as none
+        File(faces, "empty.png").writeBytes(byteArrayOf())
+        assertNull(store.readFaceBytes("empty"))
+    }
+
+    @Test
     fun `a damaged catalog cache reads as absent`() {
         val (store, _) = newStore()
         val root = File(tmp.root, "epiccoach")
@@ -214,6 +239,19 @@ class EpicCoachStoreTest {
         assertTrue(store.loadSettings().clearSiteTokenOnOpen)
         store.saveSettings(store.loadSettings().copy(clearSiteTokenOnOpen = false))
         assertFalse(store.loadSettings().clearSiteTokenOnOpen)
+    }
+
+    @Test
+    fun `a cached catalog keeps a hero's missing rarity and reads back`() {
+        val (store, _) = newStore()
+        val catalog = BootstrapResponse(
+            heroCount = 2,
+            heroes = listOf(HeroInfo(code = "m0063", name = "Mighty Scout"), HeroInfo(code = "c1144", name = "Abigail", star = 5)),
+        )
+
+        store.saveBootstrapCache(catalog)
+
+        assertEquals(catalog, store.loadBootstrapCache())
     }
 
     @Test

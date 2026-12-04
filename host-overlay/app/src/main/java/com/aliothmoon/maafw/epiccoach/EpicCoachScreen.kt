@@ -201,6 +201,21 @@ fun EpicCoachScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // Whether the cards can be read from their pictures (design §10)
+                if (state.settings.autoRecognizeEnabled && state.heroes.isNotEmpty()) {
+                    val faces = state.indexedFaceCount
+                    val cardText = when {
+                        !state.faceArtsReady -> "카드 그림 대조 준비 중${if (faces > 0) " ($faces/${state.heroes.size})" else ""} — 영웅 얼굴 그림을 내려받고 있습니다 (처음 한 번)"
+                        faces == 0 -> "카드 그림 대조를 쓸 수 없습니다 — 얼굴 그림을 내려받지 못했습니다. 칸을 탭해 선택해 주세요"
+                        faces < state.heroes.size -> "카드 그림 대조 $faces/${state.heroes.size} — 못 가져온 영웅은 칸을 탭해 선택해 주세요"
+                        else -> "픽 카드는 그림으로 자동 인식됩니다 · 확신이 없는 카드는 탭해서 선택"
+                    }
+                    Text(
+                        text = cardText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             // First/Second pick toggle + current phase + manual refresh
@@ -302,6 +317,7 @@ fun EpicCoachScreen(
                         heroByCode = state.heroByCode,
                         iconFileProvider = controller::heroIconFile,
                         iconVersion = state.indexedHeroCount,
+                        autoFilled = state.autoFilledSlots,
                         onSlotClick = { editingSlot = it },
                     )
 
@@ -315,6 +331,7 @@ fun EpicCoachScreen(
                         heroByCode = state.heroByCode,
                         iconFileProvider = controller::heroIconFile,
                         iconVersion = state.indexedHeroCount,
+                        autoFilled = state.autoFilledSlots,
                         onSlotClick = { editingSlot = it },
                     )
 
@@ -524,6 +541,8 @@ fun EpicCoachScreen(
             onUnlockSlot = { controller.clearSlotLock(slot) },
             onDismiss = { editingSlot = null },
             iconVersion = state.indexedHeroCount,
+            // What the card's picture fit best, when it did not fit one hero for sure
+            suggestions = state.cardSuggestions[slot].orEmpty().mapNotNull { state.heroByCode[it] },
         )
     }
 }
@@ -538,6 +557,7 @@ private fun SlotRow(
     heroByCode: Map<String, HeroInfo>,
     iconFileProvider: (String) -> File,
     iconVersion: Int,
+    autoFilled: Set<SlotRef>,
     onSlotClick: (SlotRef) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -570,7 +590,14 @@ private fun SlotRow(
                         onClick = { onSlotClick(ref) },
                     )
                     Text(
-                        text = if (name.isNotEmpty()) name else if (unknown) "픽됨 · 탭해서 선택" else "${i + 1}픽",
+                        // A hero the matcher read off the card itself is marked as such, for the user to look twice
+                        text = if (name.isNotEmpty()) {
+                            if (ref in autoFilled) "$name · 자동" else name
+                        } else if (unknown) {
+                            "픽됨 · 탭해서 선택"
+                        } else {
+                            "${i + 1}픽"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

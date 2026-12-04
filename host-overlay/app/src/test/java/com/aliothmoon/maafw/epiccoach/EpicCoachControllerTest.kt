@@ -13,6 +13,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +79,13 @@ class EpicCoachControllerTest {
         }
 
         override fun iconFile(code: String): File = File("/tmp/fake-$code.png")
+
+        val faces = HashMap<String, ByteArray>()
+        override fun readFaceBytes(code: String): ByteArray? = faces[code]
+        override fun writeFaceBytes(code: String, bytes: ByteArray) {
+            faces[code] = bytes
+        }
+        override fun faceFile(code: String): File = File("/tmp/fake-face-$code.png")
 
         val screenTemplates = HashMap<String, ByteArray>()
         val registeredColumns = HashMap<String, ByteArray>()
@@ -151,8 +159,9 @@ class EpicCoachControllerTest {
             val path = req.url.encodedPath
             return when {
                 path.endsWith("/api/bootstrap") -> {
+                    // As the site's catalog has since 2026-12-04: entries with no rarity
                     val heroes = (0 until heroCount).joinToString(",") {
-                        """{"code":"c$it","name":"Hero $it","icon":"/images/c${it}_s.png"}"""
+                        """{"code":"c$it","name":"Hero $it","star":${if (it % 7 == 3) "null" else "5"},"icon":"/images/c${it}_s.png"}"""
                     }
                     val body =
                         """{"heroCount":$heroCount,"heroes":[$heroes],"available_models":[{"key":"free","label":"Standard","available":true},""" +
@@ -203,6 +212,57 @@ class EpicCoachControllerTest {
         }
     }
 
+    /** The card matcher as a test needs it: which arts are indexed, what a match answers, and what it was asked. */
+    private class FakeCardFaces : CardFaceMatching {
+        val indexed = LinkedHashSet<String>()
+        val calls = ArrayList<Pair<CardFaceZone, Set<String>>>()
+
+        /** Answers each match in turn, by its number (from 1); null is what the matcher says when it cannot place any art. */
+        @Volatile var answer: (attempt: Int) -> CardFaceMatch? = { null }
+
+        override fun indexedCount(): Int = indexed.size
+
+        override fun isIndexed(code: String): Boolean = code in indexed
+
+        override fun indexArt(code: String, width: Int, height: Int, argb: IntArray): Boolean {
+            indexed += code
+            return true
+        }
+
+        override fun match(zone: CardFaceZone, excluded: Set<String>): CardFaceMatch? {
+            calls += zone to excluded
+            return answer(calls.size)
+        }
+    }
+
+    /** A dispatcher that keeps what it is given until the test lets it run. */
+    private class HeldDispatcher : CoroutineDispatcher() {
+        private val held = ArrayDeque<Runnable>()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            held.addLast(block)
+        }
+
+        /** How many runs are waiting. */
+        fun pending(): Int = held.size
+
+        fun release() {
+            while (held.isNotEmpty()) held.removeFirst().run()
+        }
+    }
+
+    /** A match the matcher is sure of: [code] well ahead of the rest. */
+    private fun sure(code: String) = CardFaceMatch(code = code, score = 1.9f, runnerUp = 1.3f, confident = true, candidates = listOf(code to 1.9f))
+
+    /** A match the matcher is not sure of: its best candidates, none far enough ahead. */
+    private fun unsure(vararg codes: String) = CardFaceMatch(
+        code = codes.first(),
+        score = 1.55f,
+        runnerUp = 1.4f,
+        confident = false,
+        candidates = codes.map { it to 1.5f },
+    )
+
     /** The knobs of one test; the harness wires them into the fakes the controller talks to. */
     private class World {
         var startDisplayResults: ArrayDeque<Int> = ArrayDeque(listOf(7))
@@ -217,6 +277,10 @@ class EpicCoachControllerTest {
         var pooledDecoder: ((ByteArray, ReusableFrameBuffers) -> DecodedFrame?)? = null
         var densityChangeHandled = true
         var nativeDisplay = DisplayConfigSpec(2400, 1080, 420)
+        var cardFaces: FakeCardFaces = FakeCardFaces()
+
+        /** Set, and the cards are matched only when the test lets it run: a matcher that takes time. */
+        var cardMatchDispatcher: HeldDispatcher? = null
         var onCaptureCall: (suspend () -> Unit)? = null
         var onBoundedCall: (suspend (String) -> Unit)? = null
 
@@ -269,6 +333,8 @@ class EpicCoachControllerTest {
                 captureIntervalMs = 600L,
                 runnerState = runnerState,
                 densityChangeHandled = { world.densityChangeHandled },
+                cardFaces = world.cardFaces,
+                cardMatchDispatcher = world.cardMatchDispatcher ?: ioDispatcher,
             )
         }
     }
@@ -610,14 +676,18 @@ class EpicCoachControllerTest {
         val h = Harness(world, newScope(Dispatchers.IO, world), Dispatchers.IO)
 
         h.controller.refreshCatalog(forceIcons = false)
-        // "not syncing" also holds in the instant before the refresh starts, so wait for the outcome itself
-        awaitUntil("the 24 icons to be indexed", state = {
-            "count=${h.controller.uiState.value.indexedHeroCount} syncing=${h.controller.uiState.value.catalogSyncing} " +
+        // "not syncing" also holds in the instant before the refresh starts, so wait for the outcome itself: the face
+        // arts of the same catalog are indexed after the icons
+        awaitUntil("the 24 icons and face arts to be indexed", state = {
+            "count=${h.controller.uiState.value.indexedHeroCount} faces=${h.controller.uiState.value.indexedFaceCount} " +
+                "syncing=${h.controller.uiState.value.catalogSyncing} " +
                 "error=${h.controller.uiState.value.errorMessage} iconCalls=${world.web.iconCalls.get()} " +
                 "uncaught=${world.uncaught}"
-        }) { h.controller.uiState.value.indexedHeroCount == 24 }
+        }) {
+            h.controller.uiState.value.indexedHeroCount == 24 && h.controller.uiState.value.indexedFaceCount == 24 &&
+                !h.controller.uiState.value.catalogSyncing
+        }
 
-        assertFalse(h.controller.uiState.value.catalogSyncing)
         assertTrue("peak concurrent icon requests ${iconPeak.get()}", iconPeak.get() <= 4)
         assertEquals("peak concurrent decodes ${decodePeak.get()}", 1, decodePeak.get())
         assertTrue("nothing should reach the scope's handler: ${world.uncaught}", world.uncaught.isEmpty())
@@ -887,6 +957,341 @@ class EpicCoachControllerTest {
         assertFalse(h.controller.uiState.value.onDraftScreen)
         assertEquals(0, h.controller.uiState.value.emptySlotsSeen)
         assertEquals(0, world.web.recommendCalls.get())
+    }
+
+    // ── cards read from their pictures, and whose first pick it is (2026-12-05, design §10) ──
+
+    /** Runs what the last tick started on the test scheduler, without moving time: a match, the request it brings, the answer. */
+    private fun TestScope.settle() {
+        repeat(4) { testScheduler.runCurrent() }
+    }
+
+    /**
+     * A running helper on [shown] whose catalog's two heroes have their face arts indexed: from then on cards are
+     * matched. With [held], the matcher runs only when the test lets it: a matcher that takes time.
+     */
+    private fun TestScope.runningWithFaces(held: HeldDispatcher? = null, shown: () -> DecodedFrame): Pair<Harness, World> {
+        val world = cachedIcons().apply {
+            capturedJpeg = byteArrayOf(1)
+            pooledDecoder = { _, _ -> shown() }
+            cardMatchDispatcher = held
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        settle()
+        assertEquals("the face arts of the catalog are indexed", setOf("c1001", "c1002"), world.cardFaces.indexed)
+        assertTrue(h.controller.uiState.value.faceArtsReady)
+        assertEquals(2, h.controller.uiState.value.indexedFaceCount)
+        return h to world
+    }
+
+    /** The draft after the enemy's first pick: one enemy card, every other slot still empty. */
+    private fun enemyFirstTaken() = draftFrame(
+        960, 540,
+        ally = List(5) { RowState.EMPTY },
+        enemy = listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+    )
+
+    private val ally0 = SlotRef(DraftSlotKind.ALLY_PICK, 0)
+
+    private val enemy0 = SlotRef(DraftSlotKind.ENEMY_PICK, 0)
+
+    @Test
+    fun `a card whose hero the matcher is sure of is entered by itself, unlocked, and the site is asked for it`() = runTest {
+        val (h, world) = runningWithFaces { firstPickTaken() }
+        world.cardFaces.answer = { sure("c1002") }
+
+        // One frame is not a pick yet, and so is nothing to match
+        assertTrue(world.cardFaces.calls.isEmpty())
+
+        // The second frame notes the pick and cuts its face out of that frame for the matcher, which works off the capture loop
+        nextTick()
+        settle()
+
+        val state = h.controller.uiState.value.draftState
+        val (zone, excluded) = world.cardFaces.calls.single()
+        assertEquals("c1002", state.slotValue(ally0))
+        assertTrue(state.unknownPicks.isEmpty())
+        assertFalse("the user may change it", ally0 in state.lockedSlots)
+        assertEquals(setOf(ally0), h.controller.uiState.value.autoFilledSlots)
+        assertTrue(h.controller.uiState.value.cardSuggestions.isEmpty())
+        assertEquals(1, world.web.recommendCalls.get())
+        assertTrue("nothing else was entered", excluded.isEmpty())
+        // What the matcher got is the picture on the card: the ally column's first row, from the slot's edge inward
+        // over most of the card's height
+        assertTrue("the zone holds the card's picture", zone.pixels.all { isDraftArt(it) })
+        assertEquals(95, zone.width)
+        assertEquals(57, zone.height)
+        assertEquals(0.116f * 540f, zone.cardHeight, 1e-3f)
+
+        // The card stays for the rest of the draft: it is not handed over again
+        repeat(12) {
+            nextTick()
+        }
+        settle()
+        assertEquals(1, world.cardFaces.calls.size)
+        assertEquals("c1002", h.controller.uiState.value.draftState.slotValue(ally0))
+
+        // Changed by hand, the slot is the user's: no longer marked as read off the card
+        h.controller.setSlotManually(ally0, "c1001")
+        assertTrue(h.controller.uiState.value.autoFilledSlots.isEmpty())
+    }
+
+    @Test
+    fun `an enemy card is read the same way, and a card is matched without the heroes already in the draft`() = runTest {
+        val (h, world) = runningWithFaces {
+            draftFrame(
+                960, 540,
+                ally = List(5) { RowState.EMPTY },
+                enemy = listOf(RowState.CARD, RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+            )
+        }
+        val enemy1 = SlotRef(DraftSlotKind.ENEMY_PICK, 1)
+        // A ban the user entered is in the draft too
+        h.controller.setSlotManually(SlotRef(DraftSlotKind.ALLY_PREBAN, 0), "c1001")
+        world.cardFaces.answer = { attempt -> if (attempt == 1) sure("c1002") else null }
+
+        nextTick()
+        settle()
+
+        // An enemy card's picture is at its outer end: the zone's last column is picture, its first the card's own colour
+        val first = world.cardFaces.calls[0].first
+        assertTrue(isDraftArt(first.pixels[first.width - 1]))
+        assertFalse("before the picture: the card's own colour", isDraftArt(first.pixels[0]))
+        assertEquals("the first card is matched without the ban", setOf("c1001"), world.cardFaces.calls[0].second)
+        // The card read before it is in the draft by the time the second is matched
+        assertEquals(setOf("c1001", "c1002"), world.cardFaces.calls[1].second)
+        assertEquals("c1002", h.controller.uiState.value.draftState.slotValue(enemy0))
+        assertNull(h.controller.uiState.value.draftState.slotValue(enemy1))
+    }
+
+    @Test
+    fun `a card the matcher is not sure of is left to the user, its best candidates offered, and nothing is asked of the site`() = runTest {
+        val (h, world) = runningWithFaces { firstPickTaken() }
+        // Its best candidates, one of a hero the catalog does not have
+        world.cardFaces.answer = { unsure("c1002", "c9999", "c1001") }
+
+        nextTick()
+        settle()
+
+        val state = h.controller.uiState.value.draftState
+        assertEquals(setOf(ally0), state.unknownPicks)
+        assertNull(state.slotValue(ally0))
+        assertEquals(listOf("c1002", "c1001"), h.controller.uiState.value.cardSuggestions[ally0])
+        assertTrue(h.controller.uiState.value.autoFilledSlots.isEmpty())
+        assertEquals("a draft with a pick unknown is not asked about", 0, world.web.recommendCalls.get())
+
+        // The user picks one: the candidates are gone and the draft is worth asking about
+        h.controller.setSlotManually(ally0, "c1002")
+        assertTrue(h.controller.uiState.value.cardSuggestions.isEmpty())
+        assertEquals("c1002", h.controller.uiState.value.draftState.slotValue(ally0))
+        settle()
+        assertEquals(1, world.web.recommendCalls.get())
+    }
+
+    @Test
+    fun `a card still without a hero goes to the matcher again on later frames, three times in all`() = runTest {
+        val (h, world) = runningWithFaces { firstPickTaken() }
+        world.cardFaces.answer = { null }
+        nextTick()
+        settle()
+        assertEquals(1, world.cardFaces.calls.size)
+
+        // Eleven frames later a second go (ten frames have to pass first), eleven more the third; then no more
+        repeat(10) {
+            nextTick()
+            settle()
+        }
+        assertEquals(1, world.cardFaces.calls.size)
+        nextTick()
+        settle()
+        assertEquals(2, world.cardFaces.calls.size)
+        repeat(10) {
+            nextTick()
+            settle()
+        }
+        nextTick()
+        settle()
+        assertEquals(3, world.cardFaces.calls.size)
+        repeat(40) {
+            nextTick()
+            settle()
+        }
+        assertEquals("a card the matcher cannot tell is not worked on for good", 3, world.cardFaces.calls.size)
+        assertEquals(setOf(ally0), h.controller.uiState.value.draftState.unknownPicks)
+        assertTrue(h.controller.uiState.value.cardSuggestions.isEmpty())
+    }
+
+    @Test
+    fun `a card is matched once the face arts are indexed, which is not before`() = runTest {
+        // Nothing decodes the face arts with: none are indexed
+        val world = cachedIcons().apply {
+            capturedJpeg = byteArrayOf(1)
+            pooledDecoder = { _, _ -> firstPickTaken() }
+            frameDecoder = { null }
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        repeat(5) { nextTick() }
+        settle()
+        assertEquals(setOf(ally0), h.controller.uiState.value.draftState.unknownPicks)
+        assertEquals("no arts, no matching", 0, world.cardFaces.calls.size)
+        assertEquals(0, h.controller.uiState.value.indexedFaceCount)
+
+        // The arts arrive: the card noted already is handed over by the next frame
+        world.cardFaces.indexed += "c1002"
+        world.cardFaces.answer = { sure("c1002") }
+        nextTick()
+        settle()
+        assertEquals("c1002", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(1, world.cardFaces.calls.size)
+    }
+
+    @Test
+    fun `what the matcher says of a card is dropped when the slot was filled by hand meanwhile`() = runTest {
+        val held = HeldDispatcher()
+        val (h, world) = runningWithFaces(held) { firstPickTaken() }
+        world.cardFaces.answer = { sure("c1002") }
+        nextTick()
+        assertEquals("cut, and waiting for the matcher", 1, held.pending())
+
+        h.controller.setSlotManually(ally0, "c1001")
+        held.release()
+        settle()
+
+        assertEquals("the user's hero stands", "c1001", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertTrue(h.controller.uiState.value.autoFilledSlots.isEmpty())
+        assertTrue(h.controller.uiState.value.cardSuggestions.isEmpty())
+    }
+
+    @Test
+    fun `what the matcher says of a card is dropped when a new match began or the helper stopped meanwhile`() = runTest {
+        val held = HeldDispatcher()
+        val (h, world) = runningWithFaces(held) { firstPickTaken() }
+        world.cardFaces.answer = { sure("c1002") }
+        nextTick()
+        assertEquals(1, held.pending())
+
+        h.controller.newMatch()
+        held.release()
+        settle()
+        assertTrue("the new match starts with nothing entered", h.controller.uiState.value.draftState.allyPicks.all { it == null })
+        assertTrue(h.controller.uiState.value.autoFilledSlots.isEmpty())
+
+        // Stopping the helper while a card is with the matcher: the same screen is the new match's first pick again,
+        // noted once more after two frames
+        repeat(2) { nextTick() }
+        assertEquals(1, held.pending())
+        h.controller.stop()
+        advanceUntilIdle()
+        assertFalse(h.controller.running)
+        // The card that was waiting is dropped unread: the matcher is not run for a helper that is down
+        held.release()
+        settle()
+        assertTrue("a stopped helper writes nothing", h.controller.uiState.value.draftState.allyPicks.all { it == null })
+        assertEquals(0, world.cardFaces.calls.size)
+    }
+
+    @Test
+    fun `a match of a card cut in a session that was stopped and started again writes nothing`() {
+        // Real threads: the matcher is still busy with a card of the first session while the helper stops and starts
+        // again, as a phone has it when a match outlasts a stop and a new start
+        val busy = java.util.concurrent.CountDownLatch(1)
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val answered = AtomicInteger()
+        val world = cachedIcons().apply {
+            capturedJpeg = byteArrayOf(1)
+            pooledDecoder = { _, _ -> firstPickTaken() }
+            cardFaces.answer = { attempt ->
+                if (attempt == 1) {
+                    busy.countDown()
+                    gate.await(15, TimeUnit.SECONDS)
+                }
+                answered.incrementAndGet()
+                // Sure of a hero for the first session's card; nothing on the empty card of the second session
+                if (attempt == 1) sure("c1001") else null
+            }
+        }
+        val h = Harness(world, newScope(Dispatchers.IO, world), Dispatchers.IO)
+        h.controller.start(isTasksBusy = false)
+        awaitUntil("the matcher to be busy with the first card") { busy.count == 0L }
+
+        // The helper stops and starts again on a draft that has moved on: the card is gone
+        h.controller.stop()
+        awaitUntil("the stop to finish") { !h.controller.isActive }
+        world.pooledDecoder = { _, _ -> draftFrame(960, 540, List(5) { RowState.EMPTY }, List(5) { RowState.EMPTY }) }
+        h.controller.start(isTasksBusy = false)
+        awaitUntil("the second session to run") { h.controller.running && h.controller.uiState.value.faceArtsReady }
+        assertTrue(
+            "the pick of the first session is still noted until the screen has said otherwise",
+            ally0 in h.controller.uiState.value.draftState.unknownPicks,
+        )
+
+        // The slow answer to the first session's card comes back now, into the second session
+        gate.countDown()
+        awaitUntil("the matcher to answer") { answered.get() >= 1 }
+        Thread.sleep(200)
+        assertTrue(
+            "a card of the session that ended fills nothing: ${h.controller.uiState.value.draftState.allyPicks}",
+            h.controller.uiState.value.draftState.allyPicks.all { it == null },
+        )
+        assertTrue(h.controller.uiState.value.autoFilledSlots.isEmpty())
+        assertEquals("and nothing is asked of the site for it", 0, world.web.recommendCalls.get())
+
+        // The empty screen clears the pick in its time, and the slot stays empty
+        awaitUntil("the pick to clear") { h.controller.uiState.value.draftState.unknownPicks.isEmpty() }
+        assertTrue(h.controller.uiState.value.draftState.allyPicks.all { it == null })
+        assertTrue("nothing should reach the scope's handler: ${world.uncaught}", world.uncaught.isEmpty())
+
+        h.controller.stop()
+        awaitUntil("the stop to finish") { !h.controller.isActive }
+    }
+
+    @Test
+    fun `whose first pick it is is read from the picks once they tell, and a choice made by hand is kept`() = runTest {
+        var shown = enemyFirstTaken()
+        val (h, _) = runningWithFaces { shown }
+        val controller = h.controller
+        assertTrue("to begin with", controller.uiState.value.draftState.myFirstPick)
+
+        // Noted on the second frame; the answer is taken on the third frame that points to it
+        repeat(2) { nextTick() }
+        assertTrue(controller.uiState.value.draftState.myFirstPick)
+        nextTick()
+        assertFalse("the enemy's was the first pick", controller.uiState.value.draftState.myFirstPick)
+
+        // Another draft, the other way round: the answer found before goes only by default
+        shown = firstPickTaken()
+        controller.newMatch()
+        repeat(4) { nextTick() }
+        assertTrue(controller.uiState.value.draftState.myFirstPick)
+
+        // What the user chose is kept, whatever the cards say
+        controller.newMatch()
+        controller.setFirstPick(true)
+        shown = enemyFirstTaken()
+        repeat(6) { nextTick() }
+        assertTrue("kept by hand", controller.uiState.value.draftState.myFirstPick)
+        assertTrue(controller.uiState.value.draftState.firstPickLocked)
+
+        // A new match is another draft: the choice made for the last one is no lock, and its cards tell again
+        controller.newMatch()
+        assertFalse(controller.uiState.value.draftState.firstPickLocked)
+        repeat(4) { nextTick() }
+        assertFalse("found again from the new draft's picks", controller.uiState.value.draftState.myFirstPick)
+    }
+
+    @Test
+    fun `a card seen on two frames only does not say whose first pick it is`() = runTest {
+        var shown = enemyFirstTaken()
+        val (h, _) = runningWithFaces { shown }
+        nextTick()
+        assertEquals(setOf(enemy0), h.controller.uiState.value.draftState.unknownPicks)
+        // Gone from the screen from the next frame on: while the pick is still noted, the frame does not show its card
+        shown = draftFrame(960, 540, List(5) { RowState.EMPTY }, List(5) { RowState.EMPTY })
+        repeat(6) { nextTick() }
+        assertTrue(h.controller.uiState.value.draftState.myFirstPick)
+        assertTrue(h.controller.uiState.value.draftState.unknownPicks.isEmpty())
     }
 
     @Test

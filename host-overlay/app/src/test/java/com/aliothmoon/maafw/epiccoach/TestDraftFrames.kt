@@ -153,6 +153,9 @@ private val ART = intArrayOf(
 
 private fun artColor(x: Int, y: Int): Int = ART[((x ushr 3) * 7 + (y ushr 3) * 13) % ART.size]
 
+/** Whether [pixel] is one of the colours of the picture on a card. */
+internal fun isDraftArt(pixel: Int): Boolean = ART.contains(pixel)
+
 /** A greyed card's picture: greys of a value the reader also sees in an empty slot. */
 private fun greyArtColor(x: Int, y: Int): Int {
     val v = 50 + (((x ushr 3) * 7 + (y ushr 3) * 13) % 5) * 14
