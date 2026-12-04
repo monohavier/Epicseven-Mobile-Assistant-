@@ -156,6 +156,9 @@ private fun artColor(x: Int, y: Int): Int = ART[((x ushr 3) * 7 + (y ushr 3) * 1
 /** Whether [pixel] is one of the colours of the picture on a card. */
 internal fun isDraftArt(pixel: Int): Boolean = ART.contains(pixel)
 
+/** Whether [pixel] is the black of the frame: the gap between the rows. */
+internal fun isDraftBackground(pixel: Int): Boolean = pixel == BLACK
+
 /** A greyed card's picture: greys of a value the reader also sees in an empty slot. */
 private fun greyArtColor(x: Int, y: Int): Int {
     val v = 50 + (((x ushr 3) * 7 + (y ushr 3) * 13) % 5) * 14

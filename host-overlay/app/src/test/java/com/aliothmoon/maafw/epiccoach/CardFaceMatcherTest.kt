@@ -58,6 +58,62 @@ class CardFaceMatcherTest {
     }
 
     @Test
+    fun `a card's top is read off the frame where the dark gap above it ends`() {
+        // A pick row on a dark frame: the card's bright rectangle from its slot's edge inward, the black gap above it
+        val rowTop = 100f
+        val rowGap = (0.139f - 0.116f) * FRAME_HEIGHT
+        fun edge(ally: Boolean) = if (ally) 60 else FRAME_WIDTH - 60
+        fun frameWithCard(cardTop: Int, ally: Boolean, paint: (IntArray) -> Unit = {}): IntArray {
+            val frame = IntArray(FRAME_WIDTH * FRAME_HEIGHT) { 0xFF030303.toInt() }
+            for (y in cardTop until cardTop + CARD_HEIGHT.toInt()) {
+                for (x in 0 until (CARD_HEIGHT * 4).toInt()) {
+                    val at = if (ally) edge(true) + x else edge(false) - x
+                    frame[y * FRAME_WIDTH + at] = rgb(40, 120, 230)
+                }
+            }
+            paint(frame)
+            return frame
+        }
+        fun top(frame: IntArray, ally: Boolean): Float? =
+            CardFaceZone.cardTop(frame, FRAME_WIDTH, FRAME_HEIGHT, ally, edge(ally), rowTop, CARD_HEIGHT, rowGap)
+
+        // Where the layout has the row, and a few pixels either way: the card's own top
+        val lookedBelow = (0.07f * CARD_HEIGHT).roundToInt()
+        for (ally in listOf(true, false)) {
+            for (offset in -2..lookedBelow) {
+                assertEquals("card $offset px off the layout's row", rowTop + offset, top(frameWithCard(100 + offset, ally), ally)!!, 0f)
+            }
+            // Further down than that is not looked at
+            for (offset in lookedBelow + 1..lookedBelow + 3) {
+                assertNull("card $offset px off the layout's row", top(frameWithCard(100 + offset, ally), ally))
+            }
+        }
+
+        // A glow over the gap above the card: nothing dark to start from, and the layout's row is all there is to go by
+        val glowing = frameWithCard(100, ally = true) { frame ->
+            for (y in 94 until 100) for (x in 50 until 300) frame[y * FRAME_WIDTH + x] = rgb(140, 210, 255)
+        }
+        assertNull(top(glowing, ally = true))
+        // No card at all
+        assertNull(top(IntArray(FRAME_WIDTH * FRAME_HEIGHT) { 0xFF030303.toInt() }, ally = true))
+
+        // One line misled by a speck just over the card: the other lines' answer stands
+        val specked = frameWithCard(100, ally = false)
+        val line = edge(false) - (1.1f * CARD_HEIGHT).roundToInt()
+        for (y in 97 until 100) for (x in line - 1..line + 1) specked[y * FRAME_WIDTH + x] = rgb(200, 200, 200)
+        assertEquals(rowTop, top(specked, ally = false)!!, 0f)
+
+        // The art dark right up to the card's top edge, as a few heroes' is: nothing turns light where the card begins,
+        // and the card is not "found" further down its own art — the layout's row is nearer than that
+        fun darkBrim(rows: Int): IntArray = frameWithCard(100, ally = false) { frame ->
+            for (y in 100 until 100 + rows) for (x in 0 until (CARD_HEIGHT * 2).toInt()) frame[y * FRAME_WIDTH + edge(false) - x] = rgb(20, 16, 24)
+        }
+        assertNull(top(darkBrim(rows = 9), ally = false))
+        // Dark for two rows only: the answer is two rows low, which is no further off than the rows are
+        assertEquals(rowTop + 2, top(darkBrim(rows = 2), ally = false)!!, 0f)
+    }
+
+    @Test
     fun `a card is told from its art at each of the framings the game uses`() {
         val matcher = matcherWith(ARTS)
         // From the cards the framings were measured on: the art about the card's height, its outer edge from a

@@ -97,6 +97,79 @@ class CardFaceZone(
                 cardHeight = cardHeight,
             )
         }
+
+        /**
+         * The top of the card of a pick row, read off the frame. The layout's rows are within a few pixels of the cards
+         * on the screens measured, but a few pixels are between a card told and one not (design §10.7), so the card
+         * itself is asked: along lines a little in from the card's outer edge the row above ends in the dark gap
+         * between the rows, and the card is where it turns light; the middle answer of the lines is taken. Null when
+         * no line shows dark where the row is expected to begin — [rowTop] less a share of [rowGap] — as under a glow
+         * or a picture over the column, and when no line turns light within [LOOK_BELOW] below [rowTop]: the art of a
+         * few heroes is dark right up to the card's top edge, and something light further down the card is not its top.
+         * [rowTop] is then all there is to go by.
+         */
+        fun cardTop(
+            pixels: IntArray,
+            frameWidth: Int,
+            frameHeight: Int,
+            ally: Boolean,
+            slotOuterEdge: Int,
+            rowTop: Float,
+            cardHeight: Float,
+            rowGap: Float,
+        ): Float? {
+            if (frameWidth <= 0 || frameHeight <= 0 || cardHeight <= 0f) return null
+            if (pixels.size.toLong() < frameWidth.toLong() * frameHeight) return null
+            val sign = if (ally) 1 else -1
+            val start = (rowTop - GAP_SHARE * rowGap).roundToInt()
+            val latest = min(frameHeight - CARD_ROWS, (rowTop + LOOK_BELOW * cardHeight).roundToInt())
+            if (start < 0 || latest < start) return null
+            val tops = FloatArray(TOP_LINES.size)
+            var found = 0
+            for (reach in TOP_LINES) {
+                val x = slotOuterEdge + sign * (reach * cardHeight).roundToInt()
+                if (x < 1 || x > frameWidth - 2) continue
+                // The gap, where the row is expected to begin
+                if ((0 until GAP_ROWS).any { y -> light(pixels, frameWidth, x, start + y) >= GAP_DARK }) continue
+                for (y in start..latest) {
+                    if ((0 until CARD_ROWS).all { k -> light(pixels, frameWidth, x, y + k) > CARD_LIGHT }) {
+                        tops[found++] = y.toFloat()
+                        break
+                    }
+                }
+            }
+            if (found == 0) return null
+            tops.sort(0, found)
+            return tops[found / 2]
+        }
+
+        /** The light of the pixel (x, y) and of the one on either side of it: the brightest of its channels. */
+        private fun light(pixels: IntArray, width: Int, x: Int, y: Int): Float {
+            var total = 0
+            for (dx in -1..1) {
+                val p = pixels[y * width + x + dx]
+                total += max((p ushr 16) and 0xFF, max((p ushr 8) and 0xFF, p and 0xFF))
+            }
+            return total / 3f
+        }
+
+        /** [cardTop]: the lines it reads, this many card heights in from the card's outer edge. */
+        private val TOP_LINES = floatArrayOf(0.5f, 0.8f, 1.1f, 1.4f, 1.7f)
+
+        /** [cardTop]: where the reading starts, this share of the gap between two rows above the row's place. */
+        private const val GAP_SHARE = 0.45f
+        private const val GAP_ROWS = 3
+
+        /** [cardTop]: light at or below this is the gap, above [CARD_LIGHT] the card. */
+        private const val GAP_DARK = 45f
+        private const val CARD_LIGHT = 50f
+        private const val CARD_ROWS = 3
+
+        /**
+         * [cardTop]: how far below the row's place the card's top is looked for, as a share of the card height (under
+         * five pixels at the size the phone captures). The cards measured lie up to three pixels below the layout's rows.
+         */
+        private const val LOOK_BELOW = 0.07f
     }
 }
 

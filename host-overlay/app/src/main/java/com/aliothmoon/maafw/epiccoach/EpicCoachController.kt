@@ -254,6 +254,12 @@ class EpicCoachController(
     private var firstPickFrames = 0
 
     /**
+     * Under [draftLock]: an evaluation put off because the frames were still making sure whose first pick it is; the
+     * first frame that is sure — or that gives up — asks for it.
+     */
+    private var evaluationOwed = false
+
+    /**
      * Under [draftLock]: bumped whenever the registered screens are forgotten or the helper stops, so that a
      * registration still capturing its frame writes nothing from before that moment.
      */
@@ -737,8 +743,19 @@ class EpicCoachController(
                 )
             }
         }
-        if (!onDraft) return
+        if (!onDraft) {
+            // The vote on whose first pick it is starts over, and what was put off until it was made is asked for
+            val owed = synchronized(draftLock) {
+                clearStreaks()
+                firstPickVote = null
+                firstPickFrames = 0
+                evaluationOwed.also { evaluationOwed = false }
+            }
+            if (owed && _uiState.value.running) triggerRemoteEvaluation(_uiState.value.draftState)
+            return
+        }
 
+        var owedNow = false
         val after = synchronized(draftLock) {
             if (!_uiState.value.running) return@synchronized null
             val before = _uiState.value.draftState
@@ -754,6 +771,11 @@ class EpicCoachController(
                 queueCards(frame, before, next, knownColumns)
             }
             forgetSuggestions(next)
+            // An evaluation put off until the frames had made sure whose first pick it is: made now that they have
+            if (evaluationOwed && !firstPickPending(next)) {
+                evaluationOwed = false
+                owedNow = true
+            }
             if (next == before) {
                 null
             } else {
@@ -762,8 +784,16 @@ class EpicCoachController(
                 if (_uiState.value.draftState == next) next else null
             }
         }
-        if (after != null) triggerRemoteEvaluation(after)
+        if (after != null) {
+            triggerRemoteEvaluation(after)
+        } else if (owedNow && _uiState.value.running) {
+            triggerRemoteEvaluation(_uiState.value.draftState)
+        }
     }
+
+    /** Under [draftLock]: the frames point to another first pick than the one gone by, and are not sure of it yet. */
+    private fun firstPickPending(state: DraftState): Boolean =
+        !state.firstPickLocked && firstPickVote != null && firstPickVote != state.myFirstPick
 
     /**
      * Notes what [reading] shows of the pick rows: a row that has held a card for [CARD_FRAMES] and whose hero is
@@ -861,16 +891,21 @@ class EpicCoachController(
                     continue
                 }
                 if (cardAttempts[i] >= CARD_ATTEMPTS) continue
-                // A filled card's outer edge is its slot's, its top and bottom the row's (design §10)
-                val zone = CardFaceZone.cut(
+                // A filled card's outer edge is its slot's and its height the row's; its top is read off the frame,
+                // for the layout's rows are only within a few pixels of the cards (design §10)
+                val rowTop = (layoutConfig.firstRowTop + row * layoutConfig.rowPitch) * height
+                val cardHeight = layoutConfig.rowHeight * height
+                val top = CardFaceZone.cardTop(
                     frame.pixels,
                     frame.width,
                     frame.height,
                     ally,
                     outerEdge,
-                    (layoutConfig.firstRowTop + row * layoutConfig.rowPitch) * height,
-                    layoutConfig.rowHeight * height,
-                ) ?: continue
+                    rowTop,
+                    cardHeight,
+                    (layoutConfig.rowPitch - layoutConfig.rowHeight) * height,
+                ) ?: rowTop
+                val zone = CardFaceZone.cut(frame.pixels, frame.width, frame.height, ally, outerEdge, top, cardHeight) ?: continue
                 cardAttempts[i]++
                 cardRetryIn[i] = CARD_RETRY_FRAMES
                 cardQueue.addLast(CardRequest(cardsGeneration, ref, zone))
@@ -884,7 +919,14 @@ class EpicCoachController(
         if (cardMatchJob?.isActive == true) return
         cardMatchJob = appScope.launch(cardMatchDispatcher) {
             while (true) {
-                val request = synchronized(draftLock) { cardQueue.removeFirstOrNull() } ?: break
+                // Taken, and the job given up, under one lock: a card queued while this coroutine is on its way out
+                // finds no job and gets a new one, instead of waiting for the next frame
+                val request = synchronized(draftLock) {
+                    cardQueue.removeFirstOrNull() ?: run {
+                        cardMatchJob = null
+                        null
+                    }
+                } ?: break
                 val excluded = synchronized(draftLock) { enteredHeroes(_uiState.value.draftState) }
                 val match = try {
                     cardFaces.match(request.zone, excluded)
@@ -1413,8 +1455,14 @@ class EpicCoachController(
     private fun launchFaceIndexing() {
         appScope.launch(ioDispatcher) {
             initJob.join()
-            runCatching { ensureFacesIndexed() }
-                .onFailure { Timber.w(it, "EpicCoach face indexing failed") }
+            try {
+                ensureFacesIndexed()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // With what there is: the cards of the arts it could not get are the user's
+                Timber.w(e, "EpicCoach face indexing failed")
+            }
         }
     }
 
@@ -1507,7 +1555,11 @@ class EpicCoachController(
                     ART_CODE.matches(code) && !cardFaces.isIndexed(code) && store.readFaceBytes(code) == null
                 }
                 val downloaded = ConcurrentHashMap<String, ByteArray>()
-                downloadAll(missing.map { it.code.lowercase() to faceArtUrl(it.code.lowercase()) }) { code, bytes -> downloaded[code] = bytes }
+                val wanted = missing.map { it.code.lowercase() to faceArtUrl(it.code.lowercase()) }
+                downloadAll(wanted) { code, bytes -> downloaded[code] = bytes }
+                // One more go at what did not come: a request lost on a phone's line is no reason to leave a hero's
+                // cards to the user until the helper is started again
+                downloadAll(wanted.filterNot { downloaded.containsKey(it.first) }) { code, bytes -> downloaded[code] = bytes }
 
                 var sinceProgress = 0
                 for (hero in heroes) {
@@ -1546,6 +1598,16 @@ class EpicCoachController(
     private fun triggerRemoteEvaluation(state: DraftState) {
         // A pick whose hero is not entered makes this another draft: the site is asked once it is
         if (state.unknownPicks.isNotEmpty()) return
+        synchronized(draftLock) {
+            // The picks point to another first pick than the one gone by and the frames are making sure of it: asked
+            // for now, this would be another draft's question and one request of the day's spent on it. The frame that
+            // is sure asks for it — or the one that gives up ([evaluationOwed])
+            if (firstPickPending(state)) {
+                evaluationOwed = true
+                return
+            }
+            evaluationOwed = false
+        }
         val settings = _uiState.value.settings
         val recKey = "${state.signature()}|${settings.modelKey}|${settings.rosterMode}|" +
             "${settings.prebanRecommendationEnabled}|${settings.recommendK}"

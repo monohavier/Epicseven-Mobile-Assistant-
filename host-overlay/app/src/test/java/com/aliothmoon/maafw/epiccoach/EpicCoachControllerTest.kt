@@ -45,6 +45,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -134,6 +135,15 @@ class EpicCoachControllerTest {
         val winProbCalls = AtomicInteger()
         val meCalls = AtomicInteger()
         val iconCalls = AtomicInteger()
+
+        /** The bodies of the recommend requests, in order. */
+        val recommendBodies = CopyOnWriteArrayList<String>()
+
+        /** Requests for the face arts, however answered. */
+        val faceCalls = AtomicInteger()
+
+        /** How many more requests for this path are answered with a service error before it is answered properly. */
+        val failFirst = ConcurrentHashMap<String, AtomicInteger>()
         @Volatile var heroCount = 0
         @Volatile var iconBytes: ByteArray = byteArrayOf(1)
         @Volatile var onRecommend: (callIndex: Int) -> Unit = {}
@@ -157,6 +167,18 @@ class EpicCoachControllerTest {
 
         private fun answer(req: Request): Response {
             val path = req.url.encodedPath
+            if (path.contains("/assets/face/")) faceCalls.incrementAndGet()
+            failFirst[path]?.let { left ->
+                if (left.getAndDecrement() > 0) {
+                    return Response.Builder()
+                        .request(req)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(503)
+                        .message("unavailable")
+                        .body("{}".toResponseBody("application/json".toMediaType()))
+                        .build()
+                }
+            }
             return when {
                 path.endsWith("/api/bootstrap") -> {
                     // As the site's catalog has since 2026-12-04: entries with no rarity
@@ -172,6 +194,7 @@ class EpicCoachControllerTest {
                 path.endsWith("/api/recommend") -> {
                     val n = recommendCalls.incrementAndGet()
                     onRecommend(n)
+                    req.body?.let { body -> recommendBodies += okio.Buffer().also { body.writeTo(it) }.readUtf8() }
                     ok(req, "application/json", """{"results":[{"code":"c${9000 + n}","score":0.9}]}""".toByteArray())
                 }
 
@@ -262,6 +285,10 @@ class EpicCoachControllerTest {
         confident = false,
         candidates = codes.map { it to 1.5f },
     )
+
+    /** The first pick each recommend request so far went by. */
+    private fun firstPickOf(world: World): List<String> =
+        world.web.recommendBodies.map { Regex("\"my_first_pick\":(true|false)").find(it)!!.groupValues[1] }
 
     /** The knobs of one test; the harness wires them into the fakes the controller talks to. */
     private class World {
@@ -1245,6 +1272,126 @@ class EpicCoachControllerTest {
 
         h.controller.stop()
         awaitUntil("the stop to finish") { !h.controller.isActive }
+    }
+
+    @Test
+    fun `a card is cut from its own top when the rows sit a few pixels off the layout`() = runTest {
+        // The rows 0.9 % of the height (5 px here) lower than the layout has them: still read as cards (design §10.7)
+        val (h, world) = runningWithFaces {
+            draftFrame(
+                960, 540,
+                ally = listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+                enemy = listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+                shiftY = 0.009f,
+            )
+        }
+        world.cardFaces.answer = { attempt -> sure(if (attempt == 1) "c1001" else "c1002") }
+
+        nextTick()
+        settle()
+
+        assertEquals(setOf(ally0, enemy0), h.controller.uiState.value.autoFilledSlots)
+        // Each zone lies wholly on its card: cut by the layout's row, its first rows would be the black gap above it
+        for ((zone, _) in world.cardFaces.calls) assertTrue("the zone lies on the card", zone.pixels.none { isDraftBackground(it) })
+        assertTrue("the ally zone holds the card's picture", world.cardFaces.calls[0].first.pixels.all { isDraftArt(it) })
+    }
+
+    @Test
+    fun `nothing is asked of the site while the frames are still finding out whose first pick it is`() = runTest {
+        val (h, world) = runningWithFaces { enemyFirstTaken() }
+        world.cardFaces.answer = { sure("c1002") }
+
+        // The enemy's first pick is entered while one frame has pointed to the enemy picking first
+        nextTick()
+        settle()
+        assertEquals("c1002", h.controller.uiState.value.draftState.slotValue(enemy0))
+        assertTrue(h.controller.uiState.value.draftState.myFirstPick)
+        assertEquals("not asked with the first pick still gone by the old answer", 0, world.web.recommendCalls.get())
+
+        // Two frames more and the frames are sure: asked once, and for the right order
+        repeat(2) { nextTick() }
+        settle()
+        assertFalse(h.controller.uiState.value.draftState.myFirstPick)
+        assertEquals(1, world.web.recommendCalls.get())
+        assertEquals("the one request is for a draft the enemy began", listOf("false"), firstPickOf(world))
+        assertFalse(h.controller.uiState.value.loadingRecommend)
+    }
+
+    @Test
+    fun `an evaluation put off is made by the frame that gives up on another first pick`() = runTest {
+        val (h, world) = runningWithFaces { enemyFirstTaken() }
+        world.cardFaces.answer = { sure("c1002") }
+        nextTick()
+        settle()
+        assertEquals(0, world.web.recommendCalls.get())
+
+        // The user enters our first pick by hand while the frames are not sure yet: put off as well
+        h.controller.setSlotManually(ally0, "c1001")
+        settle()
+        assertEquals("not asked while the frames are still finding out", 0, world.web.recommendCalls.get())
+
+        // The next frame has one pick each, which points no way: asked for now, with the first pick gone by
+        nextTick()
+        settle()
+        assertEquals(1, world.web.recommendCalls.get())
+        assertEquals(listOf("true"), firstPickOf(world))
+        assertTrue(h.controller.uiState.value.draftState.myFirstPick)
+        assertFalse(h.controller.uiState.value.loadingRecommend)
+    }
+
+    @Test
+    fun `a frame that is not the draft screen asks for what was put off`() = runTest {
+        var shown = enemyFirstTaken()
+        val (h, world) = runningWithFaces { shown }
+        world.cardFaces.answer = { sure("c1002") }
+        nextTick()
+        settle()
+        assertEquals(0, world.web.recommendCalls.get())
+
+        // The game shows something else: no draft frame is left to ask, and the draft that is entered is worth asking about
+        shown = lobbyFrame(960, 540)
+        nextTick()
+        settle()
+        assertEquals("not left waiting for a draft screen that may not come back", 1, world.web.recommendCalls.get())
+        repeat(5) { nextTick() }
+        settle()
+        assertEquals("asked once", 1, world.web.recommendCalls.get())
+    }
+
+    @Test
+    fun `the frames' count toward whose first pick it is starts over on a frame that is not the draft screen`() = runTest {
+        var shown = enemyFirstTaken()
+        val (h, _) = runningWithFaces { shown }
+        val controller = h.controller
+        nextTick() // noted: the first frame to point to the enemy picking first
+        nextTick() // the second
+        assertTrue(controller.uiState.value.draftState.myFirstPick)
+
+        shown = lobbyFrame(960, 540)
+        nextTick() // not the draft screen: the count starts over
+        shown = enemyFirstTaken()
+        nextTick()
+        assertTrue("one frame of the draft since", controller.uiState.value.draftState.myFirstPick)
+        repeat(2) { nextTick() }
+        assertFalse(controller.uiState.value.draftState.myFirstPick)
+    }
+
+    @Test
+    fun `a face art that did not come is asked for again before its hero is left to the user`() = runTest {
+        val world = cachedIcons().apply {
+            capturedJpeg = byteArrayOf(1)
+            pooledDecoder = { _, _ -> firstPickTaken() }
+            // The first request for one art is lost on the line
+            web.failFirst["/CeciliaBot/E7Assets-Temp/main/assets/face/c1002_l.png"] = AtomicInteger(1)
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        settle()
+
+        assertEquals("both arts indexed in the one start", setOf("c1001", "c1002"), world.cardFaces.indexed)
+        assertEquals("the lost one asked for twice, the other once", 3, world.web.faceCalls.get())
+        assertEquals(2, h.controller.uiState.value.indexedFaceCount)
+        assertEquals(setOf("c1001", "c1002"), world.store.faces.keys)
     }
 
     @Test
