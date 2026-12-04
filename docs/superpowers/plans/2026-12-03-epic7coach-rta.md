@@ -270,3 +270,37 @@
 - [x] **Step 3: 검증.** Kotlin JVM 136개 전부 통과, 되돌리기 검증 14회(정확히 해당 테스트만 실패), Node로 실제 스크립트 11가지, 파이썬 653개(228 건너뜀), plan-sync 109/109.
 - [x] **Step 4: 빌드.** 첫 시도가 `exit 141`로 죽어 원인을 찾았다: iCloud가 만든 캐시 사본 895개와 빌드 스크립트의 `find | head -5`. 캐시 사본만 지우고 검사를 고쳤다(임시 트리 네 경우). 릴리스·디버그 APK v0.3.1 재빌드 — 릴리스 95,366,075바이트 sha256 `f7e015a2…`, 디버그 171,788,064바이트 sha256 `3c9a2c83…`.
 - [ ] **Step 5: 실기기 확인(폰 연결 필요).** ① 가로 1280px보다 넓은 폰에서 카메라 등록 → 중지 → 다시 시작해 "등록 N개"가 그대로인지, 앱을 완전히 끄고 다시 열어도 그런지. ② 로그아웃 → 앱을 완전히 끔 → 다시 열어 "공식 사이트 열기": 사이트가 로그아웃 상태로 열리고 앱도 게스트인지. ③ 이메일로 로그인 → "공식 사이트 열기": 앱 계정이 그대로인지, "로그인 만료" 오류가 뜨지 않는지. ④ 사이트 안에서 다른 계정으로 로그인: 앱이 따라가는지. ⑤ Google 로그인(팝업)이 사이트에서 끝까지 되는지. ⑥ 시작 직후 권한을 끄는 등 서비스를 끊었을 때 "실행 중"이 남지 않는지. ⑦ API 34~35에서 잠든 화면(§9.3).
+
+### Task 12: 영웅 카탈로그 동기화 실패 — 희귀도 없는 항목이 전체를 막던 것 (2026-12-04, v0.3.1, 사용자: "영웅 카탈로그 동기화 실패 제이슨 토큰오류나")
+
+설계: `docs/superpowers/specs/2026-12-03-epic7coach-rta-design.md` §9.1의 30번.
+
+**Files:**
+- Modify: `host-overlay/app/src/main/java/com/aliothmoon/maafw/epiccoach/DraftModels.kt` (`HeroInfo.star: Int?`)
+- Modify: `EpicCoachApiClient.kt` (`coerceInputValues`, `decodeBootstrap` — 목록을 항목별로, 할당량은 읽히면)
+- Modify (tests): `EpicCoachApiClientTest.kt`(+3 → 11), `EpicCoachStoreTest.kt`(+1 → 14), `EpicCoachControllerTest.kt`(가짜 사이트에 희귀도 없는 영웅)
+- Modify (docs): 설계 §9, `docs/TEST_REPORT.md`, `docs/SPECIFICATION.md`, `docs/BUILD.md`
+
+- [x] **Step 1: 재현.** 로그를 받지 않고 실제 `/api/bootstrap`을 받아 확인: 영웅 394명 중 `m0063`·`m0171`의 `star`가 `null`. 옛 코드에 넣으니 폰과 같은 `Unexpected JSON token … $.heroes[238].star`.
+- [x] **Step 2: 수정.** `star` null 가능, `coerceInputValues`, 항목별 디코딩(하나도 안 읽히거나 목록이 아닐 때만 오류). "비어 있지 않은" 조건을 빠뜨렸다가 기존 테스트가 잡았다.
+- [x] **Step 3: 검증.** Kotlin 140개 통과, 실제 응답으로 394명 전부 읽힘, 되돌리기 3회.
+- [x] **Step 4: 빌드.** 릴리스·디버그 APK 재빌드(`docs/BUILD.md`).
+- [ ] **Step 5: 실기기 확인.** 폰에서 카탈로그가 동기화되어 영웅 선택창에 394명이 뜨는지, 로그인 상태에서도 되는지.
+
+### Task 13: 픽 카드의 그림으로 영웅 가려내기 · 선픽/후픽 자동 판별 (2026-12-05, v0.3.2, 사용자: "자동으로 영웅을 인식 못하는데? 선픽후픽도 못하고")
+
+설계: `docs/superpowers/specs/2026-12-03-epic7coach-rta-design.md` §10.
+
+**Files:**
+- Create: `host-overlay/app/src/main/java/com/aliothmoon/maafw/epiccoach/CardFaceMatcher.kt` (`CardFaceZone`·`CardFaceMatch`·`CardFaceMatching`·`CardFaceMatcher`)
+- Modify: `DraftModels.kt` (`inferredFirstPick`), `EpicCoachStore.kt` (얼굴 그림 보관), `EpicCoachController.kt` (얼굴 그림 색인, 카드 큐·매치·적용, 제안, 선픽 추론), `EpicCoachScreen.kt` (상태 줄·"자동" 표시), `HeroPickerSheet.kt` ("카드로 보임")
+- Create (tests): `CardFaceMatcherTest.kt`(10). Modify (tests): `EpicCoachControllerTest.kt`(+10 → 60), `DraftModelsTest.kt`(+1 → 8), `EpicCoachStoreTest.kt`(+1 → 15), `TestDraftFrames.kt`
+- Modify (docs): 설계 §10, 계획 Task 13, `docs/TEST_REPORT.md`, `docs/SPECIFICATION.md`, `docs/BUILD.md`, `README.md`, `resource-project/interface.json`(v0.3.2)
+
+- [x] **Step 1: 무엇이 그려져 있는지.** 검색으로 얻은 드래프트 화면 4장(카드 16장)을 ×5~×8 확대해 아트와 나란히 비교: 카드의 그림은 넓은 얼굴 그림 `assets/face/<code>_l.png`(아이콘이 이미 오는 저장소), 아군은 뒤집힘, 배치는 영웅마다 다름(크기 0.92~1.04 × 카드 높이, 바깥 2픽셀 안쪽~8픽셀 바깥, 아래 0~10픽셀/720px), 별점은 안쪽 아래(바깥에서 0.50~0.72 그림 너비, 높이 0.80 아래 — 실제 카드 15장을 눈금에 겹쳐 확인).
+- [x] **Step 2: Python 참조 구현과 판정값.** 아트 394장·카드 16장을 폰 캡처 크기로. 눈으로 확정한 9장은 1.61~1.92, 그림이 목록에 없는 카드의 틀린 아트가 1.57~1.59 → 임계값 1.65·0.25(내리지 않는다). 촘촘한 격자·반픽셀·부분 덮임·부드러운 밴드는 틀린 아트를 더 올려(1.59~1.87) 기각.
+- [x] **Step 3: Kotlin 매처.** 1단계 모든 아트 16×9 색 → 상위 48, 2단계 반해상도 격자·두 밴드. 포트에서 결함 둘(상위 12곳 목록이 최고를 밀어냄, 구역 축소가 픽셀을 더 포함) → Python과 ±0.03.
+- [x] **Step 4: 컨트롤러 연결.** 얼굴 그림 색인(처음에 4.3MB 내려받고 `epiccoach/faces/`에 보관), 카드를 프레임에서 잘라 큐로(곧바로, 10프레임 뒤부터 다시, 세 번까지), 캡처 고리 밖의 디스패처에서 한 장씩, 드래프트에 있는 영웅은 제외, 확신이면 잠금 없이 채우고 "자동", 아니면 "카드로 보임" 후보, 늦은 결과는 버림(세대·실행 중·미입력 픽), 선픽/후픽은 픽 수에서(1-2-2-2-2-1, 홀수 픽 뒤에만, 3프레임 연속).
+- [x] **Step 5: 검증.** Kotlin JVM 162개 통과(매처 10, 컨트롤러 60, 모델 8, 저장소 15). 최종 소스로 실제 데이터: 진짜 9장 모두 1등, 확신 7장, 확신 오답 0, 카드당 120~133ms. 되돌리기 검증 16건 모두 적발(처음에 2건이 빠져 있어 테스트를 보강).
+- [x] **Step 6: 빌드.** 릴리스·디버그 APK(`docs/BUILD.md`).
+- [ ] **Step 7: 실기기 확인.** 폰에서 픽 카드가 자동으로 채워지는지("· 자동"), 확신이 없는 카드를 탭하면 "카드로 보임"이 뜨는지, 선픽/후픽이 실제 드래프트에서 맞게 바뀌는지, 카드당 걸리는 시간, 20:9 픽 화면의 실제 카드 배치.
