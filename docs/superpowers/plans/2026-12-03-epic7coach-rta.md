@@ -321,3 +321,96 @@
 - [x] **Step 5: 검증 정정.** 편성 A1 `c1118`·055 A0 `c2131`은 진짜 매치, 표본 셋(편성 E1·E3, 055 E2)은 카드 아님, 검증용 바깥쪽 끝이 2~9픽셀 틀렸었음(학습한 열 끝은 맞음). 진짜 11장 → 모두 1등·10장 확신, 진짜 아닌 최대 1.29. 격자·임계값은 그대로.
 - [x] **Step 6: 검증·빌드.** Kotlin JVM 169개 통과(매처 11, 컨트롤러 66). 되돌리기 검증 27건 모두 적발. 최종 소스로 실제 데이터: 진짜 11장 모두 1등, 확신 10장, 확신 오답 0, 카드당 121~140ms. 릴리스·디버그 APK(`docs/BUILD.md`).
 - [ ] **Step 7: 실기기 확인.** 픽 카드가 자동으로 채워지는지, 적군이 먼저 픽하는 판에서 1픽 추천이 선픽 확정 뒤에 나오는지(요청이 낭비되지 않는지), 카드당 걸리는 시간, 20:9 픽 화면의 실제 카드 배치.
+
+### Task 15: 가상 화면에서 키보드로 입력 — 에픽코치 실행 중에만 입력기를 주 화면에 (2026-12-05, v0.3.4, 사용자: "가상화면에서는 키보드 입력 근데 안되더라? 그게 에픽코치할때 불편해")
+
+설계: `docs/superpowers/specs/2026-12-03-epic7coach-rta-design.md` §11.
+
+**v0.3.5에서 정정:** 이 설계(정책만 바꾸기)로는 키보드가 뜨지 않았다. 다시 만든 것은 Task 16, 설계 §12다. 아래는 v0.3.4의 기록이다.
+
+**Files:**
+- Create: `host-overlay/patches/0007-eab-vd-ime-policy.patch` (`/tmp/eab-scratch/host-ime-patch7.py`로 만듦: `RemoteService.aidl`의 `setVirtualDisplayImePolicy(policy) = 94`, `RemoteServiceImpl`, `VirtualDisplayManager.setImePolicy`·`VirtualDisplayImePolicy` — 정책을 기억·적용, 닫으면 기본값 — 호스트 테스트 `VirtualDisplayManagerTest` +3, `FakePrivilegedService`)
+- Modify: `EpicCoachController.kt` (`setGameKeyboard`·`hideGameKeyboard`·`applyGameKeyboardSoon`, 상태 `gameKeyboard`), `EpicCoachStore.kt` (`gameKeyboard`), `EpicCoachOptionsSheet.kt` (스위치), `EpicCoachScreen.kt` (상태 줄)
+- Modify (tests): `EpicCoachControllerTest.kt`(+6 → 72), `EpicCoachStoreTest.kt`(+1 → 16), `tests/test_host_patches.py`(+4 → 23: 일곱 패치, `ImePolicyPatch`)
+
+- [x] **Step 1: 원인.** 호스트가 가상 화면의 입력기 정책을 숨김으로 둔다(커밋 `c0eaa70`: 스크립트가 닫지 않는 입력칸 때문에 본 화면에 뜬 키보드가 안 내려감). 안드로이드 14 소스: 장식 없는 가상 화면의 기본값은 주 화면에 띄우기(입력 연결은 가상 화면의 앱), 숨김은 입력 시작과 함께 거절, 정책은 다음 입력 시작부터 듣는다.
+- [x] **Step 2: 길 고르기.** 그 화면 안에 띄우기는 시스템 장식이 필요해 기각, 키 주입은 한글이 안 돼 기각 → 주 화면에 띄우기를 도우미 실행 중에만 켠다.
+- [x] **Step 3: 호스트 패치 0007.** 위.
+- [x] **Step 4: 컨트롤러·옵션.** 화면이 올라온 직후 요청, 멈춤·롤백의 첫걸음으로 숨김, 실행 중 변경은 즉시, 거절·예외는 시작을 막지 않음. 옵션 "게임 입력칸에 키보드로 입력"(기본 켬).
+- [x] **Step 5: 검증.** Kotlin JVM 176개 통과(컨트롤러 72, 저장소 16), 호스트 `VirtualDisplayManagerTest` 14, 저장소 파이썬 657개 통과(`test_host_patches` 23). 되돌리기 검증 6건 모두 적발. 폰에서는 확인하지 못했다.
+- [x] **Step 6: 빌드.** 릴리스·디버그 APK(`docs/BUILD.md`).
+- [ ] **Step 7: 실기기 확인.** 게임 입력칸을 탭하면 키보드가 앱 위에 뜨는지, 한글이 들어가는지, 입력을 끝내면 내려가는지, 뒤로 가기로 내려가는지, 이 기기에서 정책 변경이 받아들여지는지(안 되면 상태 줄에 "켜지 못했습니다").
+
+### Task 16: 폰에서 키보드가 안 뜨던 것 · 영웅 자동 인식이 안 되던 것 — 최상위 포커스·입력기 교대·적군 열·옅은 색 카드 (2026-12-05, v0.3.5, 사용자: "키보드 안뜨더라 영웅 자동인식도 안돼")
+
+설계: `docs/superpowers/specs/2026-12-03-epic7coach-rta-design.md` §12·§13(§7·§11 정정).
+
+**Files:**
+- Rewrite: `host-overlay/patches/0007-eab-vd-ime-policy.patch` (`/tmp/eab-scratch/regen-patch7.sh` → `host-ime-patch7.py` + `host-kb-focus-patch7.py`: 11개 파일 — 새 `KeyboardHandoverActivity.kt`, AIDL `noteHostWindowFocus() = 95`·`prepareKeyboardHandOver() = 96`, `VirtualDisplayManager`(최상위 포커스를 가지는 화면·재생성 규칙·`focusBeforeTouch`·교대 규칙·`keyboardWorksOn`), `ActivityUtils.focusDisplay`·`handOverKeyboard`, `RemoteServiceImpl.touchDown`, `MainActivity.onWindowFocusChanged`, `TasksPreviewSection`, manifest; 호스트 테스트 `VirtualDisplayManagerTest` +6 → 20, `FakePrivilegedService`)
+- Modify: `DraftLayoutConfig.kt` (`find`의 두 번 찾기, 처음 찾는 열의 양쪽 규칙, `ENEMY_EDGE_FROM_RIGHT = 0.03`, 카드 판정의 밝기 `FILL_BRIGHT_SHARE`), `EpicCoachScreen.kt`·`EpicCoachOptionsSheet.kt` (키보드 안내 문구), `scripts/build_android.sh` (`restore_host`에 새 파일), `resource-project/interface.json` (v0.3.5)
+- Modify (tests): `PickCardReaderTest.kt`(+6 → 23), `TestDraftFrames.kt` (`enemyInnerRight`·`friendList`), `EpicCoachControllerTest.kt` (한쪽만 보이는 화면의 등록), `tests/test_host_patches.py`(+8 → 31: `KeyboardFocusPatch`)
+
+- [x] **Step 1: 키보드 재현.** 에뮬레이터(API 34)에서 v0.3.4 방법으로 키보드가 안 뜨는 것을 재현. 이벤트 로그(`input_focus`)와 AOSP 14 소스: 입력기는 최상위 포커스 화면의, 마지막으로 보고한 창의 청만 받는데 가상 화면은 최상위 포커스를 못 가지고(STEAL_TOP_FOCUS_DISABLED) 클라이언트는 앱 창이며, 손가락이 미리보기를 건드릴 때마다 0번 화면이 최상위가 된다. 최상위로 옮기는 것은 실행뿐.
+- [x] **Step 2: 설계.** 화면을 최상위 포커스를 가질 수 있게 만들기(키보드를 원할 때; 이미 떠 있으면 다시 만들기), 넘기는 탭마다 먼저 최상위로(넘김이 오는 중일 때만 최대 60ms, 고정 대기 없음), 전체 화면 진입 때 보이지 않는 화면으로 입력기를 게임에 넘기기(UI 프로세스와 권한 프로세스가 다르므로 AIDL `oneway`로), 뒤로 가기의 뜻·한계 정리.
+- [x] **Step 3: 인식 — 적군 열.** 실제 화면을 다시 보니 `0.425H`는 도우미 목록이 게임 옆에 놓인 합성의 값. 두 번 찾기(자리 한 줄·그 쪽 어디든 두 줄)와 처음 찾는 열의 양쪽 규칙(013의 오른쪽 가장자리 목록 막기). 상대적 틈 판정은 로비의 카드 목록을 못 막아 버림.
+- [x] **Step 4: 인식 — 에뮬레이터 파이프라인.** 잘린 화면(027)을 늘여 보인 것은 "아님"(행이 기본 자리에 없는 화면의 한계로 기록). 폰 배치 합성(p079·p004)로 두 열을 찾는 것을 확인하다가 **옅은 색 카드가 "카드도 빈 칸도 아님"**인 것을 발견(004 아군 4장 중 2장) → 밝기(명도 92 초과 45% 이상) 판정 추가.
+- [x] **Step 5: 검증.** Kotlin JVM 182개 통과(`PickCardReaderTest` 23), 호스트 `VirtualDisplayManagerTest` 20, 저장소 파이썬 665개(`test_host_patches` 31). 되돌리기 검증 11건(읽기기 7·호스트 4) 모두 적발("많은 쪽 고르기"·"자리 밖 두 줄"은 테스트를 보태고 나서). 실제 프레임(캡처 조건): 019·035·079·p079·p004 바르게, 드래프트가 아닌 화면 읽지 않음. 에뮬레이터: 키보드(교대·첫 탭·글쇠·BACK·재탭·나갔다 오기·중지)와 인식(빈 칸 6·2, 란·폴리티스·마신의 그림자·심연의 유피네·라이아 자동). 실제 게임(폰)에서는 확인하지 못했다.
+- [x] **Step 6: 빌드.** 릴리스·디버그 APK v0.3.5(`docs/BUILD.md`).
+- [ ] **Step 7: 실기기 확인.** 폰의 실제 게임 입력칸에서 키보드가 게임 화면 안에 뜨는지(Android 14 이상), 폰 배치 드래프트 화면에서 양쪽 열을 찾는지("빈 칸 N개"), 흰 머리 영웅의 카드가 "픽됨"으로 읽히는지.
+
+### Task 17: 진짜 폰 캡처로 찾은 그림 대조의 자리 · 미세 탐색 · 주기 (2026-12-06, v0.3.6, 사용자: "아니 안되는데? 영웅 자동인식해서 채워야될거아니야 그리고 너무 주기가 빠ㄹ라서 렉걸려")
+
+설계: `docs/superpowers/specs/2026-12-03-epic7coach-rta-design.md` §14.
+
+**Files:**
+- Modify: `CardFaceMatcher.kt` (`OUTER_EDGES` 8개, 3단계 `finerScore`·`fitted`, `MIN_SCORE_ALONE`·`MIN_MARGIN_ALONE`, 생성자 `refine`), `EpicCoachController.kt` (`idleCaptureFactor`·`awayCaptureFactor`·`AWAKE_TICKS`·`awakeTicks`·`wasOnDraft`·`lastFilled`·`lastEmpty`·`nextCaptureFactor`·`countFrames`·`cadenceFor`, 상태 `cardsSeen`, 일치율 반올림, `FACE_ART_URLS`·`FACE_ART_ROUNDS`), `DraftLayoutConfig.kt` (`Reading.cardsSeen`), `EpicCoachScreen.kt` ("카드 N장"), `resource-project/interface.json` (v0.3.6)
+- Modify (tests): `CardFaceMatcherTest.kt`(+3 → 14), `EpicCoachControllerTest.kt`(+6 → 79), `PickCardReaderTest.kt` (`cardsSeen`)
+
+- [x] **Step 1: 진짜 화면 찾기.** 이미지 검색으로 20:9(2400×1080) 원본 캡처 한 장(게임 1987×1080 + 도우미 목록)을 얻어 저장소 밖에 두고 열어 보기만 했다. 게임 부분을 양쪽 가장자리에 놓은 폰 배치 합성 → 긴변 1280·JPEG 80.
+- [x] **Step 2: 재현.** 읽기기는 두 열과 카드 8장을 다 맞혔다. 매처는 3장만 확신(1등은 6장 맞음, 점수 1.10~1.59). 넓은 격자로 진단: 적군 카드의 그림 바깥쪽 끝이 슬롯 모서리에서 0.19~0.22 카드 높이 바깥(격자의 끝 0.156), 점수는 자리 1~2px·축척 0.02에 0.3~0.55씩 움직임. 격자 방향을 한 번 거꾸로 놓아 되돌렸다(부호 규약).
+- [x] **Step 3: 매처.** 격자 0.228까지, 미세 탐색(네 그림, 모든 배치), 홀로 선 그림 규칙. 진짜 캡처 5/8, 같은 그림의 축소판 6/8, 12-05의 16장 그대로(10, 모두 맞음), 틀림 0. 데스크톱 JVM 한 장 150ms.
+- [x] **Step 4: 주기.** 변한 뒤 12틱 빠르게, 그 뒤 3배, 드래프트 밖 4배. 행 모양이 달라진 첫 프레임에 각성(둘째 프레임이 느린 주기를 기다리지 않게). 일치율 반올림, "카드 N장".
+- [x] **Step 5: 얼굴 그림 둘째 자리.** jsDelivr, sha256 같음.
+- [x] **Step 6: 검증.** Kotlin JVM 191개 통과, 저장소 파이썬 665개. 되돌리기 검증: 새 규칙과 바뀐 규칙 13건 모두 적발( 격자 끝·홀로 선 그림의 바닥과 앞섬·미세 탐색·이끄는 규칙·재시도 두 바퀴·둘째 자리·주기 다섯 가지·카드 수). "격자 끝"은 처음에 미세 탐색이 대신 찾아 주어 적발되지 않았다 → 격자 자체를 적는 단언을 보탔다.
+- [ ] **Step 7: 실기기 확인.** 폰의 실제 드래프트에서 상태 줄 "빈 칸 N개 · 카드 N장"과 자동으로 붙는 이름 수, 렉이 덜한지.
+
+### Task 18: 확신이 없어도 가장 비슷한 영웅으로 우선 채우기 (2026-12-06, v0.3.7, 사용자: "ㅇㅏ군도 안채워지던데.. 채워지게 하라니까? 틀려도 우선 높은확률꺼ㄹ로 채워지게하라고;")
+
+설계: `docs/superpowers/specs/2026-12-03-epic7coach-rta-design.md` §15.
+
+**Files:**
+- Modify: `EpicCoachController.kt` (`applyCardMatch` — 1등을 넣고 확신 없으면 `guessedSlots`에, 카탈로그에 없는 영웅은 다음 후보로; `queueCards` — 추정 칸도 다시 대조, 2프레임 연속 보인 프레임만; `forgetSuggestions`; `newMatch`·`endSession`·`setSlotManually`; 상태 `guessedSlots`), `EpicCoachScreen.kt` (? 표시·"· 추정"·안내 문구), `CardFaceMatcher.kt` (`confident`의 주석), `resource-project/interface.json` (v0.3.7)
+- Modify (tests): `EpicCoachControllerTest.kt`(+4 → 83)
+
+- [x] **Step 1: 규칙.** 확신 없는 대조도 1등으로 채운다(추정). 카탈로그에 없는 영웅은 다음 후보, 하나도 없으면 "픽됨". 후보는 선택창에 그대로 둔다.
+- [x] **Step 2: 다시 보기.** 추정 칸은 카드 없는 칸과 같이 세 번까지 다시 대조, 확신한 결과만 바꾼다. 어떤 대조든 채우게 되었으니 카드가 2프레임 연속 보인 프레임에서만 대조한다.
+- [x] **Step 3: 화면.** 그림 위 ?, 이름 뒤 "· 추정", 안내 문구.
+- [x] **Step 4: 검증.** 진짜 캡처 8장 전부 채움(7장 맞음; 전 5장), 에뮬레이터 프레임도 8장(전 4장). 에뮬레이터에서 v0.3.7 릴리스로 8칸 전부 채워짐(확신 4·? 4)과 추천 Top 5를 확인. Kotlin JVM 195개 통과(전 191), 저장소 파이썬 665개. 되돌리기 검증: 새 규칙 12건과 옛 3건 모두 적발.
+- [ ] **Step 5: 실기기 확인.** 폰의 실제 드래프트에서 ? 가 붙은 칸까지 모두 채워지는지(? 칸을 탭하면 첫 후보가 맞는지), 추천이 뜨는지.
+
+### Task 19: 얼굴 그림 받기 — 자리마다 넘어가기·받는 동안에도 먼저 채우기 (2026-12-06, v0.3.8, 사용자: "계속해서 혁시 모를 결함을 조사하고 고쳐놔봐 내 의도에 맞게")
+
+설계: `docs/superpowers/specs/2026-12-03-epic7coach-rta-design.md` §16.
+
+**Files:**
+- Modify: `EpicCoachController.kt` (`fetchFaceArt` — 그림마다 자리를 넘어가며 답한 자리를 먼저; `launchFaceIndexing` — 실행 중 20초마다 다시, 시작의 표식으로 끝; `ensureFacesIndexed`·`indexFaces`·`waveIndexed` — 24장씩 색인, 디스크 먼저; `queueCards`·`applyCardMatch` — 차례 중 채움은 추정, `unsettledGuesses`는 1등으로 바꾼다, 그림이 다 오기 전엔 묻지 않는다; `launchCardMatching` — 프레임당 한 번; `enteredHeroes(state, slot)` — 자기 칸은 빼지 않는다), `EpicCoachApiClient.kt` (`quickDownloadSeconds`·`downloadBytes(patient)`), `EpicCoachScreen.kt`·`EpicCoachOptionsSheet.kt` (문구), `resource-project/interface.json` (v0.3.8)
+- Modify (tests): `EpicCoachControllerTest.kt`(+16 → 99), `EpicCoachApiClientTest.kt`(+1 → 12)
+
+- [x] **Step 1: 받기.** 세 자리(raw → jsDelivr → statically), 그림마다 넘어가기, 답한 자리 먼저, 8초 제한, 실행 중 20초마다 다시(세션이 끝나면 끝).
+- [x] **Step 2: 받는 동안에도 채우기.** 24장씩 색인(디스크 먼저), 첫 파도부터 대조. 차례 중 채움은 추정(?), 64장마다·차례 끝에 다시 보고, 차례 중 추정은 1등으로 바꾼다.
+- [x] **Step 3: 사이트에 묻는 때·자기 칸 영웅.** 그림이 다 오기 전엔 묻지 않는다, 프레임당 한 번, 다시 볼 때 자기 칸의 영웅은 빼지 않는다.
+- [x] **Step 4: 검증.** 에뮬레이터(v0.3.8 릴리스) 첫 실행: 4.7초에 첫 칸(?), 약 24초에 8칸·7장 맞음·추천 Top 5 — 캐시가 있을 때와 같은 결과(전에는 첫 실행 23초 동안 0칸). 첫 자리가 답하지 않는 회선: 9.7초에 첫 칸, 14.5초에 완료(전 33분). 중지 → 720p. Kotlin JVM 212개 통과(전 195), 저장소 파이썬 665개. 되돌리기 검사: 최종 코드로 77건(이번 차례의 새 규칙 20건 포함) 모두 적발.
+- [ ] **Step 5: 실기기 확인.** 폰의 실제 드래프트에서 앱을 새로 설치한 뒤 첫 실행에 몇 초 만에 칸이 채워지는지, 첫 실행 뒤 ? 칸이 그림을 다 받은 뒤의 추정으로 바뀌는지, 추천이 뜨는지.
+
+### Task 20: 코드 리뷰 — 첫 실행·세션의 끝·묻는 때, 그리고 한 번 더 (2026-12-07, v0.3.9, 사용자: "남은 한계및 결함은 없는지 검토하고 리뷰하고 수정해" · "한번만 더 결함을 고쳐보자")
+
+설계: `docs/superpowers/specs/2026-12-03-epic7coach-rta-design.md` §17.
+
+**Files:**
+- Modify: `EpicCoachController.kt` (첫 번째 — `indexFaceArts` 온전한 차례만 "그림이 다 왔다"; `launchFaceIndexing` 첫 차례는 카탈로그를 기다림·첫 실패도 반복 안·시작 표식 대신 `faceIndexJob`; `endSession` 작업 취소·표시 남김·"준비 중" 지움; `newMatch` 깃발·미뤄 둔 질문 지움; `askForFrame` 그림 받는 동안 자동 변경은 미룸; `refreshCatalog` 멈춘 동안에만 자기 차례; `indexFaces` 캐시 쓰기 실패는 장애가 아님; `launchCardMatching` 깃발을 가져오는 잠금 하나. 두 번째 — `owedForArts`·`artsComingIn`: 그림을 기다리는 질문은 드래프트 화면의 프레임만 묻는다(화면을 떠나는 프레임·`updateSettings`·`requestRecommendationNow`); `requestRecommendationNow` 답을 기다리는 동안 무시; `inferFirstPick` 양쪽 열이 읽힌 프레임에서만; `indexFaces`·`ensureIconsIndexed` 디코딩되지 않는 캐시 파일은 버림; `tokenEpoch` 토큰 확인의 세대; `isSessionCurrent` 로그아웃 뒤의 거절은 답하지 않음), `EpicCoachApiClient.kt` (`downloadBytes` 빈 본문은 없음), `EpicCoachStore.kt` (`dropIconBytes`·`dropFaceBytes`), `EpicCoachScreen.kt` (`ErrorBanner` — 옵션에도 보임; 갱신 단추 회색; "Top K" 제목; 글 둘), `EpicCoachOptionsSheet.kt` (오류 줄, 자동 인식 설명), `DraftLayoutConfig.kt` (클래스 주석 — 재지 않은 수치를 지움), `resource-project/interface.json` (v0.3.9)
+- Modify (tests): `EpicCoachControllerTest.kt`(+22 → 121; JUnit `Timeout` 감시), `EpicCoachApiClientTest.kt`(+1 → 13), `EpicCoachStoreTest.kt`(+1 → 17)
+
+- [x] **Step 1: 재현.** 두 번의 리뷰(하위 에이전트 넷, 읽기만)와 코드 읽기로 찾은 열여덟을 테스트로 먼저 재현(빨간 상태로 시작). 근거 없는 지점(셋)은 버리고 이유를 설계 §17.5에 적음.
+- [x] **Step 2: 고침.** 17.3의 첫 번째 일곱과 두 번째 여덟, 글·단추.
+- [x] **Step 3: 검증.** Kotlin JVM 236개 통과(전 212), 저장소 파이썬 665개. 되돌리기 검사: 104건 전부 적발(세 건은 변형문을 고쳐 다시 돌려 적발; 전 91건). 에뮬레이터(v0.3.9 릴리스)에서 앱 데이터를 비운 뒤 (1) 시작하자마자: 그림 받는 동안 ? 로 채움·"준비 중 (N/394)", 그림이 다 오자 추천 Top 5(요청 1회), (2) 옵션을 먼저 연 뒤: 멈춘 동안 그림이 미리 받아져 시작하자마자 준비 끝, (3) 받는 도중(72/394) 중지 → ? 표시 남음·720p → 재시작 → 다시 확인·같은 최종 상태·추천. 옵션 시트 안에서 오류 줄이 보임.
+- [ ] **Step 4: 실기기 확인.** 폰에서 앱을 새로 설치한 뒤 첫 실행에 ? 로 채워지고 그림을 다 받은 뒤 추천이 뜨는지, 중지했다 다시 시작하면 ? 표시가 남는지, 옵션에서 빈 칸으로 로그인을 누르면 오류 줄이 보이는지.

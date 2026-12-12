@@ -225,7 +225,7 @@ Every template hit below also has to pass the marker's colour-error gate (sectio
 | 20 | `story` | `skip` arrow with exactly one `story_history` icon 175–210 px to its left (±12 px vertical) | 826, 172-183 |
 | 21 | `event_result` | exactly one registry `result_marker` (or `event_mushroom_end` / `event_wall_torch_result`) + `event_advance` + no choice cards | 827, 939-942 |
 | 22 | `unknown_event_result` / `event` | `known_event_candidates` non-empty; with `event_advance` and no cards → `unknown_event_result`, else `event` | 828-833, 969-976 |
-| 23 | `battle_setup` | `battle_start`; fallback `setup_symbol` + `action_frame` | 834, 272-273 |
+| 23 | `battle_setup` | `battle_start`; fallback `setup_symbol` + `action_frame` (v1.7.9 replaced the fallback's marker: see the addendum) | 834, 272-273 |
 | 24 | `<kind>_detail` / `node_detail` | `enter_node` present (raw button, or `action_frame` when a detail icon exists) and exactly one of the seven detail icons in `[1200,85,70,65]`; no icon → `node_detail` | 835-836, 567-576 |
 | — | `None` | a detail icon is visible without `enter_node`; or `action_frame` + `map_footer` (unrecognised pane over the map) | 837-842 |
 | 25 | `map` | `map_footer` **and** ≥1 arrow (`arrow` or `arrow_boss`) | 843, 619-624 |
@@ -626,7 +626,7 @@ No regex is used for the rank digit or the boss count (character membership only
 | `exploration_entry` | `Ht/themes/start_chaos_button.png` | – | [900,600,380,120] | .90/.12 | no |
 | `entry_action` | `Ht/controls/entry_action.png` | – | [900,600,380,120] | .90/.055 | 1 rect [30,8,276,56] (frame only), ? |
 | `entry_symbol` | `Ht/controls/entry_symbol.png` | – | [950,480,90,80] | .90/.09 | no |
-| `setup_symbol` | `Ht/controls/setup_symbol.png` | – | [130,630,85,75] | .90/.09 | no |
+| `setup_symbol` | `Ht/controls/setup_symbol.png` | – | [130,630,85,75] | .90/.09 | no (removed in v1.7.9: see the addendum) |
 | `detail_symbol` | `Ht/controls/detail_symbol.png` | – | [1200,85,70,65] | .90/.09 | no — **unused** |
 | `continue_frame` | `Ht/controls/continue_frame.png` | – | [460,615,360,90] | .90/.09 | 1 rect [30,8,274,52], ? |
 | `level_frame`, `levelup` | `Ht/controls/level_frame.png` | – | [382,168,518,263] | .90/.09 | 1 rect [140,45,240,140] (ring only), ? |
@@ -1050,3 +1050,22 @@ The other two `.npz` in `tests/fixtures/` (`penguin/`, `shop_purchase/`) belong 
 - A party at MAX rank everywhere makes a rest node fail the run (section 6.3).
 - `repeat_on_failure` is always on and attempts are unbounded; `buy_future_investment` defaults differ between GUI (`True`) and constructors (`False`).
 - An `unclaimed_reward` dialog found outside an event context is confirmed (loot forfeited) — `exploration.py:1495-1501`.
+
+---
+
+## Addendum — v1.7.9 (read 2026-12-13 for v0.3.10 of this port)
+
+EAB `1964e4c` (v1.7.9), its issue 33: a run stopped at the battle setup screen. The screen was told by `battle_start`, with
+`setup_symbol` [130,630,85,75] as the fallback — and `setup_symbol` is the party-order icon, which goes dark in the imprint
+layout, so neither matched. In v1.7.9 the fallback reads two static icons instead, both required:
+
+| marker | file | region | thr / err |
+|---|---|---|---|
+| `setup_manage_symbol` | `Ht/controls/setup_manage_symbol.png` | [42,616,66,56] | .90/.055 |
+| `setup_cp_symbol` | `Ht/controls/setup_cp_symbol.png` | [208,618,48,48] | .90/.055 |
+
+When both are found, `battle_start` resolves to `action_frame` as before. `setup_symbol` is gone from the layout, and with
+it from `exploration_templates.npz` and `image/exploration/` (239 markers and 59 as v1.7.8 had, one marker replaced by two:
+350 entries in the archive, 309 PNGs). `maa/node_perception.py` has the same rule; the screen of the issue is
+`tests/maaengine/fixtures/exploration/english_battle_setup_issue33_20261210.npz` (EAB's fixture). Everything else in
+`node_layout.json` and `recruitment_layout.json` is v1.7.8's.
