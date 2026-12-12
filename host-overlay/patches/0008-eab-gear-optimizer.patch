@@ -1,0 +1,68 @@
+diff --git a/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt b/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt
+index e941f3d..d07328a 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt
+@@ -1,5 +1,8 @@
+ package com.aliothmoon.maafw.di
+ 
++import com.aliothmoon.maafw.gearopt.AndroidGearFiles
++import com.aliothmoon.maafw.gearopt.GearFiles
++import com.aliothmoon.maafw.gearopt.GearOptimizerViewModel
+ import com.aliothmoon.maafw.log.AppLogDetailViewModel
+ import com.aliothmoon.maafw.log.AppLogViewModel
+ import com.aliothmoon.maafw.log.RunLogArchiveViewModel
+@@ -28,6 +31,9 @@ val viewModelModule = module {
+     viewModelOf(::NotificationSettingsViewModel)
+     viewModelOf(::LiveStyleViewModel)
+     viewModelOf(::WallpaperViewModel)
++    // EAB v0.3.10: the gear optimizer keeps its box in the app's own files, and reads and writes where the user picks
++    single<GearFiles> { AndroidGearFiles(context = androidContext()) }
++    viewModel { GearOptimizerViewModel(files = get()) }
+     singleOf(::SessionViewModel)
+     single {
+         SessionMessagePresenter(
+diff --git a/app/src/main/java/com/aliothmoon/maafw/ui/AppRoot.kt b/app/src/main/java/com/aliothmoon/maafw/ui/AppRoot.kt
+index b895c5e..e1fd9aa 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/ui/AppRoot.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/ui/AppRoot.kt
+@@ -42,11 +42,13 @@ import androidx.compose.material.icons.filled.Checklist
+ import androidx.compose.material.icons.filled.Home
+ import androidx.compose.material.icons.filled.Schedule
+ import androidx.compose.material.icons.filled.Settings
++import androidx.compose.material.icons.filled.Shield
+ import androidx.compose.material.icons.outlined.Checklist
+ import androidx.compose.material.icons.outlined.ErrorOutline
+ import androidx.compose.material.icons.outlined.Home
+ import androidx.compose.material.icons.outlined.Schedule
+ import androidx.compose.material.icons.outlined.Settings
++import androidx.compose.material.icons.outlined.Shield
+ import androidx.compose.material.icons.outlined.WarningAmber
+ import androidx.compose.material3.AlertDialog
+ import androidx.compose.material3.HorizontalDivider
+@@ -110,6 +112,7 @@ import com.aliothmoon.maafw.schedule.ScheduleFixAction
+ import com.aliothmoon.maafw.schedule.ScheduleHealthIssue
+ import com.aliothmoon.maafw.schedule.ScheduleIntent
+ import com.aliothmoon.maafw.schedule.ScheduleViewModel
++import com.aliothmoon.maafw.gearopt.GearOptimizerScreen
+ import com.aliothmoon.maafw.session.SessionEffect
+ import com.aliothmoon.maafw.session.SessionIntent
+ import com.aliothmoon.maafw.session.SessionViewModel
+@@ -171,6 +174,8 @@ private enum class TopDestination(
+ ) {
+     Home(R.string.nav_home, Icons.Outlined.Home, Icons.Filled.Home),
+     Tasks(R.string.nav_tasks, Icons.Outlined.Checklist, Icons.Filled.Checklist),
++    // EAB v0.3.10: the gear optimizer — a Fribbels save file in, the best builds out. It never touches the game.
++    Gear(R.string.nav_gear, Icons.Outlined.Shield, Icons.Filled.Shield),
+     // EAB: no Schedule tab (the user does not schedule); the schedule screens stay in the NavHost.
+     Settings(R.string.nav_settings, Icons.Outlined.Settings, Icons.Filled.Settings),
+ }
+@@ -579,6 +584,9 @@ fun AppRoot(
+                         onIntent = viewModel::onIntent,
+                         modifier = Modifier.fillMaxSize(),
+                     )
++                    TopDestination.Gear -> GearOptimizerScreen(
++                        modifier = Modifier.fillMaxSize(),
++                    )
+                     TopDestination.Settings -> SettingsScreen(
+                         state = state,
+                         onIntent = viewModel::onIntent,

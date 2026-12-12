@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -50,6 +51,7 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicIntegerArray
 import java.util.concurrent.atomic.AtomicReference
 
 data class DisplayConfigSpec(
@@ -66,8 +68,11 @@ private class CommittedRegistration(
     val columns: PickCardReader.Columns,
 )
 
-/** A card cut out of a frame, waiting for the matcher: [generation] is the one the rows were read under. */
-private class CardRequest(val generation: Int, val ref: SlotRef, val zone: CardFaceZone)
+/**
+ * A card cut out of a frame, waiting for the matcher: [generation] is the one the rows were read under. [settling]:
+ * the face arts were still coming in when it was cut, so it is matched against part of the index only.
+ */
+private class CardRequest(val generation: Int, val ref: SlotRef, val zone: CardFaceZone, val settling: Boolean)
 
 data class DecodedFrame(
     val width: Int,
@@ -103,9 +108,15 @@ data class EpicCoachUiState(
     val screenMatchRatio: Float? = null,
     /** How many empty pick slots the last frame showed where the draft has them: the draft screen's own mark. */
     val emptySlotsSeen: Int = 0,
+    /** How many pick rows the last frame showed a card in, their heroes told or not: with [emptySlotsSeen] what the reader makes of the screen. */
+    val cardsSeen: Int = 0,
     /** How many of the catalog's face arts the card matcher holds (design §10). */
     val indexedFaceCount: Int = 0,
-    /** False while the face arts of the catalog are still being fetched and indexed; the cards are matched only from then on. */
+    /**
+     * False while the face arts of the catalog are still being fetched and indexed for this session. From the first
+     * arts on cards are matched all the same, with what of the index there is; until this is true what a card is
+     * filled with is a guess, looked at again once the arts are in (design §16).
+     */
     val faceArtsReady: Boolean = false,
     /**
      * For a pick slot whose card the matcher could not tell for sure, the heroes its picture fits best, best first:
@@ -114,6 +125,16 @@ data class EpicCoachUiState(
     val cardSuggestions: Map<SlotRef, List<String>> = emptyMap(),
     /** Pick slots the card matcher filled by itself, for the screen to mark as such until the user edits them. */
     val autoFilledSlots: Set<SlotRef> = emptySet(),
+    /**
+     * Of [autoFilledSlots], those filled with the matcher's best guess rather than a hero it is sure of: for the screen
+     * to mark as such until the user edits them or a later frame settles the card (design §15).
+     */
+    val guessedSlots: Set<SlotRef> = emptySet(),
+    /**
+     * Whether the game's input fields bring up the phone's keyboard right now (design §11): false while the helper was
+     * asked for it and the system would not allow it, null while it is switched off or the helper is not running.
+     */
+    val gameKeyboard: Boolean? = null,
 )
 
 /**
@@ -157,6 +178,18 @@ class EpicCoachController(
     /** Whether Epic Seven takes a density change without its activity being started over (its manifest lists it). */
     private val densityChangeHandled: () -> Boolean = { false },
     private val captureIntervalMs: Long = 600L,
+    /**
+     * How many [captureIntervalMs] pass between two frames while nothing moves: [idleCaptureFactor] on the draft
+     * screen once [AWAKE_TICKS] frames in a row showed the same picks, [awayCaptureFactor] on any other screen. A
+     * capture is the costliest thing the helper does — the whole display is copied, scaled and encoded, in the
+     * privileged process and again in this one — so it is made where it tells (design §14).
+     */
+    private val idleCaptureFactor: Int = 3,
+    private val awayCaptureFactor: Int = 4,
+    private val faceDownloadConcurrency: Int = ICON_DOWNLOAD_CONCURRENCY,
+    private val faceRetryMs: Long = FACE_RETRY_MS,
+    private val faceWave: Int = FACE_WAVE,
+    private val faceLookEvery: Int = INDEX_LOOK_EVERY,
     /** The host's runner: a script run that begins by any path while this helper is on makes it step aside. */
     private val runnerState: StateFlow<RunnerState>? = null,
     /** The display the scripts read, and the one every stop goes back to. */
@@ -197,6 +230,13 @@ class EpicCoachController(
     private val catalogLock = Any()
     private val iconMutex = Mutex()
     private val faceMutex = Mutex()
+
+    /**
+     * The face indexing of the running session — its pass and its asking-again — ended when the helper stops, whatever
+     * it is in the middle of: a pass left waiting on the line would have the next session's wait behind it.
+     */
+    @Volatile
+    private var faceIndexJob: Job? = null
     private val persistMutex = Mutex()
     private val screenStoreMutex = Mutex()
     private val frameBuffers = ReusableFrameBuffers()
@@ -228,6 +268,20 @@ class EpicCoachController(
     /** Under [draftLock]: bumped whenever columns are reset, cleared, reloaded, or registered, so an in-flight frame does not clobber them. */
     private var columnsGeneration = 0
 
+    /**
+     * Under [draftLock]. The slots filled with a guess while the face arts were still coming in: guessed against part
+     * of the index, so the next look gives them the best there is by then, sure or not — until the arts are in
+     * (design §16).
+     */
+    private val unsettledGuesses = mutableSetOf<SlotRef>()
+
+    /**
+     * Under [draftLock]. A slot was filled or changed by a card matched since the matcher last ran out of cards: the
+     * site is asked for the draft as it stands then, once — several slots changing on one frame is one question, not
+     * one per slot (each asking is one of the day's).
+     */
+    private var evaluationAsked = false
+
     /** Under [draftLock]: how many frames in a row each pick row has shown a card, and an empty slot. */
     private val cardStreaks = IntArray(PICK_KINDS.size * PICK_ROWS)
     private val emptyStreaks = IntArray(PICK_KINDS.size * PICK_ROWS)
@@ -249,15 +303,46 @@ class EpicCoachController(
     /** Under [draftLock]: false until the face arts there are going to be are indexed; from then on cards are matched. */
     private var facesReady = false
 
+    /**
+     * What each place of the face arts has answered so far: one more for an art it gave, one less for one it did not.
+     * The places are asked in this order, so a place the line cannot reach is left for last after its first failure.
+     */
+    private val facePlaceRecord = AtomicIntegerArray(FACE_ART_URLS.size)
+
     /** Under [draftLock]: the first pick the picks of the last frames point to, and for how many frames in a row. */
     private var firstPickVote: Boolean? = null
     private var firstPickFrames = 0
 
     /**
-     * Under [draftLock]: an evaluation put off because the frames were still making sure whose first pick it is; the
-     * first frame that is sure — or that gives up — asks for it.
+     * Under [draftLock]: an evaluation put off — because the frames were still making sure whose first pick it is, or
+     * because the face arts were still coming in and the cards on the page were guesses against part of the index; the
+     * first frame of the draft that is sure, and has the arts, asks for it. A new match drops it with the draft it
+     * was for; a stop does not, the draft staying on the page.
      */
     private var evaluationOwed = false
+
+    /**
+     * Under [draftLock]: whether what is put off is put off for the face arts. That question is a frame of the
+     * draft's to ask, whenever the arts come in: a frame of another screen asking for it would spend one of the
+     * site's questions on a draft the game has left for good.
+     */
+    private var owedForArts = false
+
+    /**
+     * Under [draftLock]: frames still to be read at the quickest cadence. Put back to [AWAKE_TICKS] whenever the
+     * screen becomes the draft or the picks move; every frame on the draft screen that shows the same picks uses one up.
+     */
+    private var awakeTicks = AWAKE_TICKS
+
+    /** Under [draftLock]: whether the frame read last was the draft screen. Its changing wakes the quick cadence like a pick. */
+    private var wasOnDraft = true
+
+    /**
+     * Under [draftLock]: what the frame before showed of each pick row, a card or an empty slot. A row that shows
+     * another of them is a pick coming before it is noted, which takes a second frame.
+     */
+    private val lastFilled = BooleanArray(PICK_KINDS.size * PICK_ROWS)
+    private val lastEmpty = BooleanArray(PICK_KINDS.size * PICK_ROWS)
 
     /**
      * Under [draftLock]: bumped whenever the registered screens are forgotten or the helper stops, so that a
@@ -267,6 +352,10 @@ class EpicCoachController(
 
     private var captureJob: Job? = null
     private var recommendJob: Job? = null
+
+    /** Capture intervals to wait after the frame read last; see [idleCaptureFactor]. */
+    @Volatile
+    private var nextCaptureFactor = 1
     private var catalogJob: Job? = null
     private val catalogGeneration = AtomicInteger()
 
@@ -290,6 +379,12 @@ class EpicCoachController(
 
     @Volatile
     private var rejectedToken: String? = null
+
+    /**
+     * Raised by every login, adoption of a token and logout: a token check that started before the last of them
+     * adopts nothing — the session it would have set is not the one the user asked for last.
+     */
+    private val tokenEpoch = AtomicInteger()
 
     private val _uiState = MutableStateFlow(EpicCoachUiState())
     val uiState: StateFlow<EpicCoachUiState> = _uiState.asStateFlow()
@@ -433,6 +528,8 @@ class EpicCoachController(
             false
         }
 
+        // What the system made of the game's keyboard (design §11): told once the display is up
+        var keyboard: Boolean? = null
         try {
             val modeOk = call(service, "setVirtualDisplayMode") {
                 it.setVirtualDisplayMode(RunMode.BACKGROUND.displayMode)
@@ -444,6 +541,10 @@ class EpicCoachController(
             if (!settings.resizeWithoutRestart) {
                 call(service, "stopVirtualDisplay") { it.stopVirtualDisplay() }
             }
+            // The keyboard is asked for before the display is made (design §11): the input method only serves the
+            // display that holds the top focus, and whether a display can hold it is settled when it is made. A
+            // display already up that cannot is made anew by this ask, which starts what ran on it over
+            setGameKeyboard(service, settings.gameKeyboard)
             call(service, "setVirtualDisplayResolution") {
                 it.setVirtualDisplayResolution(landscapeW, landscapeH, dpi)
             }
@@ -451,6 +552,8 @@ class EpicCoachController(
             if (displayId == DefaultDisplayConfig.DISPLAY_NONE) {
                 throw IllegalStateException("원본 해상도 가상 화면(${landscapeW}×${landscapeH})을 시작하지 못했습니다.")
             }
+            // Asked again now that the display is up: this answer tells whether the system will show the keyboard
+            keyboard = setGameKeyboard(service, settings.gameKeyboard)
             // A run that began meanwhile does not wait for this start, and the script needs its 720p screen
             if (runnerBusy()) throw IllegalStateException(RUN_BEGAN_MESSAGE)
             moveGameToDisplay(service)
@@ -474,6 +577,7 @@ class EpicCoachController(
                     activeResolution = null,
                     statusMessage = null,
                     errorMessage = e.message ?: "$START_FAILED_MESSAGE 720p로 복구했습니다.",
+                    gameKeyboard = null,
                 )
             }
             return
@@ -490,7 +594,9 @@ class EpicCoachController(
                 onDraftScreen = true,
                 screenMatchRatio = null,
                 emptySlotsSeen = 0,
+                cardsSeen = 0,
                 faceArtsReady = false,
+                gameKeyboard = keyboard,
             )
         }
         ensureCatalogLoaded()
@@ -577,6 +683,8 @@ class EpicCoachController(
      * a rebuild ends whatever was shown.
      */
     private suspend fun restoreStandard(service: RemoteService, displayWasOpen: Boolean) {
+        // The scripts' display keeps its keyboard hidden (design §11), whatever the helper had asked for
+        hideGameKeyboard(service)
         val standard = standardDisplay()
         if (!_uiState.value.settings.resizeWithoutRestart) {
             call(service, "stopVirtualDisplay") { it.stopVirtualDisplay() }
@@ -611,6 +719,49 @@ class EpicCoachController(
         call(service, "getVirtualDisplayFlagTier") { it.virtualDisplayFlagTier } >= 0
 
     /**
+     * Asks the virtual display for the game's keyboard ([on]) and tells whether it can come up now: false when it is
+     * switched off, and also when the system would not allow it. Every change asks, so that a display rebuilt later
+     * starts out the way the helper last asked: the host makes a display able to hold the top focus only when the
+     * keyboard was asked for by then (design §11). Nothing here throws: a privileged service that will not have it
+     * costs the keyboard, not what is going on.
+     */
+    private suspend fun setGameKeyboard(service: RemoteService, on: Boolean): Boolean? {
+        val policy = if (on) IME_POLICY_FALLBACK_DISPLAY else IME_POLICY_HIDE
+        val allowed = try {
+            call(service, "setVirtualDisplayImePolicy") { it.setVirtualDisplayImePolicy(policy) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A privileged process from before this call existed answers with an error
+            Timber.w(e, "EpicCoach: the game's keyboard could not be ${if (on) "asked for" else "hidden"}")
+            false
+        }
+        if (on && !allowed) Timber.w("EpicCoach: the system will not show the keyboard for the game's input fields")
+        return if (on) allowed else null
+    }
+
+    /** Hidden again for the scripts (design §11). Nothing here throws: stopping has to go on. */
+    private suspend fun hideGameKeyboard(service: RemoteService) {
+        setGameKeyboard(service, on = false)
+    }
+
+    /**
+     * The keyboard setting changed while running: asked for in its turn among the display changes, with the setting as
+     * it stands by then, and by a helper that still runs.
+     */
+    private fun applyGameKeyboardSoon() {
+        appScope.launch(ioDispatcher) {
+            displayLock.withLock {
+                val state = _uiState.value
+                if (!state.running) return@withLock
+                val service = servicePort.serviceOrNull() ?: return@withLock
+                val keyboard = setGameKeyboard(service, state.settings.gameKeyboard)
+                _uiState.update { if (it.running) it.copy(gameKeyboard = keyboard) else it }
+            }
+        }
+    }
+
+    /**
      * Ends the session without asking anything of the privileged service: for when the display is already gone, or no
      * longer ours to change. [statusMessage] replaces the current one; null keeps it. Waits for any in-flight capture
      * tick to finish before clearing [frameBuffers] so pooled bitmaps/arrays are never accessed concurrently.
@@ -619,6 +770,8 @@ class EpicCoachController(
         val job = pendingCapture ?: captureJob
         captureJob = null
         withContext(NonCancellable) { job?.cancelAndJoin() }
+        // The session's face indexing ends with it, any pass it is in the middle of too (design §17)
+        faceIndexJob?.cancel()
         frameBuffers.clear()
         synchronized(draftLock) {
             // A registration still capturing its frame is not to register a screen on a helper that has stopped
@@ -643,11 +796,18 @@ class EpicCoachController(
                 onDraftScreen = true,
                 screenMatchRatio = null,
                 emptySlotsSeen = 0,
-                cardSuggestions = emptyMap(),
-                autoFilledSlots = emptySet(),
+                cardsSeen = 0,
+                gameKeyboard = null,
                 statusMessage = statusMessage ?: it.statusMessage,
+                // No pass is going on any more: the page's word on the cards is not to say one is
+                faceArtsReady = true,
             )
         }
+        // The draft stays on the page, and with it what the helper filled by itself and what of that was a guess
+        // ([EpicCoachUiState.autoFilledSlots], [EpicCoachUiState.guessedSlots], the picker's candidates): shown as such,
+        // and handed to the matcher again once the helper runs — a guess made against part of the index is one still
+        // ([unsettledGuesses]). A new match forgets them with the draft, a manual choice its own slot
+        synchronized(draftLock) { evaluationAsked = false }
     }
 
     private fun stepAside(statusMessage: String) {
@@ -696,12 +856,16 @@ class EpicCoachController(
                         Timber.d(e, "EpicCoach capture tick skipped")
                     }
                 }
-                delay(captureIntervalMs)
+                // While the picks may still be moving every interval is read; then every third, and off the draft
+                // screen every fourth, where a capture could only find the draft again
+                delay(captureIntervalMs * (if (_uiState.value.settings.autoRecognizeEnabled) nextCaptureFactor else awayCaptureFactor))
             }
         }
     }
 
     private suspend fun recognizeOneFrame() {
+        // No frame this time: the next interval is the shortest, for the frame may come back with the picks moved
+        nextCaptureFactor = 1
         val service = servicePort.serviceOrNull() ?: return
         val jpeg = call(service, "captureFrameJpeg") { it.captureFrameJpeg(CAPTURE_JPEG_QUALITY) } ?: return
         val frame = pooledFrameDecoder(jpeg, frameBuffers) ?: return
@@ -731,16 +895,16 @@ class EpicCoachController(
         val byShape = reading.slotsSeen >= MIN_SLOTS_SEEN || (reading.bothColumns && reading.blocks >= MIN_BLOCKS)
         val onDraft = verdict is ScreenVerdict.DraftScreen || byShape
         if (!onDraft) synchronized(draftLock) { clearStreaks() }
-        val matchRatio = (verdict as? ScreenVerdict.DraftScreen)?.ratio ?: (verdict as? ScreenVerdict.OtherScreen)?.ratio
+        // The match share is rounded to whole percent (two decimals): a StateFlow emits nothing for a state equal
+        // to the last, and with the share to four decimals no two frames of one screen were equal, so every frame
+        // drew the interface again
+        val matchRatio = ((verdict as? ScreenVerdict.DraftScreen)?.ratio ?: (verdict as? ScreenVerdict.OtherScreen)?.ratio)
+            ?.let { Math.round(it * 100) / 100f }
         _uiState.update {
             if (!it.running) {
                 it
             } else {
-                it.copy(
-                    onDraftScreen = onDraft,
-                    screenMatchRatio = matchRatio,
-                    emptySlotsSeen = reading.slotsSeen,
-                )
+                it.copy(onDraftScreen = onDraft, screenMatchRatio = matchRatio, emptySlotsSeen = reading.slotsSeen, cardsSeen = reading.cardsSeen)
             }
         }
         if (!onDraft) {
@@ -749,8 +913,15 @@ class EpicCoachController(
                 clearStreaks()
                 firstPickVote = null
                 firstPickFrames = 0
-                evaluationOwed.also { evaluationOwed = false }
+                countFrames(onDraft, moved = false)
+                // Coming back to the draft is a change of screen, and every row is read anew from then
+                lastFilled.fill(false)
+                lastEmpty.fill(false)
+                // What was put off for the face arts is a draft frame's to ask, whenever the arts come in: a draft
+                // the game has left for good is not worth one of the site's questions
+                if (owedForArts) false else evaluationOwed.also { evaluationOwed = false }
             }
+            nextCaptureFactor = cadenceFor(onDraft)
             if (owed && _uiState.value.running) triggerRemoteEvaluation(_uiState.value.draftState)
             return
         }
@@ -762,18 +933,37 @@ class EpicCoachController(
             var next = applyReading(reading, before)
             // Whose first pick it is, while the user has not set that: the picks themselves say, once they can
             if (!next.firstPickLocked) next = inferFirstPick(next, reading)
+            var moved = next != before
+            // A card where the frame before showed none, or a slot where it showed a card, is a pick coming even before
+            // it is noted on the second frame: that frame is one interval later, not three
+            for (k in PICK_KINDS.indices) {
+                for (row in 0 until PICK_ROWS) {
+                    val i = k * PICK_ROWS + row
+                    val filled = reading.filled(PICK_KINDS[k], row)
+                    val empty = reading.empty(PICK_KINDS[k], row)
+                    if (filled != lastFilled[i] || empty != lastEmpty[i]) moved = true
+                    lastFilled[i] = filled
+                    lastEmpty[i] = empty
+                }
+            }
             // Kept only from the draft screen, and only if no clear/register/newMatch changed columns mid-frame
             if (colGen == columnsGeneration) {
-                knownColumns = reading.columns(known)
+                val columns = reading.columns(known)
+                // A column found for the first time moves the picks as far as the cadence goes: it is what lets them be read
+                moved = moved || columns != known
+                knownColumns = columns
                 columnsFrameWidth = frame.width
                 columnsFrameHeight = frame.height
                 // By these columns the cards taken on this frame, and those still without a hero, go to the matcher
                 queueCards(frame, before, next, knownColumns)
             }
+            countFrames(onDraft, moved)
             forgetSuggestions(next)
-            // An evaluation put off until the frames had made sure whose first pick it is: made now that they have
+            // An evaluation put off — until the frames had made sure whose first pick it is, or until the face arts
+            // were in: asked for now that they have
             if (evaluationOwed && !firstPickPending(next)) {
                 evaluationOwed = false
+                owedForArts = false
                 owedNow = true
             }
             if (next == before) {
@@ -784,11 +974,56 @@ class EpicCoachController(
                 if (_uiState.value.draftState == next) next else null
             }
         }
+        nextCaptureFactor = cadenceFor(onDraft)
         if (after != null) {
-            triggerRemoteEvaluation(after)
+            askForFrame(after)
         } else if (owedNow && _uiState.value.running) {
-            triggerRemoteEvaluation(_uiState.value.draftState)
+            askForFrame(_uiState.value.draftState)
         }
+    }
+
+    /**
+     * Asks the site for [state], as a frame of the draft left it — unless the face arts are still coming in: the cards
+     * on the page are guesses against part of the index by then, and the draft is still going to change. The question
+     * is put off ([evaluationOwed]), and the first frame of the draft after the arts are in asks for the draft as it
+     * stands then.
+     * What the user enters by hand is asked for all the same, arts or no arts yet ([setSlotManually]).
+     */
+    private fun askForFrame(state: DraftState) {
+        if (!_uiState.value.faceArtsReady) {
+            holdEvaluationForArts()
+            return
+        }
+        if (_uiState.value.running) triggerRemoteEvaluation(state)
+    }
+
+    /** Whether a pass of the face arts is going on: the cards on the page are guesses against part of the index then. */
+    private fun artsComingIn(): Boolean = _uiState.value.running && !_uiState.value.faceArtsReady
+
+    /** The question at hand waits for the face arts; a frame of the draft asks for it once they are in. */
+    private fun holdEvaluationForArts() {
+        synchronized(draftLock) {
+            evaluationOwed = true
+            owedForArts = true
+        }
+    }
+
+    /**
+     * Under [draftLock]. The quickest cadence is kept for [AWAKE_TICKS] frames after the screen became the draft or
+     * the picks moved; a frame on the draft screen that shows the same picks uses one of them up.
+     */
+    private fun countFrames(onDraft: Boolean, moved: Boolean) {
+        if (moved || onDraft != wasOnDraft) {
+            awakeTicks = AWAKE_TICKS
+        } else if (awakeTicks > 0) {
+            awakeTicks--
+        }
+        wasOnDraft = onDraft
+    }
+
+    /** Capture intervals until the next frame: the fewest while the picks may still be moving, then [idleCaptureFactor]; [awayCaptureFactor] off the draft. */
+    private fun cadenceFor(onDraft: Boolean): Int = synchronized(draftLock) {
+        if (!onDraft) awayCaptureFactor else if (awakeTicks > 0) 1 else idleCaptureFactor
     }
 
     /** Under [draftLock]: the frames point to another first pick than the one gone by, and are not sure of it yet. */
@@ -836,17 +1071,25 @@ class EpicCoachController(
         cardRetryIn.fill(0)
         firstPickVote = null
         firstPickFrames = 0
+        // The first frames of a session are read as quickly as any: the draft may be on the screen already
+        awakeTicks = AWAKE_TICKS
+        wasOnDraft = true
+        lastFilled.fill(false)
+        lastEmpty.fill(false)
         clearStreaks()
     }
 
     /**
      * Under [draftLock]. Whose first pick it is, when the user has not set it ([DraftState.firstPickLocked]): the picks
      * tell it after an odd number of them ([DraftState.inferredFirstPick]). The answer is taken once it holds for
-     * [FIRST_PICK_FRAMES] frames in a row, each with every unnamed pick still showing its card, so that a card seen
-     * on one frame does not set it. What the user chose ([setFirstPick]) is never touched.
+     * [FIRST_PICK_FRAMES] frames in a row, each with both columns read and every unnamed pick still showing its
+     * card, so that a card seen on one frame does not set it, and a side left unread says nothing (design §10.5).
+     * What the user chose ([setFirstPick]) is never touched.
      */
     private fun inferFirstPick(state: DraftState, reading: PickCardReader.Reading): DraftState {
-        val tell = if (state.unknownPicks.all { reading.filled(it.kind, it.index) }) state.inferredFirstPick() else null
+        // Only what a frame that read both columns holds: a side that was not read has picks that are not on the page,
+        // and the other side's count alone would tell whose first pick it is from a draft that is not this one
+        val tell = if (reading.bothColumns && state.unknownPicks.all { reading.filled(it.kind, it.index) }) state.inferredFirstPick() else null
         if (tell == null) {
             firstPickVote = null
             firstPickFrames = 0
@@ -864,12 +1107,18 @@ class EpicCoachController(
      * Under [draftLock]. Hands the matcher the face of every card that is noted as taken and whose hero is not entered
      * ([DraftState.unknownPicks]): a card noted on this frame at once, and a card still without a hero again after
      * [CARD_RETRY_FRAMES] frames, up to [CARD_ATTEMPTS] times in all — a later frame may show it clearer. A row that
-     * is no longer an unnamed pick starts over when it becomes one again. Nothing is matched before the face arts
-     * are indexed; a row noted before then is picked up by the next frame.
+     * is no longer an unnamed pick starts over when it becomes one again. A slot filled with a guess goes to the
+     * matcher again the same way, for a frame that is sure of its hero to settle it ([applyCardMatch]). Only a frame
+     * that ends two in a row showing the card hands it over, as the first one does: a card that flickered out or is
+     * still coming in is matched on no frame, whatever the one before showed. From the first wave of face arts on a
+     * card is matched with what of the index there is (design §16); while the arts are still coming in, what it is
+     * filled with is a guess, marked as such ([CardRequest.settling]).
      */
     private fun queueCards(frame: DecodedFrame, before: DraftState, after: DraftState, columns: PickCardReader.Columns) {
         if (!facesReady || cardFaces.indexedCount() == 0) return
         val height = frame.height.toFloat()
+        val guessed = _uiState.value.guessedSlots
+        val settling = !_uiState.value.faceArtsReady
         for (k in PICK_KINDS.indices) {
             val kind = PICK_KINDS[k]
             val ally = kind == DraftSlotKind.ALLY_PICK
@@ -877,12 +1126,12 @@ class EpicCoachController(
             for (row in 0 until PICK_ROWS) {
                 val i = k * PICK_ROWS + row
                 val ref = SlotRef(kind, row)
-                if (ref !in after.unknownPicks) {
+                if (ref !in after.unknownPicks && ref !in guessed) {
                     cardAttempts[i] = 0
                     cardRetryIn[i] = 0
                     continue
                 }
-                if (ref !in before.unknownPicks) {
+                if (ref !in before.unknownPicks && ref !in guessed) {
                     cardAttempts[i] = 0
                     cardRetryIn[i] = 0
                 }
@@ -891,6 +1140,9 @@ class EpicCoachController(
                     continue
                 }
                 if (cardAttempts[i] >= CARD_ATTEMPTS) continue
+                // Only a frame that ends two in a row showing the card hands it over, as the first one does: a card that
+                // flickered out or is still coming in is matched on no frame, whatever the one before showed
+                if (cardStreaks[i] < CARD_FRAMES) continue
                 // A filled card's outer edge is its slot's and its height the row's; its top is read off the frame,
                 // for the layout's rows are only within a few pixels of the cards (design §10)
                 val rowTop = (layoutConfig.firstRowTop + row * layoutConfig.rowPitch) * height
@@ -908,26 +1160,36 @@ class EpicCoachController(
                 val zone = CardFaceZone.cut(frame.pixels, frame.width, frame.height, ally, outerEdge, top, cardHeight) ?: continue
                 cardAttempts[i]++
                 cardRetryIn[i] = CARD_RETRY_FRAMES
-                cardQueue.addLast(CardRequest(cardsGeneration, ref, zone))
+                cardQueue.addLast(CardRequest(cardsGeneration, ref, zone, settling))
             }
         }
         launchCardMatching()
     }
 
-    /** Under [draftLock]: starts the one coroutine that works the queued cards off, unless it is already running. */
+    /**
+     * Under [draftLock]: starts the one coroutine that works the queued cards off, unless it is already running. The
+     * cards queued with one frame change their slots one after another, and the site is asked for what they made of
+     * the draft once they all have ([evaluationAsked]).
+     */
     private fun launchCardMatching() {
         if (cardMatchJob?.isActive == true) return
+        // Whether the site is to be asked for the draft as the cards of the frame leave it: taken with the last card
+        var ask = false
         cardMatchJob = appScope.launch(cardMatchDispatcher) {
             while (true) {
-                // Taken, and the job given up, under one lock: a card queued while this coroutine is on its way out
-                // finds no job and gets a new one, instead of waiting for the next frame
+                // The next card — or, with the last one, the job given up and the flag for the site taken — all under one
+                // lock: a card queued while this coroutine is on its way out finds no job and gets a new one, instead of
+                // waiting for the next frame, and the flag is left to no second worker started in between
                 val request = synchronized(draftLock) {
-                    cardQueue.removeFirstOrNull() ?: run {
+                    val next = cardQueue.removeFirstOrNull()
+                    if (next == null) {
                         cardMatchJob = null
-                        null
+                        ask = evaluationAsked
+                        evaluationAsked = false
                     }
+                    next
                 } ?: break
-                val excluded = synchronized(draftLock) { enteredHeroes(_uiState.value.draftState) }
+                val excluded = synchronized(draftLock) { enteredHeroes(_uiState.value.draftState, request.ref) }
                 val match = try {
                     cardFaces.match(request.zone, excluded)
                 } catch (e: CancellationException) {
@@ -939,59 +1201,114 @@ class EpicCoachController(
                 }
                 applyCardMatch(request, match)
             }
+            // The cards cut from a frame are all in: the site is asked for the draft as it stands now, once
+            if (ask && _uiState.value.running) {
+                triggerRemoteEvaluation(_uiState.value.draftState)
+            }
         }
     }
 
     /**
-     * Notes what the matcher made of a card cut under [CardRequest.generation]. Sure of the hero: the slot is filled
-     * with it, unlocked for the user to change. Not sure: its best candidates are kept for the picker to offer.
-     * A match of a card cut before the draft moved on — another match, the slot filled or emptied by hand, the helper
-     * stopped — writes nothing.
+     * Notes what the matcher made of a card cut under [CardRequest.generation], and fills the slot with the hero its
+     * picture fits best, unlocked for the user to change. A match sure of its hero owns the slot. One that is not
+     * fills it all the same, as a guess: marked as such, with its best candidates kept for the picker to offer first
+     * — a pick left without a name would keep the site from being asked at all (design §15). A hero the catalog does
+     * not have is passed over for the next candidate; with none, the slot is left to the user. A match made while the
+     * arts were still coming in is a guess too, sure or not: the index it was told against was not whole yet, and
+     * the next look gives the slot the best there is by then, sure or not, until the arts are in (design §16). Any
+     * other guess is looked at again on later frames and changed by a sure match alone. The site is not asked for a
+     * fill made while the arts were still coming in: it is asked for the draft as it stands once they are in — and
+     * asked once the cards cut from one frame are all matched ([launchCardMatching]), not once per slot. A match of a
+     * card cut before the draft moved on — another match, the slot filled or emptied by hand, the helper stopped —
+     * writes nothing.
      */
     private fun applyCardMatch(request: CardRequest, match: CardFaceMatch?) {
-        val filled = synchronized(draftLock) {
+        synchronized(draftLock) {
             if (request.generation != cardsGeneration || !_uiState.value.running) return@synchronized null
-            val before = _uiState.value.draftState
-            if (request.ref !in before.unknownPicks) return@synchronized null
-            val heroes = _uiState.value.heroByCode
-            val sure = match?.takeIf { it.confident }?.code?.lowercase()?.takeIf { it in heroes }
-            if (sure != null) {
-                val updated = before.withSlot(request.ref, sure, lock = false)
+            val current = _uiState.value
+            val before = current.draftState
+            val guessed = request.ref in current.guessedSlots
+            // A guess is still matched; a slot that is neither a guess nor an unnamed pick is not this card's any more
+            if (!guessed && request.ref !in before.unknownPicks) return@synchronized null
+            val heroes = current.heroByCode
+            val known: (String) -> String? = { code -> code.lowercase().takeIf { it in heroes } }
+            val found = match
+            val sure = if (found != null && found.confident && !request.settling) known(found.code) else null
+            // A match that is not sure of its hero, or sure of one the catalog does not have: the best of the rest
+            val best = sure
+                ?: sequenceOf(found?.code, *found?.candidates?.map { it.first }?.toTypedArray().orEmpty())
+                    .filterNotNull()
+                    .mapNotNull(known)
+                    .firstOrNull()
+            // What is entered: a sure hero; for a card not entered yet the best guess; for a guess made against part
+            // of the index the best there is now
+            val code = sure ?: if (guessed && request.ref !in unsettledGuesses) null else best
+            if (code != null) {
+                val updated = before.withSlot(request.ref, code, lock = false)
+                val offered = match?.candidates?.map { it.first.lowercase() }?.filter { it in heroes }.orEmpty()
                 _uiState.update {
                     if (it.running && it.draftState == before) {
-                        it.copy(draftState = updated, cardSuggestions = it.cardSuggestions - request.ref, autoFilledSlots = it.autoFilledSlots + request.ref)
+                        it.copy(
+                            draftState = updated,
+                            cardSuggestions = if (sure != null || offered.isEmpty()) it.cardSuggestions - request.ref else it.cardSuggestions + (request.ref to offered),
+                            autoFilledSlots = it.autoFilledSlots + request.ref,
+                            guessedSlots = if (sure != null) it.guessedSlots - request.ref else it.guessedSlots + request.ref,
+                        )
                     } else {
                         it
                     }
                 }
                 // Only what the state now holds is worth asking about: a manual edit may have landed in between
-                if (_uiState.value.draftState == updated) updated else null
+                if (_uiState.value.draftState == updated) {
+                    // A guess made while the arts were still coming in is against part of the index: the next look updates it
+                    if (sure != null || !request.settling) unsettledGuesses -= request.ref else unsettledGuesses += request.ref
+                    updated
+                } else {
+                    null
+                }
             } else {
+                // Nothing the catalog has goes in: the candidates are the user's to choose from, if there are any
                 val offered = match?.candidates?.map { it.first.lowercase() }?.filter { it in heroes }.orEmpty()
                 _uiState.update {
-                    if (it.draftState != before) {
-                        it
-                    } else {
+                    if (!guessed && it.draftState == before) {
                         it.copy(cardSuggestions = if (offered.isEmpty()) it.cardSuggestions - request.ref else it.cardSuggestions + (request.ref to offered))
+                    } else {
+                        it
                     }
                 }
                 null
             }
         } ?: return
-        triggerRemoteEvaluation(filled)
+        // Not while the arts are still coming in: the fill is made against part of the index, and once they are in
+        // the card is looked at again and the draft as it stands then is asked for
+        if (request.settling) return
+        synchronized(draftLock) { evaluationAsked = true }
     }
 
-    /** Under [draftLock]: the suggestions of pick slots that no longer hold an unnamed card are dropped. */
+    /** Under [draftLock]: the suggestions of pick slots that hold neither an unnamed card nor a guess are dropped. */
     private fun forgetSuggestions(state: DraftState) {
-        val stale = _uiState.value.cardSuggestions.keys.filterNot { it in state.unknownPicks }
+        val current = _uiState.value
+        val stale = current.cardSuggestions.keys.filterNot { it in state.unknownPicks || it in current.guessedSlots }
         if (stale.isEmpty()) return
         _uiState.update { it.copy(cardSuggestions = it.cardSuggestions - stale.toSet()) }
     }
 
-    /** The heroes entered anywhere in the draft: a card is never matched against them, the game shows none twice. */
-    private fun enteredHeroes(state: DraftState): Set<String> = buildSet {
-        for (code in state.allyPrebans + state.enemyPrebans + state.allyPicks + state.enemyPicks) {
+    /**
+     * The heroes entered anywhere in the draft but in the pick slot [slot] itself: a card is never matched against
+     * them, the game shows none twice. What its own slot holds is left among the candidates — a card looked at again
+     * for a guess is to be confirmed or bettered with every hero to choose from, not made to give way to the second
+     * best for want of its own (design §16).
+     */
+    private fun enteredHeroes(state: DraftState, slot: SlotRef): Set<String> = buildSet {
+        for (code in state.allyPrebans + state.enemyPrebans) {
             code?.takeIf { it.isNotBlank() }?.let { add(it.lowercase()) }
+        }
+        for (kind in PICK_KINDS) {
+            val picks = if (kind == DraftSlotKind.ALLY_PICK) state.allyPicks else state.enemyPicks
+            for (i in picks.indices) {
+                if (SlotRef(kind, i) == slot) continue
+                picks[i]?.takeIf { it.isNotBlank() }?.let { add(it.lowercase()) }
+            }
         }
         for (code in listOfNotNull(state.allyFinalBan, state.enemyFinalBan)) {
             if (code.isNotBlank()) add(code.lowercase())
@@ -1027,9 +1344,15 @@ class EpicCoachController(
                     loadingRecommend = false,
                     cardSuggestions = emptyMap(),
                     autoFilledSlots = emptySet(),
+                    guessedSlots = emptySet(),
                     errorMessage = null,
                 )
             }
+            unsettledGuesses.clear()
+            // What was put off, and the ask a match still in hand would make, was the last draft's question
+            evaluationAsked = false
+            evaluationOwed = false
+            owedForArts = false
         }
     }
 
@@ -1052,9 +1375,11 @@ class EpicCoachController(
                     winProbability = if (clearWinProb) null else it.winProbability,
                     cardSuggestions = it.cardSuggestions - ref,
                     autoFilledSlots = it.autoFilledSlots - ref,
+                    guessedSlots = it.guessedSlots - ref,
                     errorMessage = null,
                 )
             }
+            unsettledGuesses -= ref
             updated
         }
         triggerRemoteEvaluation(next)
@@ -1078,6 +1403,17 @@ class EpicCoachController(
         val state = _uiState.value.draftState
         if (state.unknownPicks.isNotEmpty()) {
             _uiState.update { it.copy(statusMessage = "미입력 픽 칸을 먼저 탭해 영웅을 선택해 주세요.") }
+            return
+        }
+        // One answer at a time: a second tap while the first is waited for would spend another of the day's questions
+        // on the same draft
+        if (_uiState.value.loadingRecommend) return
+        // The cards on the page are guesses against part of the index while the arts come in: asked for as they stand
+        // once they are in, like any other question put off for them
+        if (artsComingIn()) {
+            holdEvaluationForArts()
+            // The question put off is a draft frame's to ask: on another screen none may come for it
+            _uiState.update { it.copy(statusMessage = "카드 그림을 받는 중입니다 — 다 받은 뒤 추천을 묻습니다. 드래프트 화면이 아니면 다시 눌러 주세요") }
             return
         }
         synchronized(recommendLock) {
@@ -1237,6 +1573,7 @@ class EpicCoachController(
                             return@launch
                         }
                         val label = res.data.user?.email?.ifBlank { res.data.user.name }.orEmpty().ifBlank { email.trim() }
+                        tokenEpoch.incrementAndGet()
                         settingsTouched = true
                         rejectedToken = null
                         var saved = _uiState.value.settings
@@ -1265,25 +1602,26 @@ class EpicCoachController(
         if (clean.isEmpty()) return
         // The token we already have, the one being checked right now, and one the site refused: none is asked about again
         if (clean == _uiState.value.settings.sessionToken || clean == verifyingToken || clean == rejectedToken) return
+        val epoch = tokenEpoch.get()
         verifyingToken = clean
         appScope.launch(ioDispatcher) {
             try {
                 when (val profile = apiClient.fetchMe(clean)) {
                     is ApiResult.Success -> {
-                        if (verifyingToken != clean) return@launch // logged out meanwhile
+                        if (verifyingToken != clean || tokenEpoch.get() != epoch) return@launch // the session moved on meanwhile
                         val label = profile.data.email.ifBlank { profile.data.name }.ifBlank { "로그인됨" }
                         adoptToken(clean, label)
                     }
 
                     is ApiResult.AuthExpired -> {
-                        if (verifyingToken != clean) return@launch // logged out meanwhile
+                        if (verifyingToken != clean || tokenEpoch.get() != epoch) return@launch // the session moved on meanwhile
                         rejectedToken = clean
                         _uiState.update { it.copy(authExpired = true, errorMessage = profile.message) }
                     }
 
                     else -> {
                         // The site could not be reached to vouch for it; it came from the site's own page, so keep it
-                        if (verifyingToken != clean) return@launch
+                        if (verifyingToken != clean || tokenEpoch.get() != epoch) return@launch
                         adoptToken(clean, _uiState.value.settings.userLabel.ifBlank { "세션 연동됨" })
                     }
                 }
@@ -1294,6 +1632,7 @@ class EpicCoachController(
     }
 
     private fun adoptToken(token: String, label: String) {
+        tokenEpoch.incrementAndGet()
         settingsTouched = true
         rejectedToken = null
         var saved = _uiState.value.settings
@@ -1312,6 +1651,7 @@ class EpicCoachController(
     }
 
     fun logout() {
+        tokenEpoch.incrementAndGet()
         verifyingToken = null
         rejectedToken = null
         settingsTouched = true
@@ -1347,11 +1687,16 @@ class EpicCoachController(
         }
         settingsTouched = true
         persistSettings(after)
+        // The game's keyboard (design §11): a change made while running takes effect at once
+        if (before.gameKeyboard != after.gameKeyboard && _uiState.value.running) applyGameKeyboardSoon()
         // Only a change that alters the request is worth another recommendation (they are counted per day)
         if (!before.sameRecommendationRequestAs(after)) {
             synchronized(recommendLock) { lastRequestedRecommendKey = null }
             if (_uiState.value.draftState.allyPicks.any { it != null } || _uiState.value.draftState.enemyPicks.any { it != null }) {
-                triggerRemoteEvaluation(_uiState.value.draftState)
+                // Not while the face arts are still coming in (a helper that runs; one that is down has no pass going on):
+                // the cards on the page are guesses against part of the index by then, and the draft is asked for as it
+                // stands once they are in
+                if (artsComingIn()) holdEvaluationForArts() else triggerRemoteEvaluation(_uiState.value.draftState)
             }
         }
     }
@@ -1372,12 +1717,13 @@ class EpicCoachController(
 
     fun heroIconFile(code: String): File = store.iconFile(code)
 
-    fun refreshCatalog(forceIcons: Boolean = false) {
+    /** Asks the site for the catalog; returns the job that does it. */
+    fun refreshCatalog(forceIcons: Boolean = false): Job {
         synchronized(catalogLock) {
             val generation = catalogGeneration.incrementAndGet()
             catalogJob?.cancel()
             _uiState.update { it.copy(catalogSyncing = true) }
-            catalogJob = appScope.launch(ioDispatcher) {
+            val job = appScope.launch(ioDispatcher) {
                 try {
                     val token = _uiState.value.settings.sessionToken.ifBlank { null }
                     when (val res = apiClient.fetchBootstrap(token)) {
@@ -1385,7 +1731,11 @@ class EpicCoachController(
                             store.saveBootstrapCache(res.data)
                             applyBootstrap(res.data)
                             ensureIconsIndexed(forceIcons)
-                            ensureFacesIndexed()
+                            // The arts of the catalog are the helper's own to bring in while it runs ([launchFaceIndexing]):
+                            // a pass made here would only wait behind its, and hold this refresh — and the options'
+                            // "syncing" — for as long as that pass lasts on a line that gives nothing. While the helper
+                            // is down it is this refresh that brings them in, for the next start
+                            if (!_uiState.value.running) ensureFacesIndexed()
                         }
 
                         is ApiResult.AuthExpired -> if (generation == catalogGeneration.get()) {
@@ -1415,6 +1765,8 @@ class EpicCoachController(
                     }
                 }
             }
+            catalogJob = job
+            return job
         }
     }
 
@@ -1451,17 +1803,39 @@ class EpicCoachController(
         }
     }
 
-    /** Brings the card matcher's index level with the catalog when the helper is started (design §10). */
+    /**
+     * Brings the card matcher's index level with the catalog when the helper is started (design §10), and, while the
+     * helper runs, again every [faceRetryMs] for as long as some art is missing or no whole pass has been made (design
+     * §16): a line that was down, a place that would not answer, or a pass that failed when the helper started is no
+     * reason to leave a hero's cards guessed at all session. The helper's stop ends it — the job is cancelled
+     * ([endSession]), a pass it is in the middle of with it (design §17): a loop left over by a session would ask a
+     * second time beside the new session's, and a pass left waiting on the line would have the next session's wait
+     * behind it.
+     *
+     * The first pass waits for the catalog when the start found none on disk — with no heroes to fetch for, it would
+     * be over at once and say nothing about the arts. What is waited for is the catalog itself, not its icons: those
+     * can take minutes on a slow line, and the cards are matched without them.
+     */
     private fun launchFaceIndexing() {
-        appScope.launch(ioDispatcher) {
+        faceIndexJob = appScope.launch(ioDispatcher) {
             initJob.join()
-            try {
-                ensureFacesIndexed()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // With what there is: the cards of the arts it could not get are the user's
-                Timber.w(e, "EpicCoach face indexing failed")
+            if (_uiState.value.heroes.isEmpty() && !_uiState.value.catalogSyncing) refreshCatalog(forceIcons = false)
+            _uiState.map { it.heroes.isNotEmpty() || !it.catalogSyncing }.first { it }
+            var first = true
+            while (isActive) {
+                if (!first) {
+                    delay(faceRetryMs)
+                    if (faceArtsMissing() == 0) continue
+                }
+                first = false
+                try {
+                    ensureFacesIndexed()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // With what there is: asked over again one wait later, like an art that did not come
+                    Timber.w(e, "EpicCoach face indexing failed")
+                }
             }
         }
     }
@@ -1496,7 +1870,13 @@ class EpicCoachController(
                 throw e
             } catch (e: Exception) {
                 null
-            } ?: continue // not an image: never written, so it is fetched again next time
+            }
+            if (decoded == null) {
+                // Not an image: never written, so it is fetched again next time — unless an earlier session kept it
+                // before it was damaged, which file is dropped for that
+                if (fresh == null) store.dropIconBytes(code)
+                continue
+            }
             // Valid image bytes are kept for HeroAvatar even when the portrait matcher skips indexing a low-contrast icon
             if (fresh != null) store.writeIconBytes(code, fresh)
             val vector = matcher.extractVector(decoded.pixels, decoded.width, decoded.height) ?: continue
@@ -1539,54 +1919,175 @@ class EpicCoachController(
         }
     }
 
-    /**
-     * Indexes the wide face art of every hero of the catalog, as [ensureIconsIndexed] does the icons: the arts that
-     * are missing are downloaded first, a few at a time — from the open collection the site itself falls back to for
-     * its icons — then every art is decoded and indexed one after another. A file is kept only once its bytes have
-     * decoded and is a face art. Whatever could not be had is simply left out: its cards are left to the user, and
-     * it is fetched again next time. From then on the cards on the screen are matched.
-     */
-    private suspend fun ensureFacesIndexed() {
-        faceMutex.withLock {
-            try {
-                val heroes = _uiState.value.heroes.filter { it.code.isNotBlank() }
-                val missing = heroes.filter { hero ->
-                    val code = hero.code.lowercase()
-                    ART_CODE.matches(code) && !cardFaces.isIndexed(code) && store.readFaceBytes(code) == null
-                }
-                val downloaded = ConcurrentHashMap<String, ByteArray>()
-                val wanted = missing.map { it.code.lowercase() to faceArtUrl(it.code.lowercase()) }
-                downloadAll(wanted) { code, bytes -> downloaded[code] = bytes }
-                // One more go at what did not come: a request lost on a phone's line is no reason to leave a hero's
-                // cards to the user until the helper is started again
-                downloadAll(wanted.filterNot { downloaded.containsKey(it.first) }) { code, bytes -> downloaded[code] = bytes }
+    private suspend fun ensureFacesIndexed() = faceMutex.withLock { indexFaceArts() }
 
-                var sinceProgress = 0
-                for (hero in heroes) {
-                    val code = hero.code.lowercase()
-                    if (!ART_CODE.matches(code) || cardFaces.isIndexed(code)) continue
-                    val fresh = downloaded[code]
-                    val bytes = fresh ?: store.readFaceBytes(code) ?: continue
-                    val decoded = try {
-                        frameDecoder(bytes)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        null
-                    } ?: continue // not an image: never written, so it is fetched again next time
-                    // Nor is what decoded but is no face art
-                    if (!cardFaces.indexArt(code, decoded.width, decoded.height, decoded.pixels)) continue
-                    if (fresh != null) store.writeFaceBytes(code, fresh)
-                    if (++sinceProgress >= INDEX_PROGRESS_EVERY) {
-                        sinceProgress = 0
-                        reportFacesIndexed()
-                    }
+    /**
+     * Brings the card matcher's index level with the catalog, as [ensureIconsIndexed] does the icons — in waves
+     * (design §16): what is on disk first, then what the line gives, [faceWave] arts at a time, and each wave is
+     * indexed as soon as it is there. Cards are matched from the first art on, with what of the index there is by
+     * then, so that a card is not left without a name while the rest comes down; what is filled before the pass is
+     * over is a guess, looked at again as more arts come in ([waveIndexed]) and once more when the pass is over
+     * ([applyCardMatch]). A file is kept only once its bytes have decoded and is a face art. Whatever could not be
+     * had is simply left out: its cards are guessed at like any other, and it is asked for again while the helper
+     * runs ([launchFaceIndexing]).
+     *
+     * A whole pass says the arts are in as far as they can be had — and only a whole one: a pass that had no catalog
+     * to go by (the first run after the install, the site's catalog coming in after the start), one cut short — by a
+     * newer catalog refresh, by the helper's stop — or one that failed does not get to [whole], and says nothing.
+     * Until a whole pass is over, a card is filled with a guess and the site is not asked for it (design §17).
+     */
+    private suspend fun indexFaceArts() {
+        val had = cardFaces.indexedCount()
+        var whole = false
+        try {
+            val codes = _uiState.value.heroes.map { it.code.lowercase() }.filter { ART_CODE.matches(it) }
+            var lookedAt = cardFaces.indexedCount()
+            // What is on disk, before anything is asked of the line: a start is not held up by the line
+            val onDisk = codes.filterNot { cardFaces.isIndexed(it) }.associateWith { store.readFaceBytes(it) }
+            for (wave in onDisk.keys.chunked(faceWave)) {
+                indexFaces(wave, bytes = { onDisk[it] }, drop = store::dropFaceBytes)
+                lookedAt = waveIndexed(lookedAt)
+            }
+            // Art by art, each asked of its places in turn until one gives it; and all of it once more for what
+            // still did not come
+            repeat(FACE_ART_ROUNDS) {
+                val rest = codes.filter { !cardFaces.isIndexed(it) && store.readFaceBytes(it) == null }
+                for (wave in rest.chunked(faceWave)) {
+                    val downloaded = ConcurrentHashMap<String, ByteArray>()
+                    downloadFaceArts(wave) { code, bytes -> downloaded[code] = bytes }
+                    indexFaces(
+                        wave,
+                        { downloaded[it] ?: store.readFaceBytes(it) },
+                        { code, bytes -> store.writeFaceBytes(code, bytes) },
+                        drop = store::dropFaceBytes,
+                    )
+                    lookedAt = waveIndexed(lookedAt)
                 }
-                reportFacesIndexed()
-            } finally {
-                // With what there is: the rows noted already are handed over by the next frame
-                synchronized(draftLock) { facesReady = true }
+            }
+            whole = true
+        } finally {
+            // With what there is: the rows noted already are handed over by the next frame. The cards guessed at
+            // against less than there is now — the index grew, or a guess was made before it was whole — are
+            // looked at once more, however the pass ended
+            if (cardFaces.indexedCount() > had || synchronized(draftLock) { unsettledGuesses.isNotEmpty() }) lookAtGuessesAgain(CARD_ATTEMPTS)
+            synchronized(draftLock) { facesReady = true }
+            if (whole && _uiState.value.heroes.isNotEmpty()) {
                 _uiState.update { it.copy(faceArtsReady = true) }
+            }
+        }
+    }
+
+    /**
+     * Indexes the arts of [codes] that [bytes] gives, one after another — and [keep]s each one indexed, as what is
+     * on disk already is not kept again. What is not an image, or not a face art, is neither indexed nor kept, and
+     * [drop]ped: what the line just gave was never on disk, but a file an earlier session kept may have been damaged
+     * since, and is to be fetched again rather than left to fail every session.
+     */
+    private fun indexFaces(
+        codes: List<String>,
+        bytes: (String) -> ByteArray?,
+        keep: (String, ByteArray) -> Unit = { _, _ -> },
+        drop: (String) -> Unit = {},
+    ) {
+        var sinceProgress = 0
+        for (code in codes) {
+            if (cardFaces.isIndexed(code)) continue
+            val data = bytes(code) ?: continue
+            val decoded = try {
+                frameDecoder(data)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (decoded == null || !cardFaces.indexArt(code, decoded.width, decoded.height, decoded.pixels)) {
+                drop(code)
+                continue
+            }
+            try {
+                keep(code, data)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Indexed for this session all the same: a disk that is full costs the cache, not the art, nor the rest of
+                // the wave
+                Timber.w(e, "EpicCoach: the face art of %s could not be kept", code)
+            }
+            if (++sinceProgress >= INDEX_PROGRESS_EVERY) {
+                sinceProgress = 0
+                reportFacesIndexed()
+            }
+        }
+        reportFacesIndexed()
+    }
+
+    /**
+     * A wave of arts is indexed: cards are matched from the first art on, and every guess has one more go once
+     * [faceLookEvery] arts have come in since it last had one — not with every wave, or the names on the screen would
+     * change from one moment to the next. Returns what there is now, to count from.
+     */
+    private fun waveIndexed(lookedAt: Int): Int {
+        val now = cardFaces.indexedCount()
+        if (now > 0) synchronized(draftLock) { facesReady = true }
+        if (now - lookedAt < faceLookEvery) return lookedAt
+        lookAtGuessesAgain(1)
+        return now
+    }
+
+    /** How many heroes of the catalog have no art in the card matcher's index. */
+    private fun faceArtsMissing(): Int {
+        val faces = cardFaces
+        return _uiState.value.heroes.count { ART_CODE.matches(it.code) && !faces.isIndexed(it.code.lowercase()) }
+    }
+
+    /** Downloads the arts of [codes], at most [faceDownloadConcurrency] at a time; one that no place gives is absent. */
+    private suspend fun downloadFaceArts(codes: List<String>, onDownloaded: (String, ByteArray) -> Unit) {
+        if (codes.isEmpty()) return
+        val gate = Semaphore(faceDownloadConcurrency)
+        coroutineScope {
+            codes.map { code ->
+                async {
+                    val bytes = gate.withPermit { fetchFaceArt(code) }
+                    if (bytes != null) onDownloaded(code, bytes)
+                }
+            }.awaitAll()
+        }
+    }
+
+    /**
+     * The art of [code] from the first of its places that gives it; null when none does. The places are asked in the
+     * order of [facePlaceRecord]: one art is not left without while a place the line cannot reach waits out its time
+     * limit, and a place that refused goes behind one that answered.
+     */
+    private suspend fun fetchFaceArt(code: String): ByteArray? {
+        for (place in FACE_ART_URLS.indices.sortedByDescending { facePlaceRecord[it] }) {
+            val url = String.format(Locale.ROOT, FACE_ART_URLS[place], code)
+            val bytes = try {
+                apiClient.downloadBytes(url, patient = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.d(e, "EpicCoach: %s was not downloaded", url)
+                null
+            }
+            facePlaceRecord.addAndGet(place, if (bytes != null) 1 else -1)
+            if (bytes != null) return bytes
+        }
+        return null
+    }
+
+    /**
+     * Hands the slots filled with a guess back to the matcher as if their cards had just been noted, for [attempts]
+     * more goes each: the index is not what it was when they were guessed at (design §15.1, §16).
+     */
+    private fun lookAtGuessesAgain(attempts: Int) {
+        synchronized(draftLock) {
+            for (ref in _uiState.value.guessedSlots) {
+                val i = PICK_KINDS.indexOf(ref.kind) * PICK_ROWS + ref.index
+                if (i in cardAttempts.indices) {
+                    cardAttempts[i] = CARD_ATTEMPTS - attempts
+                    cardRetryIn[i] = 0
+                }
             }
         }
     }
@@ -1607,6 +2108,7 @@ class EpicCoachController(
                 return
             }
             evaluationOwed = false
+            owedForArts = false
         }
         val settings = _uiState.value.settings
         val recKey = "${state.signature()}|${settings.modelKey}|${settings.rosterMode}|" +
@@ -1652,7 +2154,7 @@ class EpicCoachController(
                                 }
                             }
 
-                            is ApiResult.AuthExpired -> if (generation.isCurrent()) {
+                            is ApiResult.AuthExpired -> if (generation.isCurrent() && token.isSessionCurrent()) {
                                 rejectedToken = token
                                 _uiState.update { it.copy(authExpired = true, errorMessage = res.message) }
                             }
@@ -1674,7 +2176,7 @@ class EpicCoachController(
                                 _uiState.update { it.copy(winProbability = res.data) }
                             }
 
-                            is ApiResult.AuthExpired -> if (generation.isCurrent()) {
+                            is ApiResult.AuthExpired -> if (generation.isCurrent() && token.isSessionCurrent()) {
                                 rejectedToken = token
                                 _uiState.update { it.copy(authExpired = true, errorMessage = res.message) }
                             }
@@ -1707,6 +2209,13 @@ class EpicCoachController(
 
     private fun Int.isCurrent(): Boolean = this == evaluationGeneration.get()
 
+    /**
+     * Whether a request sent with [this] token still speaks for the session in use: one sent with a token that a
+     * logout, or another login, has left behind since is not answered to — its being refused says nothing of the
+     * session the user has now.
+     */
+    private fun String?.isSessionCurrent(): Boolean = this == null || this == _uiState.value.settings.sessionToken
+
     /** One privileged call with a time limit: a service that hangs is restarted by the host instead of keeping us. */
     private suspend fun <T> call(
         service: RemoteService,
@@ -1725,13 +2234,49 @@ class EpicCoachController(
         /**
          * The wide face art of a hero in the open collection epic7coach.com itself loads its icons from when it has
          * none of its own (its bundle asks for `assets/face/<code>_s.png` there); a draft card shows the `_l` art.
+         * Then that repository as two other services serve it: without the arts no card is told, and the user would
+         * only see every pick left to them. The first is GitHub's own and the quickest where the line reaches it, but
+         * a line that does not reach it waits the whole time limit for every art; the second refuses about a twelfth
+         * of the arts (the repository is over that service's size limit, so only what its caches still hold is
+         * given); the third is slower than both and gave every art asked of it (2026-12-06; design §16).
          */
-        private const val FACE_ART_URL = "https://raw.githubusercontent.com/CeciliaBot/E7Assets-Temp/main/assets/face/%s_l.png"
+        private val FACE_ART_URLS = listOf(
+            "https://raw.githubusercontent.com/CeciliaBot/E7Assets-Temp/main/assets/face/%s_l.png",
+            "https://cdn.jsdelivr.net/gh/CeciliaBot/E7Assets-Temp@main/assets/face/%s_l.png",
+            "https://cdn.statically.io/gh/CeciliaBot/E7Assets-Temp/main/assets/face/%s_l.png",
+        )
+
+        /** How often what did not come is asked for again, every place in its turn. */
+        private const val FACE_ART_ROUNDS = 2
+
+        /**
+         * How many face arts are fetched before the ones that came are indexed: small, so that the cards are matched
+         * soon after the helper starts; the arts of a wave are fetched [ICON_DOWNLOAD_CONCURRENCY] at a time.
+         */
+        private const val FACE_WAVE = 24
+
+        /**
+         * How many more face arts must come in for every guess to be looked at once more while the arts are still
+         * coming in: about six looks over a first run's 394, and once more when the pass is over whatever came.
+         */
+        private const val INDEX_LOOK_EVERY = 64
+
+        /** How long the helper waits before asking again, while it runs, for an art that did not come. */
+        private const val FACE_RETRY_MS = 20_000L
 
         /** What a hero's code is made of; any other is no code to name a file by. */
         private val ART_CODE = Regex("[A-Za-z0-9_-]+")
 
-        private fun faceArtUrl(code: String): String = String.format(Locale.ROOT, FACE_ART_URL, code)
+
+        /** Frames in a row at the quickest cadence after the screen became the draft or the picks moved; see [idleCaptureFactor]. */
+        private const val AWAKE_TICKS = 12
+
+        /**
+         * The host's `WindowManager.DISPLAY_IME_POLICY_*` for the virtual display: the phone's keyboard shows on the
+         * app's own screen and types into the game; or the host's default, none for a virtual display at all (design §11).
+         */
+        private const val IME_POLICY_FALLBACK_DISPLAY = 1
+        private const val IME_POLICY_HIDE = 2
 
         /** Times at most a card still without a hero is handed to the matcher. */
         private const val CARD_ATTEMPTS = 3

@@ -71,7 +71,25 @@ class ExplorationStats:
     phase: str = '준비'
 
 
-STATS = {'shop': Stats, 'penguin': PenguinStats, 'exploration': ExplorationStats}
+@dataclass
+class EventStats:
+    """이벤트 (아르티나 키우기): EAB MinigameStats 가 GUI 에 보이는 것과 누른 입력 수. fever_rest_skips 는 휴식 중인
+    관찰마다 1이 늘어난다(EAB 와 같다)."""
+    clicks: int = 0
+    bag_checks: int = 0
+    bag_clears: int = 0
+    fever_attempts: int = 0
+    fever_activations: int = 0
+    fever_rest_skips: int = 0
+    fever_no_effect_backoffs: int = 0
+    upgrades_completed: int = 0
+    challenges_started: int = 0
+    challenges_failed: int = 0
+    mission_claims: int = 0
+    unknown: int = 0
+
+
+STATS = {'shop': Stats, 'penguin': PenguinStats, 'exploration': ExplorationStats, 'event': EventStats}
 
 
 @dataclass
@@ -104,6 +122,11 @@ class RunStatus:
         if self.kind == 'exploration':
             return (f'{self.state.value} {reason} · 완주 {s.clears}회 · 패배·미완주 {s.failed_rounds}회 · 노드 {s.nodes} · '
                     f'영입 {s.recruited}명 · 상점 구매 {s.shop_purchases}회 · 입력 {s.clicks}회'
+                    + (f' · {self.detail}' if self.detail else ''))
+        if self.kind == 'event':
+            return (f'{self.state.value} {reason} · 가방 확인 {s.bag_checks} · 일괄 판매 {s.bag_clears} · '
+                    f'피버 {s.fever_activations} · 업그레이드 {s.upgrades_completed} · 도전 {s.challenges_started}'
+                    f'(실패 {s.challenges_failed}) · 미션 {s.mission_claims} · 입력 {s.clicks}회'
                     + (f' · {self.detail}' if self.detail else ''))
         return (f'{self.state.value} {reason} · 회차 {s.cycles} · 갱신 {s.refreshes} · 하늘석 {s.skystones} · '
                 f'골드 {s.gold:,} · 신비의 메달 {s.mystic} · 성약의 책갈피 {s.covenant} · 우정 포인트 {s.friendship} · '

@@ -28,7 +28,7 @@ class Layouts(unittest.TestCase):
     def test_both_layouts_are_shipped(self):
         node,recruit=layouts()
         self.assertEqual((node['reference_size'],recruit['reference_size']),([1280,720],[1280,720]))
-        self.assertEqual((len(node['markers']),len(recruit['markers'])),(238,59))  # the 297 markers the audit counts
+        self.assertEqual((len(node["markers"]),len(recruit["markers"])),(239,59))  # 297 at the audit (v1.7.8); v1.7.9 has one marker for two
         self.assertEqual(len(node['events']),42)
         self.assertEqual(sorted(node['blocked_choice_crops']),['dont_select_1.png','dont_select_2.png','dont_select_3.png'])
         self.assertEqual(recruit['class_order'],['knight','warrior','soul_weaver','thief'])

@@ -166,8 +166,12 @@ restore_host() {
   rm -rf "$HOST/app/src/main/res/values-ko" \
          "$HOST/app/src/main/res/values/eab_epiccoach_strings.xml" \
          "$HOST/app/src/main/java/com/aliothmoon/maafw/ui/tasks/EabScriptLauncher.kt" \
+         "$HOST/app/src/main/java/com/aliothmoon/maafw/remote/internal/KeyboardHandoverActivity.kt" \
          "$HOST/app/src/main/java/com/aliothmoon/maafw/epiccoach" \
-         "$HOST/app/src/test/java/com/aliothmoon/maafw/epiccoach"
+         "$HOST/app/src/test/java/com/aliothmoon/maafw/epiccoach" \
+         "$HOST/app/src/main/res/values/eab_gear_strings.xml" \
+         "$HOST/app/src/main/java/com/aliothmoon/maafw/gearopt" \
+         "$HOST/app/src/test/java/com/aliothmoon/maafw/gearopt"
 }
 trap restore_host EXIT
 

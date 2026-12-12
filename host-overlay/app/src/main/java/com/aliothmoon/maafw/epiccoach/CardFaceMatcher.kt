@@ -181,9 +181,13 @@ data class CardFaceMatch(
     val score: Float,
     /** How well the second best fits. */
     val runnerUp: Float,
-    /** Whether [score] and its lead over [runnerUp] are enough to fill a slot by this match alone. */
+    /**
+     * Whether [score] and its lead over [runnerUp] are enough for the hero to be entered as the matcher's own rather
+     * than as a guess (design §15): from [CardFaceMatcher.MIN_SCORE] with a lead of [CardFaceMatcher.MIN_MARGIN], or
+     * from [CardFaceMatcher.MIN_SCORE_ALONE] with a lead of [CardFaceMatcher.MIN_MARGIN_ALONE].
+     */
     val confident: Boolean,
-    /** The best arts in order with their scores, for the picker to offer. */
+    /** The best arts in order with their scores: for the picker to offer, and for the first one the catalog has to be entered. */
     val candidates: List<Pair<String, Float>>,
 )
 
@@ -227,6 +231,12 @@ interface CardFaceMatching {
  * wrong art scored 1.59. So a slot is filled from a score of [minScore] with a lead of [minMargin]: nothing wrong was
  * ever filled there; the cards below are left to the user with the best arts offered.
  *
+ * Where the art sits on the card is not one thing (design §14). On the enemy cards of a capture of a real draft the
+ * art's outer edge lay 0.07 to 0.22 card heights past the edge the reader gives the slot, where the ally cards of the
+ * same capture had theirs at that edge: [OUTER_EDGES] reaches to 0.228 for them. And a right art that stands alone —
+ * the next one far behind — is taken from [minScoreAlone] with a lead of [minMarginAlone]: on that capture the right
+ * arts scored 1.10 to 1.74 and the best wrong ones at most 1.43, each a twentieth ahead of its own runner-up.
+ *
  * The art's blurs are taken inside its opaque pixels only: a blur that ran past the outline would make every outline
  * look alike, and scored the first matcher no better than colour alone (design §10).
  *
@@ -238,6 +248,10 @@ interface CardFaceMatching {
 class CardFaceMatcher(
     private val minScore: Float = MIN_SCORE,
     private val minMargin: Float = MIN_MARGIN,
+    private val minScoreAlone: Float = MIN_SCORE_ALONE,
+    private val minMarginAlone: Float = MIN_MARGIN_ALONE,
+    /** Whether the best arts are tried once more over a finer grid around where each fitted best (stage 3). */
+    private val refine: Boolean = true,
 ) : CardFaceMatching {
 
     private class Art(val code: String, val width: Int, val height: Int, val argb: IntArray)
@@ -291,13 +305,25 @@ class CardFaceMatcher(
         }
         if (finals.isEmpty()) return null
         finals.sortByDescending { it.score }
+        if (refine) {
+            // Where each art fitted best is kept by its code while the coarse grid is gone over
+            for (slot in 0 until min(REFINED_ARTS, finals.size)) {
+                val candidate = finals[slot]
+                val art = snapshot[candidate.index]
+                val at = fitted[art.code] ?: continue
+                val finer = finerScore(view, art, at)
+                if (finer != null && finer > candidate.score) finals[slot] = Scored(finer, candidate.index)
+            }
+            finals.sortByDescending { it.score }
+        }
         val best = finals[0]
         val runnerUp = finals.getOrNull(1)?.score ?: 0f
         return CardFaceMatch(
             code = snapshot[best.index].code,
             score = best.score,
             runnerUp = runnerUp,
-            confident = best.score >= minScore && best.score - runnerUp >= minMargin,
+            confident = (best.score >= minScore && best.score - runnerUp >= minMargin) ||
+                (best.score >= minScoreAlone && best.score - runnerUp >= minMarginAlone),
             candidates = finals.take(CANDIDATES).map { snapshot[it.index].code to it.score },
         )
     }
@@ -661,6 +687,9 @@ class CardFaceMatcher(
         return if (best == Float.NEGATIVE_INFINITY) null else best
     }
 
+    /** Art code -> (scale, outer edge, bottom) the art fitted best at on the coarse grid; of the card matched last. */
+    private val fitted = HashMap<String, FloatArray>()
+
     /**
      * Stage 2: the art at half the zone's resolution over the whole framing grid — colour at every placement, the two
      * bands where colour fits best. The score is the sum of the bands' correlations.
@@ -672,7 +701,12 @@ class CardFaceMatcher(
         val colours = FloatArray(placements)
         val lefts = IntArray(placements)
         val tops = IntArray(placements)
+        val edges = FloatArray(placements)
+        val bottoms = FloatArray(placements)
         var best = Float.NEGATIVE_INFINITY
+        var bestScale = 0f
+        var bestEdge = 0f
+        var bestBottom = 0f
         for (scale in SCALES) {
             val width = max(1, (art.width * scale * nominal).roundToInt())
             val height = max(1, (art.height * scale * nominal).roundToInt())
@@ -696,6 +730,8 @@ class CardFaceMatcher(
                             colours[i] = colours[i + 1]
                             lefts[i] = lefts[i + 1]
                             tops[i] = tops[i + 1]
+                            edges[i] = edges[i + 1]
+                            bottoms[i] = bottoms[i + 1]
                         }
                         kept = REFINE - 1
                     }
@@ -704,17 +740,63 @@ class CardFaceMatcher(
                         colours[at] = colours[at - 1]
                         lefts[at] = lefts[at - 1]
                         tops[at] = tops[at - 1]
+                        edges[at] = edges[at - 1]
+                        bottoms[at] = bottoms[at - 1]
                         at--
                     }
                     colours[at] = colour
                     lefts[at] = x0
                     tops[at] = y0
+                    edges[at] = edge
+                    bottoms[at] = bottom
                 }
             }
             for (k in 0 until kept) {
                 val bands = correlate(image, fine, lefts[k], tops[k], 3, 6) ?: continue
                 val score = 2f * bands
-                if (score > best) best = score
+                if (score > best) {
+                    best = score
+                    bestScale = scale
+                    bestEdge = edges[k]
+                    bestBottom = bottoms[k]
+                }
+            }
+        }
+        if (best == Float.NEGATIVE_INFINITY) return null
+        fitted[art.code] = floatArrayOf(bestScale, bestEdge, bestBottom)
+        return best
+    }
+
+    /**
+     * Stage 3: [art] once more around [at] = (scale, outer edge, bottom), where it fitted best on the coarse grid —
+     * over [FINE_SCALES] scales either side a hundredth of the art's height apart, and at every edge and bottom
+     * [FINE_SHIFTS] steps of [FINE_SHIFT_STEP] either side — the bands at every placement, nothing picked by colour
+     * first. The coarse grid's steps are a fortieth to a fiftieth of the art's height and two pixels of the zone, and
+     * the score falls by a third a step away from where the art really sits (design §14).
+     */
+    private fun finerScore(view: View, art: Art, at: FloatArray): Float? {
+        val image = view.half
+        val nominal = view.zone.cardHeight / CardFaceZone.ART_HEIGHT / 2f
+        var best = Float.NEGATIVE_INFINITY
+        for (ds in -FINE_SCALES..FINE_SCALES) {
+            val scale = at[0] + ds * FINE_SCALE_STEP
+            val width = max(1, (art.width * scale * nominal).roundToInt())
+            val height = max(1, (art.height * scale * nominal).roundToInt())
+            scale(art, width, height, fine)
+            outlineMask(fine, erode = true)
+            var opaque = 0
+            for (i in 0 until fine.n) opaque += if (fine.mask[i] != 0f) 1 else 0
+            if (opaque < MIN_COVER * image.n) continue
+            artBands(fine)
+            for (db in -FINE_SHIFTS..FINE_SHIFTS) {
+                for (de in -FINE_SHIFTS..FINE_SHIFTS) {
+                    val edge = at[1] + de * FINE_SHIFT_STEP
+                    val bottom = at[2] + db * FINE_SHIFT_STEP
+                    val x0 = ((view.zone.cardOuterX + edge * view.zone.cardHeight) / 2f).roundToInt() - width
+                    val y0 = ((view.zone.cardBottom + bottom * view.zone.cardHeight) / 2f).roundToInt() - height
+                    val bands = correlate(image, fine, x0, y0, 3, 6) ?: continue
+                    if (2f * bands > best) best = 2f * bands
+                }
             }
         }
         return if (best == Float.NEGATIVE_INFINITY) null else best
@@ -785,10 +867,21 @@ class CardFaceMatcher(
 
         const val MIN_SCORE = 1.65f
         const val MIN_MARGIN = 0.25f
+
+        /** The same for a right art that stands alone, the next one far behind: taken from this score with this lead. */
+        const val MIN_SCORE_ALONE = 1.50f
+        const val MIN_MARGIN_ALONE = 0.40f
         const val COARSE_WIDTH = 16
         const val COARSE_HEIGHT = 9
         const val KEEP_STAGE_A = 48
         const val REFINE = 12
+
+        /** Stage 3: the best arts tried over the finer grid, and that grid's reach. */
+        const val REFINED_ARTS = 4
+        const val FINE_SCALES = 2
+        const val FINE_SCALE_STEP = 0.01f
+        const val FINE_SHIFTS = 3
+        const val FINE_SHIFT_STEP = 0.012f
         const val CANDIDATES = 3
         const val MIN_COVER = 0.4f
         const val OPAQUE = 0.98f
@@ -796,7 +889,14 @@ class CardFaceMatcher(
         /** More pixels than this is not a face art (they are 89 px tall and a few hundred wide), whatever decoded to it. */
         private const val MAX_ART_PIXELS = 1_048_576L
         val SCALES = floatArrayOf(0.88f, 0.92f, 0.96f, 1f, 1.04f, 1.08f)
-        val OUTER_EDGES = floatArrayOf(-0.024f, 0.012f, 0.048f, 0.084f, 0.12f, 0.156f)
+
+        /**
+         * Where the art's outer edge lies, in card heights from the outer edge the zone was cut by: inside it
+         * (negative) or past it. Past it by a fifth lies the art of enemy cards whose outer edge is the empty slot's,
+         * as the reader gives it: on a capture of a real draft 0.19 to 0.22, where the ally cards had theirs at the
+         * card's own edge (design §14).
+         */
+        val OUTER_EDGES = floatArrayOf(-0.024f, 0.012f, 0.048f, 0.084f, 0.12f, 0.156f, 0.192f, 0.228f)
         val BOTTOMS = floatArrayOf(-0.024f, 0f, 0.036f, 0.072f, 0.108f, 0.144f)
         private val BANDS = arrayOf(Band(3, 1, 4), Band(6, 2, 8))
     }

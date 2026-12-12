@@ -1,4 +1,5 @@
-"""The real MaaFramework engine on a scripted CustomController, plus shop- and penguin-frame helpers."""
+"""The real MaaFramework engine on a scripted CustomController, plus shop- and penguin-frame helpers (the event's
+world is in test_event.py: it replays EAB's real minigame screens)."""
 import sys
 import time
 from pathlib import Path
@@ -103,6 +104,7 @@ class FakeDevice(CustomController):
         self.frame = frame
         self.shop = None
         self.penguin = None
+        self.event = None
         self.inputs = []
         self.timeline = []  # (monotonic seconds, event)
         self.captures = 0
@@ -126,7 +128,7 @@ class FakeDevice(CustomController):
         if self.fail_captures:
             self.fail_captures -= 1
             raise RuntimeError('simulated capture failure')
-        world = self.penguin or self.shop
+        world = self.penguin or self.shop or self.event
         return world.render() if world else self.frame.copy()
 
     def click(self, x, y): return self._input(('click', x, y))
@@ -144,7 +146,7 @@ class FakeDevice(CustomController):
         self.timeline.append((time.monotonic(), event))
         if self.on_input:
             self.on_input(event)
-        for world in (self.shop, self.penguin):
+        for world in (self.shop, self.penguin, self.event):
             if world:
                 world.on_input(event)
         return True

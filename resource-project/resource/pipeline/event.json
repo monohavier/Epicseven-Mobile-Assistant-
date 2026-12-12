@@ -1,0 +1,52 @@
+{
+  "EventPrepare": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "GamePrepare",
+    "next": [
+      "EventLaunch"
+    ]
+  },
+  "EventLaunch": {
+    "recognition": "DirectHit",
+    "action": "StartApp",
+    "package": "com.stove.epic7.google",
+    "post_delay": 2000,
+    "next": [
+      "EventBegin"
+    ]
+  },
+  "EventBegin": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "EventSlice",
+    "pre_delay": 0,
+    "post_delay": 0,
+    "rate_limit": 0,
+    "timeout": -1,
+    "next": [
+      "EventBegin"
+    ]
+  },
+  "EventOptAutoFever": {
+    "recognition": "DirectHit",
+    "action": "DoNothing",
+    "attach": {
+      "auto_fever": true
+    }
+  },
+  "EventOptAutoUpgrade": {
+    "recognition": "DirectHit",
+    "action": "DoNothing",
+    "attach": {
+      "auto_upgrade": true
+    }
+  },
+  "EventOptAutoChallenge": {
+    "recognition": "DirectHit",
+    "action": "DoNothing",
+    "attach": {
+      "auto_challenge": true
+    }
+  }
+}

@@ -1,6 +1,6 @@
-"""CustomAction entry: each call runs one bounded slice of a script's session: the secret shop, the penguin nest, and
-the exploration (recruitment and nodes as one session). The two that read their way into the game and the shop
-(maa/entry.py) are exported here as well: this is where the agent registers its actions from."""
+"""CustomAction entry: each call runs one bounded slice of a script's session: the secret shop, the penguin nest, the
+exploration (recruitment and nodes as one session) and the minigame event. The two that read their way into the game
+and the shop (maa/entry.py) are exported here as well: this is where the agent registers its actions from."""
 import json
 import logging
 import os
@@ -15,11 +15,14 @@ from ..machine import RunState
 from ..report import failure
 from ..penguin.runner import PenguinRunner
 from ..penguin.settings import PenguinSettings
+from ..event.settings import EventSettings
+from ..event.runner import EventRunner
 from ..exploration.settings import ExplorationSettings
 from ..exploration.runner import ExplorationRunner
 from ..settings import ShopSettings
 from ..shop.runner import SecretShopRunner
 from .device import MaaDevice, RealClock
+from .event_perception import EventScreenReader
 from .entry import EnterLobby, ShopNavigate  # noqa: F401 - registered with the slices
 from .perception import MaaShopPerception
 from .ocr import MaaOcr
@@ -53,6 +56,25 @@ EXPLORATION_NODES = {
     'ExplorationOptFallback': 'fallback',
     'ExplorationOptBuyInvestment': 'buy_investment',
 }
+
+
+# The event's three switches write to a node of their own; its three numbers go to the entry node.
+EVENT_NODES = {
+    'EventOptAutoFever': 'auto_fever',
+    'EventOptAutoUpgrade': 'auto_upgrade',
+    'EventOptAutoChallenge': 'auto_challenge',
+}
+
+
+def load_event_settings(context, param: str) -> EventSettings:
+    """이벤트(아르티나 키우기): 수치 옵션은 진입 노드의 custom_action_param, 스위치 옵션은 각자 노드의 attach 에 들어 있다.
+    어떤 옵션도 오지 않으면 EAB GUI 의 기본값이다. 선택지가 아닌 값은 시작 전에 거절한다(ValueError)."""
+    data = entry_param(param)
+    for node, field in EVENT_NODES.items():
+        node_param = (context.get_node_data(node) or {}).get('attach') or {}
+        if field in node_param:
+            data[field] = node_param[field]
+    return EventSettings.from_param(data)
 
 
 def load_exploration_settings(context, param: str) -> ExplorationSettings:
@@ -220,6 +242,23 @@ class ExplorationSlice(ScriptSlice):
                     '같은 화면을 다시 읽을 때는 이벤트 마커를 나중에 봅니다.')
         if matcher is None:
             logger.info('차원탐사: 이 기기에서는 MaaFramework의 매처를 쓰지 않아 지도 찾기는 화면 전체에서 찾습니다.')
+
+
+class EventSlice(ScriptSlice):
+    """이벤트(아르티나 키우기) 한 세션, EAB 의 이벤트 봇을 조각마다 최대 240초씩(event/runner.py). 사용자가 미니게임의
+    메인 화면을 열어 둔 곳에서 시작한다: 차원탐사처럼 들어가는 길은 누르지 않는다(EAB 도 그렇다)."""
+
+    script = '이벤트'
+
+    def _start(self, context, argv):
+        settings = load_event_settings(context, argv.custom_action_param)
+        self._device = MaaDevice(context.tasker.controller, lambda: context.tasker.stopping)
+        self._perception = EventScreenReader()
+        self._runner = EventRunner(settings, self._device, self._perception, self._journal(), RealClock())
+        logger.info('이벤트: 가방 확인 주기 %s분, 피버 %s, 업그레이드 %s(재시도 판매 %d회), 도전하기 %s(재시도 업그레이드 %d사이클)',
+                    settings.bag_check_minutes, '켬' if settings.auto_fever else '끔', '켬' if settings.auto_upgrade else '끔',
+                    settings.upgrade_retry_sells, '켬' if settings.auto_challenge else '끔', settings.challenge_retry_upgrades)
+        logger.info('이벤트: 미니게임(아르티나 키우기) 메인 화면이 아니면 아무것도 누르지 않고 끝납니다.')
 
 
 class PenguinSlice(ScriptSlice):

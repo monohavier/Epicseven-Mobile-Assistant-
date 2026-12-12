@@ -1,0 +1,828 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index ae8f045..be6d101 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -91,6 +91,16 @@
+             android:process=":restart"
+             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+ 
++        <!-- 键盘交接：一块看不见的屏，在虚拟屏上待一瞬间就走（KeyboardHandoverActivity）。只有 shell（特权进程的身份）拉得起它 -->
++        <activity
++            android:name=".remote.internal.KeyboardHandoverActivity"
++            android:exported="true"
++            android:excludeFromRecents="true"
++            android:noHistory="true"
++            android:taskAffinity=""
++            android:theme="@android:style/Theme.Translucent.NoTitleBar"
++            android:permission="android.permission.INTERNAL_SYSTEM_WINDOW" />
++
+         <!-- API 32- 的 per-app locale 由 appcompat 持久化并在 Activity 附着前回放（33+ 走系统） -->
+         <service
+             android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+diff --git a/app/src/main/aidl/com/aliothmoon/maafw/RemoteService.aidl b/app/src/main/aidl/com/aliothmoon/maafw/RemoteService.aidl
+index ccdc7cf..f1d2eca 100644
+--- a/app/src/main/aidl/com/aliothmoon/maafw/RemoteService.aidl
++++ b/app/src/main/aidl/com/aliothmoon/maafw/RemoteService.aidl
+@@ -179,6 +179,20 @@ interface RemoteService {
+     /** 当前帧编码成 JPEG 直接回传（长边缩到 1280）；无帧或失败返回 null。完成推送附图用 */
+     byte[] captureFrameJpeg(int quality) = 93;
+ 
++    /**
++     * 虚拟屏的输入法策略，取值同 WindowManager.DISPLAY_IME_POLICY_*：0 本屏、1 主屏、2 藏（默认）。
++     * 没建屏也先记下，建屏时照它设：输入法只认最上层焦点所在屏上的窗口，所以不是“藏”时建出来的屏拿得到最上层焦点
++     * （Android 14 起）。已经开着的屏拿不到，就得重开一块，屏上的应用重新开始。
++     * 返回 false：系统没收下（Android 12 以下藏不了，屏不受信）
++     */
++    boolean setVirtualDisplayImePolicy(int policy) = 94;
++
++    /** 本应用在主屏上的窗口拿到了焦点：它向输入法报到，输入法归了主屏，虚拟屏上的应用下次要键盘之前得交接回来 */
++    oneway void noteHostWindowFocus() = 95;
++
++    /** 键盘开着时，全屏预览一开就把输入法交给虚拟屏上的应用（VirtualDisplayManager.prepareKeyboardHandOver） */
++    oneway void prepareKeyboardHandOver() = 96;
++
+     /** 后台虚拟屏上的目标游戏帧率；未监控返回 -1 */
+     float getGameFps() = 76;
+     /** app 每轮开始前注册；InputText 里按键打不出来的文本经它交给无障碍写入 */
+diff --git a/app/src/main/java/com/aliothmoon/maafw/MainActivity.kt b/app/src/main/java/com/aliothmoon/maafw/MainActivity.kt
+index 52a0a1e..077a168 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/MainActivity.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/MainActivity.kt
+@@ -1,6 +1,7 @@
+ package com.aliothmoon.maafw
+ 
+ import com.aliothmoon.maafw.i18n.AppLocales
++import com.aliothmoon.maafw.privileged.RemoteServiceManager
+ import com.aliothmoon.maafw.settings.search.SettingSearchNavigator
+ import com.aliothmoon.maafw.ui.settings.search.ProvideSettingSearch
+ import android.content.res.Configuration
+@@ -63,6 +64,12 @@ class MainActivity : AppCompatActivity(), PipHost {
+         PipController.enterNow(this, request)
+     }
+ 
++    override fun onWindowFocusChanged(hasFocus: Boolean) {
++        super.onWindowFocusChanged(hasFocus)
++        // 本应用的窗口一拿到焦点，输入法就归主屏了：告诉特权进程，虚拟屏上的应用下次要键盘之前得交接回来
++        if (hasFocus) RemoteServiceManager.serviceOrNull()?.noteHostWindowFocus()
++    }
++
+     override fun onPictureInPictureModeChanged(
+         isInPictureInPictureMode: Boolean,
+         newConfig: Configuration,
+diff --git a/app/src/main/java/com/aliothmoon/maafw/bridge/InputControlUtils.java b/app/src/main/java/com/aliothmoon/maafw/bridge/InputControlUtils.java
+index 5d270fb..d099229 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/bridge/InputControlUtils.java
++++ b/app/src/main/java/com/aliothmoon/maafw/bridge/InputControlUtils.java
+@@ -1,5 +1,6 @@
+ package com.aliothmoon.maafw.bridge;
+ 
++import android.os.Build;
+ import android.os.RemoteException;
+ import android.os.SystemClock;
+ import android.view.InputDevice;
+@@ -15,6 +16,7 @@ import com.aliothmoon.maafw.third.wrappers.ServiceManager;
+ 
+ import java.util.ArrayList;
+ import java.util.Collections;
++import java.lang.reflect.Method;
+ import java.util.List;
+ import java.util.Locale;
+ import java.util.concurrent.atomic.AtomicInteger;
+@@ -43,6 +45,13 @@ public final class InputControlUtils {
+ 
+     private static InputManager manager;
+     private static volatile ITouchEventCallback touchCallback;
++
++    /**
++     * 注入的触摸让不让最上层焦点换人。拿得到最上层焦点的虚拟屏在键盘关着时设 false：系统本来是点到谁，谁的屏就到最前
++     * （MotionEvent.FLAG_NO_FOCUS_CHANGE = 0x40，隐藏常量；注入者可信时生效）
++     */
++    private static volatile boolean focusChangeAllowed = true;
++    private static Method setFlagsMethod;
+     /**
+      * 在场手指；只整体换引用，注入失败时保持与系统侧一致
+      */
+@@ -62,6 +71,11 @@ public final class InputControlUtils {
+             POINTER_PROPERTIES[i] = props;
+             POINTER_COORDS[i] = new MotionEvent.PointerCoords();
+         }
++        try {
++            setFlagsMethod = InputEvent.class.getMethod("setFlags", int.class);
++        } catch (NoSuchMethodException e) {
++            Ln.e("InputEvent.setFlags is not reachable", e);
++        }
+     }
+     private InputControlUtils() {
+     }
+@@ -110,6 +124,15 @@ public final class InputControlUtils {
+                         TouchResult.FAILED);
+                 return TouchResult.FAILED;
+             }
++            if (!focusChangeAllowed && displayId != 0
++                    && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && setFlagsMethod != null) {
++                // 点到没焦点的窗口也不把它的屏挪到最前
++                try {
++                    setFlagsMethod.invoke(event, event.getFlags() | 0x40);
++                } catch (ReflectiveOperationException e) {
++                    Ln.e("Could not keep the top focus on a touch", e);
++                }
++            }
+             notifyTouchCallback(event, reportIndex);
+             long start = SystemClock.elapsedRealtimeNanos();
+             if (getManager().injectInputEvent(event, mode)) {
+@@ -128,6 +151,11 @@ public final class InputControlUtils {
+         touchCallback = callback;
+     }
+ 
++    /** 见 {@link #focusChangeAllowed}；由 VirtualDisplayManager 按虚拟屏现在的用处设 */
++    public static void setFocusChangeAllowed(boolean allowed) {
++        focusChangeAllowed = allowed;
++    }
++
+     /** 必须与 {@link #endSensitiveInput()} 成对，放在 try/finally 里 */
+     public static void beginSensitiveInput() {
+         SENSITIVE_DEPTH.incrementAndGet();
+diff --git a/app/src/main/java/com/aliothmoon/maafw/remote/RemoteServiceImpl.kt b/app/src/main/java/com/aliothmoon/maafw/remote/RemoteServiceImpl.kt
+index 4ea90df..41f24c7 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/remote/RemoteServiceImpl.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/remote/RemoteServiceImpl.kt
+@@ -294,6 +294,18 @@ class RemoteServiceImpl : RemoteService.Stub() {
+         syncUserActivityKeepAlive()
+     }
+ 
++    override fun setVirtualDisplayImePolicy(policy: Int): Boolean = synchronized(DisplayLifecycle.lock) {
++        VirtualDisplayManager.setImePolicy(policy)
++    }
++
++    override fun noteHostWindowFocus() {
++        VirtualDisplayManager.noteHostWindowFocus()
++    }
++
++    override fun prepareKeyboardHandOver() {
++        VirtualDisplayManager.prepareKeyboardHandOver()
++    }
++
+     override fun startVirtualDisplay(): Int = synchronized(DisplayLifecycle.lock) {
+         when (virtualDisplayMode.get()) {
+             DisplayMode.PRIMARY -> PrimaryDisplayManager.start()
+@@ -421,7 +433,11 @@ class RemoteServiceImpl : RemoteService.Stub() {
+     // ── 预览上的手动操作；主屏模式下不接管输入 ──
+ 
+     override fun touchDown(x: Int, y: Int, contact: Int) =
+-        withVirtualDisplay { InputControlUtils.down(x, y, contact, it) }
++        withVirtualDisplay {
++            // 键盘开着：这块屏先回到最上层焦点，应用接着要的键盘才弹得出来
++            VirtualDisplayManager.focusBeforeTouch(it)
++            InputControlUtils.down(x, y, contact, it)
++        }
+ 
+     override fun touchMove(x: Int, y: Int, contact: Int) =
+         withVirtualDisplay { InputControlUtils.move(x, y, contact, it) }
+diff --git a/app/src/main/java/com/aliothmoon/maafw/remote/internal/ActivityUtils.kt b/app/src/main/java/com/aliothmoon/maafw/remote/internal/ActivityUtils.kt
+index 26259b8..eb467bb 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/remote/internal/ActivityUtils.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/remote/internal/ActivityUtils.kt
+@@ -9,6 +9,7 @@ import android.os.Build
+ import android.os.IBinder
+ import android.os.SystemClock
+ import android.view.Display
++import com.aliothmoon.maafw.BuildConfig
+ import com.aliothmoon.maafw.constant.AndroidVersions
+ import com.aliothmoon.maafw.third.FakeContext
+ import com.aliothmoon.maafw.third.Ln
+@@ -30,6 +31,15 @@ object ActivityUtils {
+     // 拉回操作后等系统完成 reparent 的时间
+     private const val REPIN_SETTLE_MS = 1_000L
+ 
++    // 手指按在本应用的全屏预览上，系统把主屏挪回最上层焦点：这比按下晚几毫秒到
++    private const val TOP_FOCUS_FLIP_WAIT_MS = 60L
++    private const val TOP_FOCUS_FLIP_POLL_MS = 4L
++
++    // 交接用的那块屏走了以后，应用的窗口才收到拿到焦点的消息、才向输入法报到
++    private const val HAND_OVER_TIMEOUT_MS = 2_000L
++    private const val HAND_OVER_POLL_MS = 20L
++    private const val HAND_OVER_SETTLE_MS = 120L
++
+     @Volatile
+     var forceFullscreenOnVirtualDisplay: Boolean = false
+ 
+@@ -41,6 +51,88 @@ object ActivityUtils {
+         }.onFailure { Ln.w("setLaunchWindowingMode: reflection failed", it) }.getOrNull()
+     }
+ 
++    private val focusedRootTaskInfoMethod by lazy {
++        activityTaskManager?.javaClass?.getMethod("getFocusedRootTaskInfo")
++    }
++
++    /** 最上层焦点在哪块屏；读不出时 null */
++    private fun topFocusedDisplay(): Int? {
++        val atm = activityTaskManager ?: return null
++        return runCatching {
++            val info = focusedRootTaskInfoMethod?.invoke(atm) ?: return@runCatching null
++            // RootTaskInfo 是 TaskInfo 的子类；displayId 是隐藏字段
++            taskInfoField("displayId")?.getInt(info)
++        }.getOrNull()
++    }
++
++    /** 那块屏上最前面的任务的应用（那块屏上没有任务时 null；API 29 起才读得出任务在哪块屏） */
++    private fun topPackageOn(displayId: Int): String? {
++        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
++        return runCatching {
++            @Suppress("DEPRECATION")
++            FakeContext.get().getSystemService(ActivityManager::class.java)
++                ?.getRunningTasks(100)
++                ?.firstOrNull { getTaskDisplayId(it) == displayId }
++                ?.topActivity
++                ?.packageName
++        }.getOrNull()
++    }
++
++    /**
++     * 让拿得到最上层焦点的虚拟屏 [displayId] 回到最上层焦点，再去点它上面的应用：应用要键盘时，输入法只认最上层焦点
++     * 所在屏上的窗口。
++     * 手指按在本应用的全屏预览上，点到的是主屏的窗口：系统点到谁、谁的屏就到最前，虚拟屏掉了下来，消息晚几毫秒才到。
++     * 所以先等它掉（没掉就是这一下没碰它），再把那块屏上最前面的应用拉到前台一次（已经跑着的只收到 onNewIntent，
++     * 不重新开始）。setFocusedTask／focusTopTask 不顶用：任务已是那块屏的最前时它什么都不挪。
++     */
++    @JvmStatic
++    fun focusDisplay(displayId: Int): Boolean {
++        if (displayId == Display.DEFAULT_DISPLAY) return false
++        val deadline = SystemClock.uptimeMillis() + TOP_FOCUS_FLIP_WAIT_MS
++        while (topFocusedDisplay() == displayId && SystemClock.uptimeMillis() < deadline) {
++            SystemClock.sleep(TOP_FOCUS_FLIP_POLL_MS)
++        }
++        if (topFocusedDisplay() == displayId) return true
++        val packageName = topPackageOn(displayId) ?: return false
++        return startApp(packageName, displayId, forceStop = false)
++    }
++
++    /**
++     * 把输入法交给 [displayId] 上的应用。输入法的“当前客户端”归最后报上来的应用：主屏上本应用的窗口一拿到焦点就报，
++     * 虚拟屏上的应用只在输入框刚拿到焦点、或自己的窗口收到拿到焦点的消息时才报。
++     * 所以让一块看不见的屏（[KeyboardHandoverActivity]）在那块屏上待一瞬间：它来了、走了，应用的窗口就收到一次
++     * 那样的消息。它待着的时候那块屏上最前面的任务就是本应用的，照这个等它来、等它走。返回输入法是否归了它。
++     */
++    @JvmStatic
++    fun handOverKeyboard(displayId: Int): Boolean {
++        if (displayId == Display.DEFAULT_DISPLAY) return false
++        val intent = Intent(Intent.ACTION_MAIN)
++            .setComponent(ComponentName(BuildConfig.APPLICATION_ID, KeyboardHandoverActivity::class.java.name))
++            .addFlags(
++                Intent.FLAG_ACTIVITY_NEW_TASK or
++                    Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or
++                    Intent.FLAG_ACTIVITY_NO_ANIMATION
++            )
++        if (!startActivity(intent, displayId)) return false
++        val deadline = SystemClock.uptimeMillis() + HAND_OVER_TIMEOUT_MS
++        var came = false
++        while (SystemClock.uptimeMillis() < deadline) {
++            val top = (probeDisplay(displayId) as? DisplayOccupancy.Occupied)?.topPackage
++            if (!came) {
++                if (top == BuildConfig.APPLICATION_ID) came = true
++            } else if (top != BuildConfig.APPLICATION_ID) {
++                break
++            }
++            SystemClock.sleep(HAND_OVER_POLL_MS)
++        }
++        if (!came) {
++            Ln.w("handOverKeyboard: the screen that hands the keyboard over did not come to display $displayId")
++            return false
++        }
++        SystemClock.sleep(HAND_OVER_SETTLE_MS)
++        return true
++    }
++
+     /**
+      * 以 shell 身份启动指定 Intent 的 Activity，绕过 BAL 限制。
+      * [forceFullscreen] 为 true 时无视用户设置强制 FULLSCREEN 窗口模式（用于漂移拉回重试）。
+diff --git a/app/src/main/java/com/aliothmoon/maafw/remote/internal/KeyboardHandoverActivity.kt b/app/src/main/java/com/aliothmoon/maafw/remote/internal/KeyboardHandoverActivity.kt
+new file mode 100644
+index 0000000..9605d91
+--- /dev/null
++++ b/app/src/main/java/com/aliothmoon/maafw/remote/internal/KeyboardHandoverActivity.kt
+@@ -0,0 +1,43 @@
++package com.aliothmoon.maafw.remote.internal
++
++import android.app.Activity
++import android.os.Bundle
++import android.os.Handler
++import android.os.Looper
++import android.view.WindowManager
++import com.aliothmoon.maafw.third.Ln
++
++/**
++ * 一块看不见的屏，拿到窗口焦点就走：在那块虚拟屏上待一瞬间，把那块屏的焦点接过来再还回去
++ * （见 [ActivityUtils.handOverKeyboard]）。
++ *
++ * 全透明、不接触摸，底下的应用照常跑；走的时候它的窗口收到一次拿到焦点的消息，向输入法报到
++ */
++class KeyboardHandoverActivity : Activity() {
++    private val handler = Handler(Looper.getMainLooper())
++    private val leave = Runnable { leave() }
++
++    override fun onCreate(state: Bundle?) {
++        super.onCreate(state)
++        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
++        // 没拿到焦点也得走，不能一直占着那块屏的焦点
++        handler.postDelayed(leave, LEAVE_ANYWAY_MS)
++    }
++
++    override fun onWindowFocusChanged(hasFocus: Boolean) {
++        super.onWindowFocusChanged(hasFocus)
++        if (hasFocus) leave()
++    }
++
++    private fun leave() {
++        handler.removeCallbacks(leave)
++        if (!isFinishing) {
++            Ln.i("Keyboard hand-over screen left")
++            finish()
++        }
++    }
++
++    private companion object {
++        const val LEAVE_ANYWAY_MS = 1_500L
++    }
++}
+diff --git a/app/src/main/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManager.kt b/app/src/main/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManager.kt
+index 8476658..73034cf 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManager.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManager.kt
+@@ -4,6 +4,7 @@ import android.hardware.display.DisplayManager
+ import android.hardware.display.VirtualDisplay
+ import android.os.Build
+ import android.view.Surface
++import com.aliothmoon.maafw.bridge.InputControlUtils
+ import com.aliothmoon.maafw.bridge.NativeBridgeLib
+ import com.aliothmoon.maafw.constant.AndroidVersions
+ import com.aliothmoon.maafw.constant.DefaultDisplayConfig
+@@ -11,8 +12,10 @@ import com.aliothmoon.maafw.constant.DefaultDisplayConfig.VD_NAME
+ import com.aliothmoon.maafw.third.Ln
+ import com.aliothmoon.maafw.third.wrappers.ServiceManager
+ import com.aliothmoon.maafw.third.wrappers.WindowManager
++import java.util.concurrent.atomic.AtomicBoolean
+ import java.util.concurrent.atomic.AtomicInteger
+ import java.util.concurrent.atomic.AtomicReference
++import kotlin.concurrent.thread
+ 
+ 
+ object VirtualDisplayManager {
+@@ -38,6 +41,9 @@ object VirtualDisplayManager {
+     private const val VD_SYSTEM_DECORATIONS = false
+     private const val VD_DESTROY_CONTENT = true
+ 
++    /** 建屏时输入法默认藏起来：脚本不会去关输入框，弹到主屏的键盘就没人收 */
++    private const val VD_IME_POLICY = WindowManager.DISPLAY_IME_POLICY_HIDE
++
+     const val DISPLAY_NONE = -1
+     const val FLAG_TIER_NONE = -1
+ 
+@@ -51,6 +57,20 @@ object VirtualDisplayManager {
+     private val config = AtomicReference(DisplayConfig())
+     private val displayId = AtomicInteger(DISPLAY_NONE)
+     private val flagTier = AtomicInteger(FLAG_TIER_NONE)
++
++    /** 虚拟屏该用的输入法策略：没屏时先记着，建屏时照它设 */
++    private val imePolicyChoice = VirtualDisplayImePolicy(VD_IME_POLICY)
++
++    /** 这块屏拿得到最上层焦点：flag 只在建屏时给，之后改不了。输入法只认最上层焦点所在屏上的窗口 */
++    private val takesFocus = AtomicBoolean(false)
++
++    /**
++     * 输入法归这块屏上的应用：[handOverEpoch] 等于 [hostFocusEpoch]。主屏上本应用的窗口一拿到焦点
++     * （[noteHostWindowFocus]）就向输入法报到，输入法归主屏；交接一次（[prepareKeyboardHandOver]）才归回虚拟屏
++     */
++    private val hostFocusEpoch = AtomicInteger(0)
++    private val handOverEpoch = AtomicInteger(-1)
++    private val handOverInFlight = AtomicBoolean(false)
+     private val virtualDisplay = AtomicReference<VirtualDisplay?>()
+     private var forcedDisplaySize = false
+ 
+@@ -67,6 +87,10 @@ object VirtualDisplayManager {
+             return
+         }
+         releaseResources()
++        // 特意收屏之后新起的是脚本的屏：输入法回到默认的藏
++        imePolicyChoice.displayStopped()
++        handOverEpoch.set(-1)
++        syncTouchFocus()
+         Ln.i("VirtualDisplayManager stopped")
+     }
+ 
+@@ -161,24 +185,148 @@ object VirtualDisplayManager {
+         displayId.set(DISPLAY_NONE)
+         flagTier.set(FLAG_TIER_NONE)
+         forcedDisplaySize = false
++        takesFocus.set(false)
++        handOverEpoch.set(-1)
++        syncTouchFocus()
+     }
+ 
+     /** 0 为完整权限，大于 0 是兼容档；没建屏返回 [FLAG_TIER_NONE] */
+     fun getFlagTier(): Int = flagTier.get()
+ 
++    /**
++     * 虚拟屏的输入法策略（[WindowManager] 的 DISPLAY_IME_POLICY_*）：2 藏（默认）、1 主屏、0 本屏。没屏时只记下，
++     * 下次建屏照它设；有屏就现在改。返回系统收下了没有：Android 12 以下藏不了，不受信的屏改不了。
++     *
++     * 要键盘时开着的屏拿不到最上层焦点（Android 14 起建屏时要了 STEAL_TOP_FOCUS_DISABLED），这块屏只能重开
++     * （屏上的应用重新开始）：系统是点到谁、谁的屏就到最前，这个 flag 挡的就是它。重开也拿不到（Android 13
++     * 及以下、兼容档）就返回 false：输入法只认最上层焦点所在屏上的窗口，在它上面开不了
++     */
++    fun setImePolicy(policy: Int): Boolean = synchronized(DisplayLifecycle.lock) {
++        imePolicyChoice.ask(policy)
++        if (needsNewDisplayForKeyboard(
++                displayUp = state.get() == STATE_CAPTURING,
++                takesFocus = takesFocus.get(),
++                keyboardWanted = imePolicyChoice.keyboardWanted(),
++            )
++        ) {
++            Ln.i("VD recreated: the keyboard needs a display that can hold the top focus")
++            releaseResources()
++            startInternal()
++        }
++        syncTouchFocus()
++        val id = displayId.get()
++        if (id == DISPLAY_NONE) return true
++        return keyboardWorksOn(applyImePolicy(id), takesFocus.get(), imePolicyChoice.keyboardWanted())
++    }
++
++    /** 键盘在这块屏上用得上：系统收下了策略，而且这块屏拿得到最上层焦点（不要键盘的屏拿不到也无妨） */
++    internal fun keyboardWorksOn(accepted: Boolean, takesFocus: Boolean, keyboardWanted: Boolean): Boolean =
++        accepted && (takesFocus || !keyboardWanted)
++
++    /** 键盘要用的屏拿不到最上层焦点就重开；往回收（键盘不要了）不重开，屏上的应用接着跑 */
++    internal fun needsNewDisplayForKeyboard(displayUp: Boolean, takesFocus: Boolean, keyboardWanted: Boolean): Boolean =
++        displayUp && keyboardWanted && !takesFocus
++
++    /**
++     * 键盘开着时，点到这块屏之前先让它回到最上层焦点（见 [ActivityUtils.focusDisplay]）：应用要键盘时，
++     * 输入法只认最上层焦点所在屏上的窗口
++     */
++    fun focusBeforeTouch(vdId: Int) {
++        if (state.get() == STATE_CAPTURING && takesFocus.get() && imePolicyChoice.keyboardWanted()) {
++            ActivityUtils.focusDisplay(vdId)
++        }
++    }
++
++    /** 主屏上本应用的窗口拿到了焦点：它向输入法报到，输入法归主屏，这块屏上的应用下次要键盘之前得交接回来 */
++    fun noteHostWindowFocus() {
++        hostFocusEpoch.incrementAndGet()
++    }
++
++    /**
++     * 键盘开着时，全屏预览一开就把输入法交给这块屏上的应用（见 [ActivityUtils.handOverKeyboard]）：趁人还没点。
++     * 已经归它就不做，交接中不重复
++     */
++    fun prepareKeyboardHandOver() {
++        if (!keyboardHandOverNeeded(
++                displayUp = state.get() == STATE_CAPTURING,
++                takesFocus = takesFocus.get(),
++                keyboardWanted = imePolicyChoice.keyboardWanted(),
++                withGame = handOverEpoch.get() == hostFocusEpoch.get(),
++                inFlight = handOverInFlight.get(),
++            )
++        ) return
++        synchronized(handOverInFlight) {
++            if (handOverInFlight.get()) return
++            val id = displayId.get()
++            if (id == DISPLAY_NONE) return
++            handOverInFlight.set(true)
++            val epoch = hostFocusEpoch.get()
++            thread(name = "vd-keyboard-handover", isDaemon = true) {
++                try {
++                    val handed = ActivityUtils.handOverKeyboard(id)
++                    if (handed) handOverEpoch.set(epoch)
++                    Ln.i("Keyboard hand-over to display $id: ${if (handed) "done" else "not completed"}")
++                } finally {
++                    handOverInFlight.set(false)
++                }
++            }
++        }
++    }
++
++    /** 要不要交接：屏开着、拿得到最上层焦点、要键盘，输入法却还没归屏上的应用，也没有一次交接在路上 */
++    internal fun keyboardHandOverNeeded(
++        displayUp: Boolean,
++        takesFocus: Boolean,
++        keyboardWanted: Boolean,
++        withGame: Boolean,
++        inFlight: Boolean,
++    ): Boolean = displayUp && takesFocus && keyboardWanted && !withGame && !inFlight
++
++    /**
++     * 拿得到最上层焦点的屏在键盘关着时也不能抢主屏的焦点（脚本点一下，用户正打字的键盘就收回去）：
++     * 注入的触摸带上“不换焦点”。Android 13 及以下的屏本来就抢，键盘这项功能也不为它开，照旧
++     */
++    private fun syncTouchFocus() {
++        val quiet = Build.VERSION.SDK_INT >= AndroidVersions.API_34_ANDROID_14 &&
++            state.get() == STATE_CAPTURING &&
++            takesFocus.get() &&
++            !imePolicyChoice.keyboardWanted()
++        InputControlUtils.setFocusChangeAllowed(!quiet)
++    }
++
++    /** 建屏时与改策略时都走这里：读回来对得上才算收下，不然屏上的策略没变 */
++    private fun applyImePolicy(vdId: Int): Boolean {
++        val policy = imePolicyChoice.wanted()
++        val askable = Build.VERSION.SDK_INT >= AndroidVersions.API_31_ANDROID_12 ||
++            policy != WindowManager.DISPLAY_IME_POLICY_HIDE
++        if (!askable) return false
++        val wm = ServiceManager.getWindowManager()
++        wm.setDisplayImePolicy(vdId, policy)
++        val now = wm.getDisplayImePolicy(vdId)
++        if (now != policy) {
++            Ln.w("setDisplayImePolicy($policy) failed on display $vdId: it stays $now")
++            return false
++        }
++        Ln.i("VD IME policy=$policy displayId=$vdId")
++        return true
++    }
++
+     private fun createVirtualDisplay(surface: Surface, cfg: DisplayConfig) {
+         val wm = ServiceManager.getWindowManager()
+         val physicalRotation = runCatching { wm.rotation }.getOrDefault(-1)
+         Ln.i("Physical display rotation: $physicalRotation")
+ 
+         val base = baseFlags()
+-        val tiers = flagTiers(Build.VERSION.SDK_INT).map { tier -> tier.fold(base, Int::or) }
++        val tiers = flagTiers(Build.VERSION.SDK_INT, imePolicyChoice.keyboardWanted())
++            .map { tier -> tier.fold(base, Int::or) }
+         val (tier, vd) = createWithFallback(tiers) { flags ->
+             ServiceManager.getDisplayManager()
+                 .createNewVirtualDisplay(VD_NAME, cfg.width, cfg.height, cfg.dpi, surface, flags)
+         }
+         val flags = tiers[tier]
+         flagTier.set(tier)
++        takesFocus.set(flags and VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED == 0)
++        syncTouchFocus()
+         virtualDisplay.set(vd)
+         val vdId = vd.display.displayId
+         displayId.set(vdId)
+@@ -194,10 +342,7 @@ object VirtualDisplayManager {
+         logEffective(vdId, flags, d.flags)
+ 
+         // 不设的话虚拟屏上的输入框一拿焦点，用户的输入法就弹到主屏且收不回去；HIDE 这一档 Android 12 起才有
+-        if (Build.VERSION.SDK_INT >= AndroidVersions.API_31_ANDROID_12) {
+-            runCatching { wm.setDisplayImePolicy(vdId, WindowManager.DISPLAY_IME_POLICY_HIDE) }
+-                .onFailure { e -> Ln.w("setDisplayImePolicy(HIDE) failed: ${e.message}") }
+-        }
++        applyImePolicy(vdId)
+ 
+         if (d.rotation != Surface.ROTATION_0) {
+             // 所有旋转非零的情况都先尝试 freezeRotation
+@@ -261,9 +406,12 @@ object VirtualDisplayManager {
+ 
+     /**
+      * 只在 SecurityException 时降档。末档给 Shell 缺 ADD_TRUSTED_DISPLAY 的 15 QPR2（MuMu 15、redroid 15）：
+-     * 留在 group 0，熄屏锁屏随主屏停，注入会抢主屏焦点
++     * 留在 group 0，熄屏锁屏随主屏停，注入会抢主屏焦点。
++     *
++     * [keyboard]：这块屏上的应用要人来打字。输入法只认最上层焦点所在屏上的窗口，
++     * STEAL_TOP_FOCUS_DISABLED 正是不让这块屏拿最上层焦点，所以要键盘时不要它
+      */
+-    internal fun flagTiers(sdkInt: Int): Array<IntArray> = when {
++    internal fun flagTiers(sdkInt: Int, keyboard: Boolean = false): Array<IntArray> = when {
+         sdkInt >= AndroidVersions.API_34_ANDROID_14 -> arrayOf(
+             intArrayOf(
+                 VIRTUAL_DISPLAY_FLAG_TRUSTED,
+@@ -272,8 +420,7 @@ object VirtualDisplayManager {
+                 VIRTUAL_DISPLAY_FLAG_TOUCH_FEEDBACK_DISABLED,
+                 VIRTUAL_DISPLAY_FLAG_OWN_FOCUS,
+                 VIRTUAL_DISPLAY_FLAG_DEVICE_DISPLAY_GROUP,
+-                VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED,
+-            ),
++            ).let { if (keyboard) it else it + VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED },
+             intArrayOf(VIRTUAL_DISPLAY_FLAG_TOUCH_FEEDBACK_DISABLED),
+         )
+ 
+@@ -302,3 +449,28 @@ object VirtualDisplayManager {
+         throw IllegalArgumentException("no flag tier")
+     }
+ }
++
++/**
++ * 虚拟屏该用的输入法策略：两次建屏之间记着（原地改尺寸失败后重建的屏还是同一方的），特意收屏之后回到默认
++ */
++internal class VirtualDisplayImePolicy(private val default: Int) {
++    private val wanted = AtomicInteger(default)
++
++    fun wanted(): Int = wanted.get()
++
++    /** 这块屏上的应用要键盘：不是藏就行（本屏或主屏） */
++    fun keyboardWanted(): Boolean = wanted.get() != WindowManager.DISPLAY_IME_POLICY_HIDE
++
++    fun ask(policy: Int) {
++        require(isAPolicy(policy)) { "IME policy $policy" }
++        wanted.set(policy)
++    }
++
++    /** 收屏：之后新起的屏用默认策略 */
++    fun displayStopped() = wanted.set(default)
++
++    companion object {
++        fun isAPolicy(policy: Int): Boolean =
++            policy in WindowManager.DISPLAY_IME_POLICY_LOCAL..WindowManager.DISPLAY_IME_POLICY_HIDE
++    }
++}
+diff --git a/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TasksPreviewSection.kt b/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TasksPreviewSection.kt
+index 82bc4a4..4e80bb1 100644
+--- a/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TasksPreviewSection.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/ui/tasks/TasksPreviewSection.kt
+@@ -58,6 +58,7 @@ import androidx.core.view.WindowCompat
+ import androidx.core.view.WindowInsetsCompat
+ import androidx.core.view.WindowInsetsControllerCompat
+ import com.aliothmoon.maafw.R
++import com.aliothmoon.maafw.privileged.RemoteServiceManager
+ import com.aliothmoon.maafw.privileged.WatchdogState
+ import com.aliothmoon.maafw.runner.DisplayResolution
+ import com.aliothmoon.maafw.runner.PreviewTouchMarker
+@@ -274,6 +275,12 @@ internal fun FullscreenPreview(
+         onDispose { if (original != null) activity.requestedOrientation = original }
+     }
+ 
++    // 键盘开着时，进全屏就把输入法交给虚拟屏上的应用（见 RemoteService.prepareKeyboardHandOver）
++    DisposableEffect(activity) {
++        RemoteServiceManager.serviceOrNull()?.prepareKeyboardHandOver()
++        onDispose { /* nothing to undo: the screen that hands it over leaves by itself */ }
++    }
++
+     BackHandler(onBack = onExit)
+ 
+     Box(
+diff --git a/app/src/test/java/com/aliothmoon/maafw/privileged/FakePrivilegedService.kt b/app/src/test/java/com/aliothmoon/maafw/privileged/FakePrivilegedService.kt
+index 7846bfc..8183d82 100644
+--- a/app/src/test/java/com/aliothmoon/maafw/privileged/FakePrivilegedService.kt
++++ b/app/src/test/java/com/aliothmoon/maafw/privileged/FakePrivilegedService.kt
+@@ -8,6 +8,7 @@ import com.aliothmoon.maafw.ITouchEventCallback
+ import com.aliothmoon.maafw.RemoteService
+ import com.aliothmoon.maafw.constant.WakeUnlockResult
+ import com.aliothmoon.maafw.domain.RemoteBackend
++import com.aliothmoon.maafw.third.wrappers.WindowManager
+ import kotlinx.coroutines.flow.MutableStateFlow
+ import kotlinx.coroutines.flow.StateFlow
+ import kotlinx.coroutines.flow.asStateFlow
+@@ -166,6 +167,23 @@ open class FakePrivilegedService : RemoteService {
+ 
+     var flagTier: Int = -1
+     override fun getVirtualDisplayFlagTier(): Int = flagTier
++
++    var imePolicy: Int = WindowManager.DISPLAY_IME_POLICY_HIDE
++    var imePolicyAccepted: Boolean = true
++    override fun setVirtualDisplayImePolicy(policy: Int): Boolean {
++        imePolicy = policy
++        return imePolicyAccepted
++    }
++
++    var hostWindowFocusNotes: Int = 0
++    override fun noteHostWindowFocus() {
++        hostWindowFocusNotes++
++    }
++
++    var keyboardHandOversPrepared: Int = 0
++    override fun prepareKeyboardHandOver() {
++        keyboardHandOversPrepared++
++    }
+     override fun dumpThreads(): String = ""
+ 
+     var displayPowerSyncResult: Boolean = true
+diff --git a/app/src/test/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManagerTest.kt b/app/src/test/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManagerTest.kt
+index 6989c80..bb90f52 100644
+--- a/app/src/test/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManagerTest.kt
++++ b/app/src/test/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManagerTest.kt
+@@ -1,6 +1,7 @@
+ package com.aliothmoon.maafw.remote.internal
+ 
+ import com.aliothmoon.maafw.third.Ln
++import com.aliothmoon.maafw.third.wrappers.WindowManager
+ import io.mockk.every
+ import io.mockk.just
+ import io.mockk.mockkStatic
+@@ -19,6 +20,7 @@ class VirtualDisplayManagerTest {
+     private val ownDisplayGroup = 1 shl 11
+     private val alwaysUnlocked = 1 shl 12
+     private val ownFocus = 1 shl 14
++    private val stealTopFocusDisabled = 1 shl 16
+ 
+     @Before
+     fun setUp() {
+@@ -88,6 +90,119 @@ class VirtualDisplayManagerTest {
+         assertEquals(listOf("resize", "recreate"), calls)
+     }
+ 
++    @Test
++    fun `a keyboard policy asked for is what the next display gets`() {
++        val policy = VirtualDisplayImePolicy(WindowManager.DISPLAY_IME_POLICY_HIDE)
++        assertEquals(WindowManager.DISPLAY_IME_POLICY_HIDE, policy.wanted())
++
++        policy.ask(WindowManager.DISPLAY_IME_POLICY_FALLBACK_DISPLAY)
++
++        assertEquals(WindowManager.DISPLAY_IME_POLICY_FALLBACK_DISPLAY, policy.wanted())
++    }
++
++    @Test
++    fun `a display made for the keyboard can hold the top focus`() {
++        // The input method only serves the display that holds the top focus
++        for (tier in VirtualDisplayManager.flagTiers(34, keyboard = true)) {
++            assertFalse(tier.fold(0, Int::or) and stealTopFocusDisabled != 0)
++        }
++        for (sdkInt in listOf(34, 35, 36)) {
++            val first = VirtualDisplayManager.flagTiers(sdkInt, keyboard = true).first().fold(0, Int::or)
++            assertTrue(first and trusted != 0)
++            assertTrue(first and ownFocus != 0)
++        }
++    }
++
++    @Test
++    fun `a display made without the keyboard in mind still cannot steal the top focus`() {
++        for (sdkInt in listOf(34, 35, 36)) {
++            assertTrue(combined(sdkInt).first() and stealTopFocusDisabled != 0)
++        }
++        // Before Android 14 no tier ever asked not to steal it
++        for (sdkInt in listOf(29, 30, 31, 32, 33)) {
++            for (tier in combined(sdkInt)) {
++                assertFalse(tier and stealTopFocusDisabled != 0)
++            }
++        }
++    }
++
++    @Test
++    fun `the keyboard is wanted by every policy but hidden`() {
++        val policy = VirtualDisplayImePolicy(WindowManager.DISPLAY_IME_POLICY_HIDE)
++        assertFalse(policy.keyboardWanted())
++
++        policy.ask(WindowManager.DISPLAY_IME_POLICY_FALLBACK_DISPLAY)
++        assertTrue(policy.keyboardWanted())
++
++        policy.ask(WindowManager.DISPLAY_IME_POLICY_LOCAL)
++        assertTrue(policy.keyboardWanted())
++
++        policy.displayStopped()
++        assertFalse(policy.keyboardWanted())
++    }
++
++    @Test
++    fun `only a display up that cannot hold the top focus is made anew for the keyboard`() {
++        assertTrue(VirtualDisplayManager.needsNewDisplayForKeyboard(displayUp = true, takesFocus = false, keyboardWanted = true))
++        // One that can hold it is left alone, and so is one when the keyboard is dropped: nothing restarts
++        assertFalse(VirtualDisplayManager.needsNewDisplayForKeyboard(displayUp = true, takesFocus = true, keyboardWanted = true))
++        assertFalse(VirtualDisplayManager.needsNewDisplayForKeyboard(displayUp = true, takesFocus = false, keyboardWanted = false))
++        // With no display up the next one is made the right way
++        assertFalse(VirtualDisplayManager.needsNewDisplayForKeyboard(displayUp = false, takesFocus = false, keyboardWanted = true))
++    }
++
++    @Test
++    fun `the keyboard is handed over only while the game does not have it`() {
++        fun needed(withGame: Boolean, inFlight: Boolean) = VirtualDisplayManager.keyboardHandOverNeeded(
++            displayUp = true, takesFocus = true, keyboardWanted = true, withGame = withGame, inFlight = inFlight,
++        )
++        assertTrue(needed(withGame = false, inFlight = false))
++        // Already the game's: nothing is started; nor while a hand-over is still on its way
++        assertFalse(needed(withGame = true, inFlight = false))
++        assertFalse(needed(withGame = false, inFlight = true))
++        // No display, a display that cannot hold the top focus, or no keyboard wanted: nothing to hand over
++        assertFalse(VirtualDisplayManager.keyboardHandOverNeeded(
++            displayUp = false, takesFocus = true, keyboardWanted = true, withGame = false, inFlight = false))
++        assertFalse(VirtualDisplayManager.keyboardHandOverNeeded(
++            displayUp = true, takesFocus = false, keyboardWanted = true, withGame = false, inFlight = false))
++        assertFalse(VirtualDisplayManager.keyboardHandOverNeeded(
++            displayUp = true, takesFocus = true, keyboardWanted = false, withGame = false, inFlight = false))
++    }
++
++    @Test
++    fun `the keyboard is not reported as working on a display that cannot hold the top focus`() {
++        assertTrue(VirtualDisplayManager.keyboardWorksOn(accepted = true, takesFocus = true, keyboardWanted = true))
++        // Android 13 and below, or the fallback tier: asked for and accepted, but no keyboard comes up there
++        assertFalse(VirtualDisplayManager.keyboardWorksOn(accepted = true, takesFocus = false, keyboardWanted = true))
++        // Not wanted: a display that cannot hold the top focus is no problem
++        assertTrue(VirtualDisplayManager.keyboardWorksOn(accepted = true, takesFocus = false, keyboardWanted = false))
++        // The system did not take the policy
++        assertFalse(VirtualDisplayManager.keyboardWorksOn(accepted = false, takesFocus = true, keyboardWanted = true))
++    }
++
++    @Test
++    fun `a display stopped on purpose takes the keyboard back to hidden`() {
++        val policy = VirtualDisplayImePolicy(WindowManager.DISPLAY_IME_POLICY_HIDE)
++        policy.ask(WindowManager.DISPLAY_IME_POLICY_LOCAL)
++
++        policy.displayStopped()
++
++        assertEquals(WindowManager.DISPLAY_IME_POLICY_HIDE, policy.wanted())
++    }
++
++    @Test
++    fun `only the three keyboard policies can be asked`() {
++        val policy = VirtualDisplayImePolicy(WindowManager.DISPLAY_IME_POLICY_HIDE)
++        var rejected = false
++        try {
++            policy.ask(7)
++        } catch (e: IllegalArgumentException) {
++            rejected = true
++        }
++        assertTrue(rejected)
++        assertEquals(WindowManager.DISPLAY_IME_POLICY_HIDE, policy.wanted())
++    }
++
+     @Test
+     fun `first accepted tier wins`() {
+         val tried = mutableListOf<Int>()

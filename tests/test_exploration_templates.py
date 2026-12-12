@@ -81,4 +81,38 @@ class Templates(unittest.TestCase):
         self.assertFalse(outline[30:66,310:330].any())
         self.assertEqual((float(outline[6,7]),float(outline[7,6]),float(outline[6,6])),(1.0,1.0,0.0))  # the top-left corner arc
 
+class Tool(unittest.TestCase):
+    """tools/convert_exploration.py itself. NumPy and Pillow are all its templates need."""
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        spec=importlib.util.spec_from_file_location('convert_exploration',Path(__file__).resolve().parents[1]/'tools'/'convert_exploration.py')
+        cls.tool=importlib.util.module_from_spec(spec); spec.loader.exec_module(cls.tool)
+    def test_a_png_that_already_shows_the_same_pixels_is_left_as_it_is(self):
+        """Run again with another Pillow (v0.3.10), the PNGs came out with other bytes for the same pixels, all 306
+        of them: a change of two markers would have shown as a change of every file. A PNG is written again only
+        when its pixels differ from what is there."""
+        import tempfile
+        bgr=np.arange(18,dtype=np.uint8).reshape(2,3,3); mask=np.ones((2,3),bool)
+        with tempfile.TemporaryDirectory() as folder:
+            out=Path(folder); arrays={}
+            self.tool.ship(arrays,out,'x',bgr,mask)
+            self.assertEqual(arrays,{'x_bgr':bgr})
+            from PIL.PngImagePlugin import PngInfo
+            note=PngInfo(); note.add_text('note','written another way')
+            Image.fromarray(bgr[:,:,::-1]).save(out/'x.png',pnginfo=note)   # the same pixels in other bytes
+            same=(out/'x.png').read_bytes()
+            self.tool.ship(arrays,out,'x',bgr,mask)
+            self.assertEqual((out/'x.png').read_bytes(),same)
+            self.tool.ship(arrays,out,'x',bgr^0xFF,mask)       # other pixels: written
+            self.assertNotEqual((out/'x.png').read_bytes(),same)
+            with Image.open(out/'x.png') as image: self.assertTrue((np.asarray(image)==(bgr^0xFF)[:,:,::-1]).all())
+    def test_a_file_that_is_not_the_image_is_written_over(self):
+        import tempfile
+        bgr=np.zeros((2,3,3),np.uint8); mask=np.ones((2,3),bool)
+        with tempfile.TemporaryDirectory() as folder:
+            out=Path(folder); (out/'x.png').write_bytes(b'not a png')
+            self.tool.ship({},out,'x',bgr,mask)
+            with Image.open(out/'x.png') as image: self.assertEqual(image.size,(3,2))
+
 if __name__=='__main__': unittest.main()

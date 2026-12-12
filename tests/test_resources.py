@@ -137,7 +137,7 @@ class Resources(unittest.TestCase):
         names=sorted({node['custom_action'] for node in pipeline_nodes().values() if node.get('action')=='Custom'})
         source=(R/'agent'/'main.py').read_text(encoding='utf-8')
         for name in names: self.assertIn(f"'{name}'",source)
-        self.assertEqual(names,['EabPrototypeSmoke','EnterLobby','ExplorationSlice','GamePrepare','PenguinSlice','SecretShopSlice','ShopNavigate'])
+        self.assertEqual(names,['EabPrototypeSmoke','EnterLobby','EventSlice','ExplorationSlice','GamePrepare','PenguinSlice','SecretShopSlice','ShopNavigate'])
     def test_tasks_read_as_steps_in_korean(self):
         pi=load(R/'interface.json'); by_name={task['name']:task for task in pi['task']}
         self.assertEqual(by_name['LaunchProbe']['entry'],'GameLaunchPrepare'); self.assertEqual(by_name['SecretShop']['entry'],'SecretShopPrepare')
@@ -168,7 +168,8 @@ class Resources(unittest.TestCase):
     def test_one_preset_per_script(self):
         pi=load(R/'interface.json'); tasks={task['name']:task for task in pi['task']}
         presets={preset['name']:preset for preset in pi['preset']}
-        self.assertEqual(sorted(presets),['ScriptExploration','ScriptGameLaunch','ScriptPenguin','ScriptSecretShop'])
+        self.assertEqual(sorted(presets),['ScriptEvent','ScriptExploration','ScriptGameLaunch','ScriptPenguin','ScriptSecretShop'])
+        self.assertEqual(([t['name'] for t in presets['ScriptEvent']['task']],presets['ScriptEvent']['label']),(['Event'],'이벤트 (아르티나 키우기)'))
         self.assertEqual(([t['name'] for t in presets['ScriptExploration']['task']],presets['ScriptExploration']['label']),(['Exploration'],'차원탐사'))
         self.assertEqual([t['name'] for t in presets['ScriptGameLaunch']['task']],['LaunchProbe'])
         self.assertEqual([t['name'] for t in presets['ScriptSecretShop']['task']],['SecretShop'])
@@ -200,6 +201,50 @@ class Resources(unittest.TestCase):
             self.assertIn('탐사 시작',text); self.assertNotIn('전투 메뉴',text); self.assertIn('직접',text)
         # the game package found on the device goes to every node that starts the game
         from eabmobile.game import GAME_NODES
+        self.assertEqual(sorted(GAME_NODES),sorted(name for name,node in nodes.items() if node.get('action')=='StartApp' and node.get('package')=='com.stove.epic7.google'))
+    def test_the_event_has_the_options_eab_s_tab_has(self):
+        """v0.3.10, EAB v1.8.0~v1.8.3's 이벤트 tab (gui.py _create_event_widgets, _start_event_bot): six settings, EAB's
+        labels and defaults, and nothing more (EAB's other values are its event_config.json, not options). The player
+        opens the minigame's main screen: as with the exploration nothing is pressed on the way in."""
+        pi=load(R/'interface.json'); nodes=pipeline_nodes(); re=__import__('re')
+        self.assertEqual((nodes['EventPrepare']['action'],nodes['EventPrepare']['custom_action'],nodes['EventPrepare']['next']),('Custom','GamePrepare',['EventLaunch']))
+        self.assertEqual((nodes['EventLaunch']['action'],nodes['EventLaunch']['package'],nodes['EventLaunch']['next']),('StartApp','com.stove.epic7.google',['EventBegin']))
+        begin=nodes['EventBegin']
+        self.assertEqual((begin['recognition'],begin['action'],begin['custom_action'],begin['next'],begin['timeout']),('DirectHit','Custom','EventSlice',['EventBegin'],-1))
+        self.assertNotIn('EventNavigate',nodes); self.assertFalse(any(node.get('custom_action')=='EnterLobby' for node in nodes.values() if 'EventBegin' in (node.get('next') or [])))
+        task={task['name']:task for task in pi['task']}['Event']
+        self.assertEqual((task['entry'],task['label']),('EventPrepare','이벤트 (아르티나 키우기)'))
+        self.assertEqual(task['option'],['EventNumbers','EventAutoFever','EventAutoUpgrade','EventAutoChallenge'])
+        numbers=pi['option']['EventNumbers']
+        self.assertEqual([(field['name'],field['label'],field['default'],field['pipeline_type']) for field in numbers['inputs']],
+                         [('bag_check_minutes','가방 확인 주기 (분)','5','string'),('upgrade_retry_sells','업그레이드 재시도 판매 횟수 (0이면 재시도 안 함)','3','int'),
+                          ('challenge_retry_upgrades','도전 재시도 업그레이드 사이클 (0이면 재도전 안 함)','1','int')])
+        self.assertEqual(numbers['pipeline_override'],{'EventBegin':{'custom_action_param':{name:'{'+name+'}' for name in ('bag_check_minutes','upgrade_retry_sells','challenge_retry_upgrades')}}})
+        minutes,whole=numbers['inputs'][0]['verify'],numbers['inputs'][1]['verify']
+        for ok in ('5','1','0.5','0.25','999','12.5','0.20','0.02'): self.assertIsNotNone(re.fullmatch(minutes,ok),ok)
+        for bad in ('0','0.0','-1','다섯','1000','1.234','.5',''): self.assertIsNone(re.fullmatch(minutes,bad),bad)
+        self.assertEqual(numbers['inputs'][2]['verify'],whole)
+        for ok in ('0','1','3','999'): self.assertIsNotNone(re.fullmatch(whole,ok),ok)
+        for bad in ('-1','1.5','a','1000',''): self.assertIsNone(re.fullmatch(whole,bad),bad)
+        carriers={'EventAutoFever':('auto_fever','피버 버튼 자동 사용 (휴식 중 자동 대기)'),
+                  'EventAutoUpgrade':('auto_upgrade','자동 업그레이드 (가능 시 왼쪽부터 진행)'),
+                  'EventAutoChallenge':('auto_challenge','자동 도전하기 (초록불 4개 시 진입)')}
+        for name,(field,label) in carriers.items():
+            switch=pi['option'][name]; node='EventOpt'+name[len('Event'):]   # EventAutoFever -> EventOptAutoFever
+            self.assertEqual((switch['type'],switch['label'],switch['default_case']),('switch',label,'Yes'))
+            self.assertEqual([(case['name'],case['label']) for case in switch['cases']],[('Yes','예'),('No','아니요')])
+            self.assertEqual([case['pipeline_override'] for case in switch['cases']],[{node:{'attach':{field:value}}} for value in (True,False)])
+            self.assertEqual(nodes[node]['attach'],{field:True})   # EAB's checkboxes are on by default
+        self.assertEqual(sorted(name for name in pi['option'] if name.startswith('Event')),['EventAutoChallenge','EventAutoFever','EventAutoUpgrade','EventNumbers'])
+        # the task says where to start and that this one was not yet tried on a real device
+        preset={entry['name']:entry for entry in pi['preset']}['ScriptEvent']
+        step=[line for line in pi['welcome'] if '아르티나 키우기' in line]; self.assertEqual(len(step),1,pi['welcome'])
+        for text in (task['description'],preset['description'],step[0]):
+            self.assertIn('메인 화면',text); self.assertIn('직접',text)
+        self.assertIn('실기기',task['description']); self.assertIn('하지 못했습니다',task['description'])
+        # the game package found on the device goes to the node that starts the game for the event too
+        from eabmobile.game import GAME_NODES
+        self.assertIn('EventLaunch',GAME_NODES)
         self.assertEqual(sorted(GAME_NODES),sorted(name for name,node in nodes.items() if node.get('action')=='StartApp' and node.get('package')=='com.stove.epic7.google'))
     def test_switch_cases_have_korean_labels(self):
         pi=load(R/'interface.json')

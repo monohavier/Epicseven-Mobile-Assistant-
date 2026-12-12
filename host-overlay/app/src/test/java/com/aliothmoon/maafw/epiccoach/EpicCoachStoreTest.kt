@@ -171,6 +171,26 @@ class EpicCoachStoreTest {
     }
 
     @Test
+    fun `a kept icon or face art is dropped, to be fetched again`() {
+        val (store, _) = newStore()
+        store.writeIconBytes("c1", byteArrayOf(1))
+        store.writeFaceBytes("c1", byteArrayOf(2))
+        store.writeFaceBytes("c2", byteArrayOf(3))
+
+        // What was never kept is dropped all the same, and nothing else is touched
+        store.dropIconBytes("c9")
+        store.dropFaceBytes("c9")
+        store.dropIconBytes("c1")
+        store.dropFaceBytes("c1")
+
+        assertNull(store.readIconBytes("c1"))
+        assertNull(store.readFaceBytes("c1"))
+        assertArrayEquals(byteArrayOf(3), store.readFaceBytes("c2"))
+        assertEquals(listOf("c2.png"), File(tmp.root, "epiccoach/faces").list()!!.toList())
+        assertNull("dropping does not make a folder", File(tmp.root, "epiccoach/does-not-exist").list())
+    }
+
+    @Test
     fun `a damaged catalog cache reads as absent`() {
         val (store, _) = newStore()
         val root = File(tmp.root, "epiccoach")
@@ -188,6 +208,16 @@ class EpicCoachStoreTest {
         store.saveSettings(EpicCoachSettings(resizeWithoutRestart = false))
 
         assertFalse(store.loadSettings().resizeWithoutRestart)
+    }
+
+    @Test
+    fun `the game keyboard setting round-trips and is on by default`() {
+        val (store, _) = newStore()
+        assertTrue(store.loadSettings().gameKeyboard)
+
+        store.saveSettings(EpicCoachSettings(gameKeyboard = false))
+
+        assertFalse(store.loadSettings().gameKeyboard)
     }
 
     @Test

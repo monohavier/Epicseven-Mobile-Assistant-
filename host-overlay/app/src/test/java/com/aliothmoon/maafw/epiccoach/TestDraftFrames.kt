@@ -17,12 +17,18 @@ internal enum class RowState {
     /** A card whose picture and lettering have gone grey, as a banned one does; it keeps part of the colour. */
     GREYED,
 
-    /** A card that lost nearly all of its colour: neither a card nor an empty slot. */
+    /** A card that lost nearly all of its colour but stayed light: a card by its lightness (2026-12-05). */
     PALE,
 }
 
 /** Where the rows and columns of a draft frame are, following the measurements in design §7. */
-internal class DraftGeometry(val width: Int, val height: Int, allyInnerLeft: Float, shiftY: Float = 0f, enemyInnerRight: Float = width - 0.425f * height) {
+internal class DraftGeometry(
+    val width: Int,
+    val height: Int,
+    allyInnerLeft: Float,
+    shiftY: Float = 0f,
+    enemyInnerRight: Float = width - PickCardReader.ENEMY_EDGE_FROM_RIGHT * height,
+) {
     val rows = 5
     val rowTop = Array(rows) { (0.167f + 0.139f * it + shiftY) * height }
     val cardHeight = 0.116f * height
@@ -66,10 +72,11 @@ private val STARS = rgb(255, 210, 60)
 /**
  * A frame of the draft screen the way the game draws it (design §7): black, a column of five rows on each side with
  * the black gaps between them, and between the columns the centre piece — a blue ring at the ally side's inner
- * edge, a red one at the enemy side's, and the hovered hero's art. A friend list takes the right of the frame.
+ * edge, a red one at the enemy side's, and the hovered hero's art. With [friendList] a list takes the right of the
+ * frame, the way a helper program's window sits beside the game on a PC: then the enemy column is further in.
  *
  * [allyInnerLeft] is where the ally column's slots begin and [enemyInnerRight] where the enemy column's end, in pixels;
- * by default where the reader expects them on a screen of this shape.
+ * by default where the reader expects them on a phone's screen: both columns against its edges.
  */
 internal fun draftFrame(
     width: Int,
@@ -79,8 +86,8 @@ internal fun draftFrame(
     allyInnerLeft: Float = DraftGeometry.expectedAllyInnerLeft(width, height),
     shiftY: Float = 0f,
     centreArt: Boolean = true,
-    friendList: Boolean = true,
-    enemyInnerRight: Float = width - 0.425f * height,
+    friendList: Boolean = false,
+    enemyInnerRight: Float = width - PickCardReader.ENEMY_EDGE_FROM_RIGHT * height,
 ): DecodedFrame {
     val pixels = IntArray(width * height) { BLACK }
     val g = DraftGeometry(width, height, allyInnerLeft, shiftY, enemyInnerRight)

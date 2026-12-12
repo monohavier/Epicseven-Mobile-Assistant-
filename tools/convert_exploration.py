@@ -65,11 +65,23 @@ def cut(source, definition, name):
 
 
 def ship(arrays, image_dir, key, bgr, mask):
-    """The array pair for the agent and the PNG for MaaFramework."""
-    Image.fromarray(np.where(mask[..., None], bgr, GREEN)[:, :, ::-1]).save(image_dir / f'{key}.png')
+    """The array pair for the agent and the PNG for MaaFramework. The PNG is written only when its pixels differ
+    from the file that is there: run again with another Pillow, the same pixels came in other bytes (every one of
+    the 306 files, v0.3.10), and a change of two markers would have shown as a change of all of them."""
+    rgb = np.where(mask[..., None], bgr, GREEN)[:, :, ::-1]
+    path = image_dir / f'{key}.png'
     arrays[f'{key}_bgr'] = bgr
     if not mask.all():
         arrays[f'{key}_mask'] = mask
+    if path.exists():
+        try:
+            with Image.open(path) as image:
+                if np.array_equal(np.asarray(image.convert('RGB')), rgb):
+                    print(f'{key}: {bgr.shape[1]}x{bgr.shape[0]} (unchanged)' + ('' if mask.all() else f', excluded {1 - mask.mean():.0%}'))
+                    return
+        except OSError:  # not an image: written again below
+            pass
+    Image.fromarray(np.ascontiguousarray(rgb)).save(path)
     print(f'{key}: {bgr.shape[1]}x{bgr.shape[0]}' + ('' if mask.all() else f', excluded {1 - mask.mean():.0%}'))
 
 
@@ -78,24 +90,26 @@ def convert_templates(eab, out):
     recruit = json.loads((eab / 'src/chaos/recruitment_layout.json').read_text(encoding='utf-8'))
     image_dir = out / 'image' / 'exploration'
     image_dir.mkdir(parents=True, exist_ok=True)
-    for stale in image_dir.glob('*.png'):  # an entry EAB no longer has
-        stale.unlink()
-    arrays, whole = {}, None
+    arrays, whole, shipped = {}, None, set()
 
     def kept(shape):
         return np.ones(shape[:2], bool)
 
+    def ship_entry(key, bgr, mask):
+        shipped.add(key)
+        ship(arrays, image_dir, key, bgr, mask)
+
     for name, definition in node['markers'].items():
-        ship(arrays, image_dir, 'n_' + name, *cut(read_bgr(eab / definition['file']), definition, name))
+        ship_entry('n_' + name, *cut(read_bgr(eab / definition['file']), definition, name))
     heroes = eab / 'images/chaos/hero_selection'
     for name, definition in recruit['markers'].items():
         bgr, mask = cut(read_bgr(heroes / definition['file']), definition, name)
-        ship(arrays, image_dir, 'r_' + name, bgr, mask)
+        ship_entry('r_' + name, bgr, mask)
         for index, filename in enumerate(definition.get('alternate_files', []), 1):
             alternate = read_bgr(heroes / filename)  # a portrait's other look, already cut like the portrait
             if alternate.shape != bgr.shape:
                 raise SystemExit(f'alternate of another size: {name}: {filename}')
-            ship(arrays, image_dir, f'r_{name}__alt{index}', alternate, kept(alternate.shape))
+            ship_entry(f'r_{name}__alt{index}', alternate, kept(alternate.shape))
     # Registries EAB loads by directory: every blocked-item icon (cropped to the icon where the layout says so),
     # every class icon, and the two theme cards.
     for path in sorted((eab / 'images/chaos/node_progression/templates/blocked_choices').glob('*.png')):
@@ -106,16 +120,23 @@ def convert_templates(eab, out):
             if min(x, y) < 0 or min(w, h) <= 0 or x + w > source.shape[1] or y + h > source.shape[0]:
                 raise SystemExit(f'crop outside the image: {path.name}')
             source = source[y:y + h, x:x + w]
-        ship(arrays, image_dir, 'blocked_' + path.stem, source, kept(source.shape))
+        ship_entry('blocked_' + path.stem, source, kept(source.shape))
     for path in sorted((eab / 'images/chaos/node_progression/templates/classes').glob('class_*.png')):
         source = read_bgr(path)
-        ship(arrays, image_dir, 'class_' + path.stem[len('class_'):], source, kept(source.shape))
+        ship_entry('class_' + path.stem[len('class_'):], source, kept(source.shape))
     for card in THEME_CARDS:
         source = read_bgr(heroes / 'templates/themes' / f'{card}.png')
-        ship(arrays, image_dir, 'theme_' + card, source, kept(source.shape))
+        ship_entry('theme_' + card, source, kept(source.shape))
+    # After the entries, not before: a PNG that is there already shows the same pixels as its entry (ship).
+    for stale in image_dir.glob('*.png'):
+        if stale.stem not in shipped:  # an entry EAB no longer has
+            print(f'{stale.stem}: removed')
+            stale.unlink()
     LAYOUTS.mkdir(parents=True, exist_ok=True)
     for name in ('node_layout.json', 'recruitment_layout.json'):
-        (LAYOUTS / name).write_bytes((eab / 'src/chaos' / name).read_bytes())
+        data = (eab / 'src/chaos' / name).read_bytes()
+        if not (LAYOUTS / name).exists() or (LAYOUTS / name).read_bytes() != data:
+            (LAYOUTS / name).write_bytes(data)
     return arrays
 
 

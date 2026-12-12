@@ -30,6 +30,11 @@ data class ApiTimeouts(
     /** The site's own client waits 60 s for a recommendation; the model can take that long. */
     val recommendSeconds: Long = 75,
     val downloadSeconds: Long = 20,
+    /**
+     * For a download there is another place for (a face art): one that does not come in this time is asked of the next
+     * place, and of this one again later. Well under a second on a line that reaches the place.
+     */
+    val quickDownloadSeconds: Long = 8,
 )
 
 sealed interface ApiResult<out T> {
@@ -62,6 +67,7 @@ class EpicCoachApiClient(
     private val defaultClient = httpClient.newBuilder().callTimeout(timeouts.defaultSeconds, TimeUnit.SECONDS).build()
     private val recommendClient = httpClient.newBuilder().callTimeout(timeouts.recommendSeconds, TimeUnit.SECONDS).build()
     private val downloadClient = httpClient.newBuilder().callTimeout(timeouts.downloadSeconds, TimeUnit.SECONDS).build()
+    private val quickDownloadClient = httpClient.newBuilder().callTimeout(timeouts.quickDownloadSeconds, TimeUnit.SECONDS).build()
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -154,8 +160,13 @@ class EpicCoachApiClient(
             payload = json.encodeToString(request),
         ) { body -> json.decodeFromString<WinProbabilityResponse>(body) }
 
-    /** The bytes at [pathOrUrl], or null for any failure or for a body over [MAX_DOWNLOAD_BYTES]. Icons are a few KB. */
-    suspend fun downloadBytes(pathOrUrl: String): ByteArray? {
+    /**
+     * The bytes at [pathOrUrl], or null for any failure, for an empty body, or for a body over [MAX_DOWNLOAD_BYTES].
+     * Icons are a few KB.
+     * Without [patient] the call is given up after [ApiTimeouts.quickDownloadSeconds] instead of the whole download limit:
+     * for a file there is another place for.
+     */
+    suspend fun downloadBytes(pathOrUrl: String, patient: Boolean = true): ByteArray? {
         val url = if (pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")) {
             pathOrUrl
         } else {
@@ -166,12 +177,13 @@ class EpicCoachApiClient(
             .url(url)
             .get()
             .build()
-        return when (val transport = await(downloadClient, request) { response ->
+        return when (val transport = await(if (patient) downloadClient else quickDownloadClient, request) { response ->
             if (!response.isSuccessful) return@await null
             val source = response.body.source()
             // true once more than the cap is in hand; false at the end of a shorter body, which is then all buffered
             if (source.request(MAX_DOWNLOAD_BYTES + 1)) return@await null
-            source.buffer.clone().readByteArray()
+            // Nothing in it is no file: never kept, and among the places of a face art not one that gave it
+            source.buffer.clone().readByteArray().takeIf { it.isNotEmpty() }
         }) {
             is Transport.Done -> transport.value
             is Transport.Broken -> null

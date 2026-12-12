@@ -232,6 +232,12 @@ class EpicCoachApiClientTest {
     }
 
     @Test
+    fun `a file that comes back with nothing in it is had as nothing`() = runTest {
+        // A place that answers with an empty body gave no file: nothing is kept of it, and it does not count as given
+        assertNull(bytesClient(ByteArray(0)).downloadBytes("/images/c1144_s.png"))
+    }
+
+    @Test
     fun `a small icon is returned whole`() = runTest {
         val icon = ByteArray(4096) { (it % 251).toByte() }
 
@@ -268,6 +274,23 @@ class EpicCoachApiClientTest {
             val elapsed = measureTimeMillis { res = runBlocking { client.fetchBootstrap(null) } }
 
             assertTrue(res is ApiResult.Failure)
+            assertTrue("took ${elapsed}ms", elapsed < 5_000)
+        }
+    }
+
+    @Test
+    fun `a download there are other places for is given up long before the whole time limit is over`() {
+        SilentServer().use { server ->
+            // The whole limit is 20 s; a face art that does not come in a second is asked of the next place
+            val client = EpicCoachApiClient(
+                httpClient = OkHttpClient(),
+                baseUrl = server.baseUrl,
+                timeouts = ApiTimeouts(downloadSeconds = 20, quickDownloadSeconds = 1),
+            )
+            var bytes: ByteArray? = null
+            val elapsed = measureTimeMillis { bytes = runBlocking { client.downloadBytes("/face.png", patient = false) } }
+
+            assertNull(bytes)
             assertTrue("took ${elapsed}ms", elapsed < 5_000)
         }
     }

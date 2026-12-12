@@ -31,10 +31,25 @@ class CapturedScreens(unittest.TestCase):
     def test_a_shared_action_does_not_identify_unrelated_screens(self):
         for key,frame in frames('english_battle_20261024').items():
             if key!='battle_setup': self.assertIsNone(self.see.find(frame,'battle_start'),key)
-        setup=frames('english_battle_20261024')['battle_setup'].copy(); setup[640:692,142:200]=0
+        # (the party-order icon between the two no longer names the screen: see the issue 33 screen below)
+        setup=frames('english_battle_20261024')['battle_setup'].copy(); setup[616:672,42:108]=0
+        self.assertIsNone(self.see.find(setup,'battle_start'))
+        setup=frames('english_battle_20261024')['battle_setup'].copy(); setup[618:666,208:256]=0
         self.assertIsNone(self.see.find(setup,'battle_start'))
         victory=frames('english_battle_20261024')['victory'].copy(); victory[0:110,450:850]=0
         self.assertIsNone(self.see.find(victory,'continue'))
+    def test_issue33_battle_setup_with_a_dimmed_party_order_icon_is_a_battle_setup(self):
+        """EAB v1.7.9 (its issue 33). The screen was known by the party-order icon at the lower left, and that icon
+        dims with the imprint layout (three of its four diamonds on this capture): the battle could not be started and
+        the run stopped. The static manage-team and CP icons name the screen now; EAB's own test."""
+        issue33=frames('english_battle_setup_issue33_20261210')
+        setup=issue33['battle_setup']
+        self.assertEqual(self.see.classify(setup),'battle_setup')
+        self.assertEqual(self.see.find(setup,'battle_start'),self.see.find(setup,'action_frame'))
+        # a start button without its lettering is still the battle's, by the two icons and the frame around them
+        textless=setup.copy(); textless[634:686,956:1220]=0
+        self.assertEqual(self.see.classify(textless),'battle_setup')
+        self.assertEqual(set(issue33),{'battle_setup'})
     def test_changed_lettering_does_not_matter(self):
         victory=frames('english_battle_20261024')['victory'].copy(); victory[634:686,503:777]=0
         self.assertEqual(self.see.classify(victory),'victory')

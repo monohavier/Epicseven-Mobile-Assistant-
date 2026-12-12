@@ -59,20 +59,27 @@ data class DraftLayoutConfig(
 
 /**
  * Reads the two pick columns of the draft screen off an ARGB frame: which rows hold a card, which an empty slot, and
- * whether this is the draft screen at all. Pure Kotlin; a frame of 1280×576 takes about a quarter of a million pixel
- * tests, a few milliseconds on a phone.
+ * whether this is the draft screen at all. Pure Kotlin. A side whose column is not known for the frame's size is
+ * looked for twice at most on a frame ([find]); one that is known is read by it.
  *
  * The columns are found from their empty slots: a slot is a block of dark grey of the row's height that has the black
  * gap between the rows above or below it, and every empty row votes for where its slot is. A row whose gap is
  * covered — by the glow of the slot that is picked next, or by the art of the centre piece — joins the column once
  * a verified slot has placed it. The rows are then read inside the slot's extent — a filled card is not the
- * slot's grey and has a good deal of its side's colour (blue for the ally column, red for the enemy one) — so that
- * the hero art of the centre piece, which reaches past the slots, and the ring's blue arc are never taken for a card.
+ * slot's grey and has a good deal of its side's colour (blue for the ally column, red for the enemy one), or is a
+ * hero in white or grey and so mostly light — so that the hero art of the centre piece, which reaches past the
+ * slots, and the ring's blue arc are never taken for a card.
  *
  * A side whose slots are all taken has nothing to vote with on that frame; it is read where its column was found
  * before, on a frame of the same size. What then still says this is the draft screen is the rows themselves: each is
  * a solid block with the black gap beside it, card or slot ([Reading.blocks]). A lobby, a hero list or a result
  * panel has no such gaps.
+ *
+ * Where a column is looked for on a frame of a size none was found on yet: where the layout has it, a single row
+ * being enough there, or anywhere in the side's reach, two rows having to show it. The phone's own screen has both
+ * columns against its edges; screenshots that also show a list beside the game, a helper program's window on a PC,
+ * have the enemy one further in. Such a column counts only beside the other side's, found on the same frame or known
+ * from before: on its own it may as well be a list at the edge of another screen.
  */
 class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.default()) {
 
@@ -164,6 +171,9 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
         /** Rows with an empty slot seen on this frame: the draft screen's own signature when none was registered. */
         val slotsSeen: Int get() = (allyColumn?.votes ?: 0) + (enemyColumn?.votes ?: 0)
 
+        /** Rows, both sides together, that hold a card on this frame — whether their hero is told or not. */
+        val cardsSeen: Int get() = allyFilled.count { it } + enemyFilled.count { it }
+
         /**
          * Rows, both sides together, that are a card or an empty slot with the black gap between the rows beside
          * it. Up to ten on the draft screen once the columns are known, down to nothing where there are no such gaps.
@@ -224,8 +234,12 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
             x1 = width,
             expected = known.enemy?.edge(false)?.toFloat() ?: (width - ENEMY_EDGE_FROM_RIGHT * h),
         )
-        val allyColumn = locate(ally, pixels, width, height, expected = true, minRows = 1)
-        val enemyColumn = locate(enemy, pixels, width, height, expected = true, minRows = 1)
+        val allyFound = find(ally, pixels, width, height, learned = known.ally != null)
+        val enemyFound = find(enemy, pixels, width, height, learned = known.enemy != null)
+        // A column found on a frame of a size none was found on yet is the draft's only beside the other side's column,
+        // found on this frame or known from before: on its own it may as well be a panel of another screen
+        val allyColumn = allyFound?.takeIf { known.ally != null || enemyFound != null || known.enemy != null }
+        val enemyColumn = enemyFound?.takeIf { known.enemy != null || allyFound != null || known.ally != null }
         // A side with no empty slot left on this frame is read where its column was found before
         val allyBy = allyColumn ?: known.ally
         val enemyBy = enemyColumn ?: known.enemy
@@ -254,6 +268,9 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
 
     private class Candidate(val edge: Int, val left: Int, val right: Int, val gap: Boolean)
 
+    /** A column as [locate] found it: [verified] rows vouch for it by their gap, at about [anchor]. */
+    private class Located(val column: Column, val anchor: Int, val verified: Int)
+
     /**
      * Finds both columns wherever they are on a frame the user says is the draft screen — for a screen whose shape no
      * measurement has seen, where the layout's guess at the columns may be off. At least two rows must show a slot
@@ -269,16 +286,35 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
         val ally = Side(ALLY, 0, reach, (ALLY_EDGE_SLOPE * (width / h) + ALLY_EDGE_OFFSET) * h)
         val enemy = Side(ENEMY, (width - reach).coerceIn(0, width - 1), width, width - ENEMY_EDGE_FROM_RIGHT * h)
         return Columns(
-            ally = locate(ally, pixels, width, height, expected = false, minRows = 2),
-            enemy = locate(enemy, pixels, width, height, expected = false, minRows = 2),
+            ally = locate(ally, pixels, width, height, expected = false, minRows = FREE_MIN_ROWS)?.column,
+            enemy = locate(enemy, pixels, width, height, expected = false, minRows = FREE_MIN_ROWS)?.column,
         )
+    }
+
+    /**
+     * The column of [side] on this frame. With [learned] it is where it was found before on a frame of this size.
+     * Otherwise there are two looks: where the layout has it, a single row being enough, and anywhere in the side's
+     * reach, [FREE_MIN_ROWS] having to show it. Of the two, the one with more rows verified is kept, the layout's on a
+     * tie: a panel at the layout's place must not hide the column found elsewhere.
+     */
+    private fun find(side: Side, pixels: IntArray, width: Int, height: Int, learned: Boolean): Column? {
+        if (learned) {
+            return locate(side, pixels, width, height, expected = true, minRows = 1)?.column
+        }
+        val atLayout = locate(side, pixels, width, height, expected = true, minRows = 1)
+        val anywhere = locate(side, pixels, width, height, expected = false, minRows = FREE_MIN_ROWS)
+        return when {
+            anywhere == null -> atLayout
+            atLayout == null || anywhere.verified > atLayout.verified -> anywhere
+            else -> atLayout
+        }?.column
     }
 
     /**
      * The column of [side] on this frame, from the rows that show an empty slot; null when fewer than [minRows] do.
      * With [expected], the column must be where [Side.expected] has it, within [EDGE_TOLERANCE].
      */
-    private fun locate(side: Side, pixels: IntArray, width: Int, height: Int, expected: Boolean, minRows: Int): Column? {
+    private fun locate(side: Side, pixels: IntArray, width: Int, height: Int, expected: Boolean, minRows: Int): Located? {
         val h = height.toFloat()
         val minRun = (MIN_INNER_WIDTH * h).roundToInt()
         val maxRun = (MAX_INNER_WIDTH * h).roundToInt()
@@ -337,7 +373,7 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
         // A row whose gap is covered — the glow of the slot picked next, the art of the centre piece — joins the
         // column when its slot's edge is where the verified ones' are
         val group = candidates.filter { abs(it.edge - chosenAnchor) <= voteTolerance }
-        return Column(group.minOf { it.left }, group.maxOf { it.right }, group.size)
+        return Located(Column(group.minOf { it.left }, group.maxOf { it.right }, group.size), chosenAnchor, chosen.size)
     }
 
     /**
@@ -371,7 +407,10 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
             val cardX1 = if (side.rule == ALLY) min(width, column.right + 1 + extra) else column.right + 1
             val color = share(pixels, width, cardX0, cardX1, y0, y1) { side.isColor(it) }
             empty[row] = isEmpty
-            filled[row] = !isEmpty && color >= FILL_COLOR_SHARE
+            // A hero drawn in white or silver keeps almost none of the column's colour (a twentieth of it seen on
+            // 004): the card is still mostly light, where an empty slot is dark, its glow and shield icon included
+            filled[row] = !isEmpty && (color >= FILL_COLOR_SHARE ||
+                share(pixels, width, column.left, column.right + 1, y0, y1) { isBright(it) } >= FILL_BRIGHT_SHARE)
             // A card is a solid block; a slot is known as grey: either with the black gap beside it is a row of the column
             val solid = share(pixels, width, column.left, column.right + 1, y0, y1) { !isBlack(it) } >= BLOCK_SOLID_SHARE
             if ((solid || isEmpty) && hasDarkGap(pixels, width, height, gapX0, gapX1, y0, y1)) blocks++
@@ -440,6 +479,10 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
         return hits.toFloat() / ((x1 - x0).toFloat() * (y1 - y0).toFloat())
     }
 
+    /** Light: over an empty slot's grey ([GREY_HIGH_VALUE]). */
+    private fun isBright(p: Int): Boolean =
+        max((p ushr 16) and 0xFF, max((p ushr 8) and 0xFF, p and 0xFF)) > GREY_HIGH_VALUE
+
     /** Black, and everything as dark: below a ninth of the range. */
     private fun isBlack(p: Int): Boolean =
         max((p ushr 16) and 0xFF, max((p ushr 8) and 0xFF, p and 0xFF)) < BLACK_VALUE
@@ -466,10 +509,17 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
         /** Where the ally column's inner left edge is, in heights, on a screen of a given aspect (two screens seen). */
         const val ALLY_EDGE_SLOPE = 0.214f
         const val ALLY_EDGE_OFFSET = -0.364f
-        /** Where the enemy column's inner right edge is from the right edge of the frame, in heights (two screens seen). */
-        const val ENEMY_EDGE_FROM_RIGHT = 0.425f
+        /**
+         * Where the enemy column's inner right edge is from the right edge of the frame, in heights: against the edge
+         * on the game's own screen, phones and recordings of them (0.016 to 0.047 seen). The 0.425 of screenshots that
+         * show a list beside the game is that list's doing, a helper program's window next to the game's on a PC; such
+         * a column is found by the second look the reader takes (see the class comment).
+         */
+        const val ENEMY_EDGE_FROM_RIGHT = 0.03f
         /** How far from that place a column may be found. */
         const val EDGE_TOLERANCE = 0.12f
+        /** Rows that must vouch for a column found anywhere but the layout's place; at the layout's place one is enough. */
+        const val FREE_MIN_ROWS = 2
 
         /** Width of an empty slot, in heights. */
         const val MIN_INNER_WIDTH = 0.15f
@@ -495,6 +545,11 @@ class PickCardReader(private val layout: DraftLayoutConfig = DraftLayoutConfig.d
         const val EMPTY_GREY_SHARE = 0.50f
         /** Colour of its side inside a row for it to be a card, when it is not an empty slot. */
         const val FILL_COLOR_SHARE = 0.15f
+        /**
+         * Light inside the column for a row with little of its side's colour to be a card all the same. On the frames
+         * of 2026-12-05 cards are 57 to 98 percent light, empty slots at most 33 with a glow and the shield icon.
+         */
+        const val FILL_BRIGHT_SHARE = 0.45f
 
         /**
          * A row is a block — a card or a slot — when this share of the column is more than black in it, and the black

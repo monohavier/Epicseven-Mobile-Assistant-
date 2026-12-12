@@ -24,12 +24,17 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import okhttp3.Dispatcher
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -41,22 +46,39 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.After
+import org.junit.rules.Timeout
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.cos
 import kotlin.math.sin
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class EpicCoachControllerTest {
 
+    /**
+     * No test may hang. The scheduler's `advanceUntilIdle` spins for good when a loop that a stop should have ended is
+     * still scheduling work — seen once, on a check that undid the stop's ending of the face indexing: one core for two
+     * hours, and no failure reported. On the test thread nothing else can cut in, so the watchdog is JUnit's own.
+     */
+    @get:Rule
+    val watchdog: Timeout = Timeout.seconds(120)
+
     private companion object {
         const val GAME = "com.stove.epic7.google"
+
+        /** The host's `WindowManager.DISPLAY_IME_POLICY_*`: the keyboard on the app's own screen, or none. */
+        const val KEYBOARD_ON_THE_APP = 1
+        const val KEYBOARD_HIDDEN = 2
     }
 
     private class FakeStore : EpicCoachStorePort {
@@ -78,13 +100,36 @@ class EpicCoachControllerTest {
         override fun writeIconBytes(code: String, bytes: ByteArray) {
             icons[code] = bytes
         }
+        override fun dropIconBytes(code: String) {
+            icons.remove(code)
+        }
 
         override fun iconFile(code: String): File = File("/tmp/fake-$code.png")
 
         val faces = HashMap<String, ByteArray>()
-        override fun readFaceBytes(code: String): ByteArray? = faces[code]
+
+        /** How many more reads of a face art fail, as while a disk cannot be read. */
+        @Volatile var failFaceReads = 0
+
+        /** How many more writes of a face art fail, as while a disk is full. */
+        @Volatile var failFaceWrites = 0
+        override fun readFaceBytes(code: String): ByteArray? {
+            if (failFaceReads > 0) {
+                failFaceReads--
+                throw IOException("the disk cannot be read")
+            }
+            return faces[code]
+        }
+
         override fun writeFaceBytes(code: String, bytes: ByteArray) {
+            if (failFaceWrites > 0) {
+                failFaceWrites--
+                throw IOException("the disk is full")
+            }
             faces[code] = bytes
+        }
+        override fun dropFaceBytes(code: String) {
+            faces.remove(code)
         }
         override fun faceFile(code: String): File = File("/tmp/fake-face-$code.png")
 
@@ -130,10 +175,22 @@ class EpicCoachControllerTest {
      * must come back before the scheduler runs out of work. With real threads the handlers run on OkHttp's own, so a
      * test may block inside them.
      */
-    private class FakeWeb(inline: Boolean = true) {
+    private class FakeWeb(private val inline: Boolean = true) {
         val recommendCalls = AtomicInteger()
         val winProbCalls = AtomicInteger()
         val meCalls = AtomicInteger()
+
+        /**
+         * A request to vouch for a token waits on this latch before it is answered. Only where the handlers run on
+         * OkHttp's own threads.
+         */
+        val meHeld = AtomicReference<CountDownLatch?>()
+
+        /** A recommendation request waits on this latch before it is answered, as above. */
+        val recommendHeld = AtomicReference<CountDownLatch?>()
+
+        /** When on, the site refuses a recommendation as it does one of a session that has ended. */
+        @Volatile var refusesRecommend: Boolean = false
         val iconCalls = AtomicInteger()
 
         /** The bodies of the recommend requests, in order. */
@@ -142,8 +199,24 @@ class EpicCoachControllerTest {
         /** Requests for the face arts, however answered. */
         val faceCalls = AtomicInteger()
 
+        /** Where each request for a face art went, in order. */
+        val facePaths = CopyOnWriteArrayList<String>()
+
         /** How many more requests for this path are answered with a service error before it is answered properly. */
         val failFirst = ConcurrentHashMap<String, AtomicInteger>()
+
+        /**
+         * How long a request for this face-art path is held before it is answered, in ms — as a place the line can
+         * barely reach holds it. Only where the handlers run on OkHttp's own threads; a held request ends as soon as
+         * the caller gives the call up.
+         */
+        val faceStallMs = ConcurrentHashMap<String, Long>()
+
+        /**
+         * Requests for this face-art path wait on the latch before they are answered — as a line that has not come
+         * through yet. Only where the handlers run on OkHttp's own threads.
+         */
+        val faceHeld = ConcurrentHashMap<String, CountDownLatch>()
         @Volatile var heroCount = 0
         @Volatile var iconBytes: ByteArray = byteArrayOf(1)
         @Volatile var onRecommend: (callIndex: Int) -> Unit = {}
@@ -154,8 +227,17 @@ class EpicCoachControllerTest {
 
         val client: OkHttpClient = OkHttpClient.Builder()
             .apply { if (inline) dispatcher(Dispatcher(InlineExecutor())) }
-            .addInterceptor { chain -> answer(chain.request()) }
+            .addInterceptor { chain -> answer(chain) }
             .build()
+
+        /** Holds a request for [ms] in steps, ending with an IOException as soon as the caller gives the call up. */
+        private fun held(chain: Interceptor.Chain, ms: Long) {
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(ms)
+            while (System.nanoTime() < deadline) {
+                if (chain.call().isCanceled()) throw IOException("held request given up")
+                Thread.sleep(20)
+            }
+        }
 
         private fun ok(req: Request, media: String, body: ByteArray): Response = Response.Builder()
             .request(req)
@@ -165,9 +247,17 @@ class EpicCoachControllerTest {
             .body(body.toResponseBody(media.toMediaType()))
             .build()
 
-        private fun answer(req: Request): Response {
+        private fun answer(chain: Interceptor.Chain): Response {
+            val req = chain.request()
             val path = req.url.encodedPath
-            if (path.contains("/assets/face/")) faceCalls.incrementAndGet()
+            if (path.contains("/assets/face/")) {
+                faceCalls.incrementAndGet()
+                facePaths += path
+                if (!inline) {
+                    faceHeld[path]?.let { latch -> latch.await(15, TimeUnit.SECONDS) }
+                    faceStallMs[path]?.let { held(chain, it) }
+                }
+            }
             failFirst[path]?.let { left ->
                 if (left.getAndDecrement() > 0) {
                     return Response.Builder()
@@ -195,6 +285,16 @@ class EpicCoachControllerTest {
                     val n = recommendCalls.incrementAndGet()
                     onRecommend(n)
                     req.body?.let { body -> recommendBodies += okio.Buffer().also { body.writeTo(it) }.readUtf8() }
+                    if (!inline) recommendHeld.get()?.await(15, TimeUnit.SECONDS)
+                    if (refusesRecommend) {
+                        return Response.Builder()
+                            .request(req)
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(401)
+                            .message("unauthorized")
+                            .body("""{"detail":"expired"}""".toResponseBody("application/json".toMediaType()))
+                            .build()
+                    }
                     ok(req, "application/json", """{"results":[{"code":"c${9000 + n}","score":0.9}]}""".toByteArray())
                 }
 
@@ -213,6 +313,7 @@ class EpicCoachControllerTest {
 
                 path.endsWith("/api/me") -> {
                     meCalls.incrementAndGet()
+                    if (!inline) meHeld.get()?.await(15, TimeUnit.SECONDS)
                     if (acceptsLogin) {
                         return ok(req, "application/json", """{"email":"a@x","name":"A"}""".toByteArray())
                     }
@@ -306,6 +407,16 @@ class EpicCoachControllerTest {
         var nativeDisplay = DisplayConfigSpec(2400, 1080, 420)
         var cardFaces: FakeCardFaces = FakeCardFaces()
 
+        /** How many capture intervals pass between two frames while nothing moves, on the draft screen and off it; one interval each, as in the other tests. */
+        var cadence: Pair<Int, Int> = 1 to 1
+
+        /** How many face arts are asked for at once, and how long the helper waits before asking again for one that did not come. */
+        var faceDownloads: Pair<Int, Long> = 4 to 20_000L
+
+        /** How many face arts come in before the ones that came are indexed, and how many more must come in for a guess to be looked at once more meanwhile. */
+        var faceWave: Int = 24
+        var faceLookEvery: Int = 64
+
         /** Set, and the cards are matched only when the test lets it run: a matcher that takes time. */
         var cardMatchDispatcher: HeldDispatcher? = null
         var onCaptureCall: (suspend () -> Unit)? = null
@@ -313,6 +424,9 @@ class EpicCoachControllerTest {
 
         /** What reached a scope's handler: a test fails when anything does. */
         val uncaught = CopyOnWriteArrayList<Throwable>()
+
+        /** The web calls' time limits; null for the app's own. */
+        var apiTimeouts: ApiTimeouts? = null
     }
 
     private class Harness(val world: World, val appScope: CoroutineScope, ioDispatcher: CoroutineDispatcher) {
@@ -349,7 +463,7 @@ class EpicCoachControllerTest {
             }
             controller = EpicCoachController(
                 servicePort = servicePort,
-                apiClient = EpicCoachApiClient(httpClient = world.web.client),
+                apiClient = EpicCoachApiClient(httpClient = world.web.client, timeouts = world.apiTimeouts ?: ApiTimeouts()),
                 store = world.store,
                 appScope = appScope,
                 ioDispatcher = ioDispatcher,
@@ -358,6 +472,12 @@ class EpicCoachControllerTest {
                 frameDecoder = { bytes -> world.frameDecoder?.invoke(bytes) },
                 pooledFrameDecoder = { bytes, pool -> world.pooledDecoder?.invoke(bytes, pool) },
                 captureIntervalMs = 600L,
+                idleCaptureFactor = world.cadence.first,
+                awayCaptureFactor = world.cadence.second,
+                faceDownloadConcurrency = world.faceDownloads.first,
+                faceRetryMs = world.faceDownloads.second,
+                faceWave = world.faceWave,
+                faceLookEvery = world.faceLookEvery,
                 runnerState = runnerState,
                 densityChangeHandled = { world.densityChangeHandled },
                 cardFaces = world.cardFaces,
@@ -413,6 +533,17 @@ class EpicCoachControllerTest {
         }
     }
 
+    /** The web answering on its own threads: the test's scheduler is run, without moving time, until [condition] holds. */
+    private fun TestScope.pumpUntil(what: String, state: () -> String = { "" }, condition: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
+        while (!condition()) {
+            if (System.nanoTime() > deadline) fail("timed out waiting for $what; ${state()}")
+            runCurrent()
+            Thread.sleep(5)
+        }
+        runCurrent()
+    }
+
     private val EpicCoachController.running get() = uiState.value.running
     private val EpicCoachController.switching get() = uiState.value.switchingDisplay
     private val EpicCoachController.resolution get() = uiState.value.activeResolution
@@ -463,6 +594,137 @@ class EpicCoachControllerTest {
         verify(exactly = 1) { h.service.setVirtualDisplayResolution(1280, 720, 240) }
         // The resolution change rebuilds the display; making sure it exists costs one idempotent call
         verify(exactly = 2) { h.service.startVirtualDisplay() }
+    }
+
+    @Test
+    fun `while running the game's input fields bring up the phone's keyboard, and stopping hides it again`() = runTest {
+        val h = harness()
+        every { h.service.setVirtualDisplayImePolicy(any()) } returns true
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+
+        assertTrue(h.controller.running)
+        assertEquals(true, h.controller.uiState.value.gameKeyboard)
+        // Asked for before the display is made (a display that is to bring the keyboard up has to be able to hold
+        // the top focus, which is settled when it is made), and again once it is up
+        val asked = h.boundedCalls.withIndex().filter { it.value == "setVirtualDisplayImePolicy" }.map { it.index }
+        assertEquals(2, asked.size)
+        assertTrue(asked[0] < h.boundedCalls.indexOf("setVirtualDisplayResolution"))
+        assertTrue(asked[0] < h.boundedCalls.indexOf("startVirtualDisplay"))
+        assertTrue(asked[1] > h.boundedCalls.indexOf("startVirtualDisplay"))
+        verify(exactly = 2) { h.service.setVirtualDisplayImePolicy(KEYBOARD_ON_THE_APP) }
+        verify(exactly = 0) { h.service.setVirtualDisplayImePolicy(KEYBOARD_HIDDEN) }
+
+        h.controller.stop()
+        advanceUntilIdle()
+
+        assertNull(h.controller.uiState.value.gameKeyboard)
+        // Hidden before anything else is put back, so that a display rebuilt for the scripts is built without it
+        assertTrue(h.boundedCalls.lastIndexOf("setVirtualDisplayImePolicy") < h.boundedCalls.lastIndexOf("setVirtualDisplayResolution"))
+        verify(exactly = 1) { h.service.setVirtualDisplayImePolicy(KEYBOARD_HIDDEN) }
+    }
+
+    @Test
+    fun `the keyboard is asked for in time for a display that is rebuilt at the start`() = runTest {
+        // With the setting off the display is made anew at every start: the ask has to come before it goes, or the
+        // new display cannot bring the keyboard up
+        val h = harness()
+        every { h.service.setVirtualDisplayImePolicy(any()) } returns true
+        h.controller.updateSettings { it.copy(resizeWithoutRestart = false) }
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+
+        assertTrue(h.controller.running)
+        assertEquals(true, h.controller.uiState.value.gameKeyboard)
+        val asked = h.boundedCalls.indexOf("setVirtualDisplayImePolicy")
+        assertTrue(asked > h.boundedCalls.indexOf("stopVirtualDisplay"))
+        assertTrue(asked < h.boundedCalls.indexOf("setVirtualDisplayResolution"))
+        assertTrue(asked < h.boundedCalls.indexOf("startVirtualDisplay"))
+    }
+
+    @Test
+    fun `with the game's keyboard switched off the display is asked for none, at the start as at the stop`() = runTest {
+        val h = harness()
+        every { h.service.setVirtualDisplayImePolicy(any()) } returns true
+        h.controller.updateSettings { it.copy(gameKeyboard = false) }
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+
+        assertTrue(h.controller.running)
+        assertNull(h.controller.uiState.value.gameKeyboard)
+        // Hidden before the display is made as well as after it is up
+        verify(exactly = 2) { h.service.setVirtualDisplayImePolicy(KEYBOARD_HIDDEN) }
+        verify(exactly = 0) { h.service.setVirtualDisplayImePolicy(KEYBOARD_ON_THE_APP) }
+
+        h.controller.stop()
+        advanceUntilIdle()
+
+        verify(exactly = 3) { h.service.setVirtualDisplayImePolicy(KEYBOARD_HIDDEN) }
+    }
+
+    @Test
+    fun `a device that will not let the keyboard be shown for the game is no reason not to start`() = runTest {
+        val h = harness()
+        every { h.service.setVirtualDisplayImePolicy(any()) } returns false
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+
+        assertTrue(h.controller.running)
+        assertNull(h.controller.uiState.value.errorMessage)
+        assertEquals(false, h.controller.uiState.value.gameKeyboard)
+        verify(exactly = 0) { h.service.stopVirtualDisplay() }
+    }
+
+    @Test
+    fun `a privileged service that does not know the keyboard call is no reason not to start either`() = runTest {
+        val h = harness()
+        // What a privileged process left over from an older app answers
+        every { h.service.setVirtualDisplayImePolicy(any()) } throws IllegalStateException("Method setVirtualDisplayImePolicy is unimplemented in the remote process")
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+
+        assertTrue(h.controller.running)
+        assertNull(h.controller.uiState.value.errorMessage)
+        assertEquals(false, h.controller.uiState.value.gameKeyboard)
+    }
+
+    @Test
+    fun `the keyboard setting changed while running is asked for at once`() = runTest {
+        val h = harness()
+        every { h.service.setVirtualDisplayImePolicy(any()) } returns true
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+        assertEquals(true, h.controller.uiState.value.gameKeyboard)
+
+        h.controller.updateSettings { it.copy(gameKeyboard = false) }
+        testScheduler.runCurrent()
+
+        assertNull(h.controller.uiState.value.gameKeyboard)
+        verify(exactly = 1) { h.service.setVirtualDisplayImePolicy(KEYBOARD_HIDDEN) }
+
+        h.controller.updateSettings { it.copy(gameKeyboard = true) }
+        testScheduler.runCurrent()
+
+        assertEquals(true, h.controller.uiState.value.gameKeyboard)
+        // Twice at the start, once for the change
+        verify(exactly = 3) { h.service.setVirtualDisplayImePolicy(KEYBOARD_ON_THE_APP) }
+    }
+
+    @Test
+    fun `a start given up after the keyboard was asked for hides it again`() = runTest {
+        // The runner becomes busy just as the display is up: the start is given up and everything is put back
+        val h = harness()
+        every { h.service.setVirtualDisplayImePolicy(any()) } answers {
+            h.runnerState.value = RunnerState(phase = RunnerPhase.Preparing)
+            true
+        }
+        h.controller.start(isTasksBusy = false)
+        testScheduler.runCurrent()
+
+        assertFalse(h.controller.running)
+        assertNull(h.controller.uiState.value.gameKeyboard)
+        verify(exactly = 2) { h.service.setVirtualDisplayImePolicy(KEYBOARD_ON_THE_APP) }
+        verify(exactly = 1) { h.service.setVirtualDisplayImePolicy(KEYBOARD_HIDDEN) }
     }
 
     @Test
@@ -858,10 +1120,20 @@ class EpicCoachControllerTest {
         h.controller.stop()
         advanceUntilIdle()
 
-        // Each size change is preceded by the display being taken down
+        // Each size change is preceded by the display being taken down, and the keyboard is settled before the
+        // display made in between: asked for at the start (it has to be able to bring the keyboard up), hidden at the
+        // stop (the scripts' display must not be able to)
         val changes = h.boundedCalls.indices.filter { h.boundedCalls[it] == "setVirtualDisplayResolution" }
         assertEquals(2, changes.size)
-        changes.forEach { at -> assertEquals("stopVirtualDisplay", h.boundedCalls[at - 1]) }
+        val (start, stop) = changes
+        assertEquals(
+            listOf("stopVirtualDisplay", "setVirtualDisplayImePolicy"),
+            h.boundedCalls.subList(start - 2, start),
+        )
+        assertEquals(
+            listOf("setVirtualDisplayImePolicy", "stopVirtualDisplay"),
+            h.boundedCalls.subList(stop - 2, stop),
+        )
         verify(exactly = 2) { h.service.stopVirtualDisplay() }
     }
 
@@ -886,8 +1158,8 @@ class EpicCoachControllerTest {
         (0 until 5).flatMap { listOf(SlotRef(DraftSlotKind.ALLY_PICK, it), SlotRef(DraftSlotKind.ENEMY_PICK, it)) }.toSet()
 
     /** A running helper whose virtual display shows what [shown] returns at the time. */
-    private fun TestScope.runningWithScreen(shown: () -> DecodedFrame): Pair<Harness, World> {
-        val world = cachedIcons()
+    private fun TestScope.runningWithScreen(cadence: Pair<Int, Int> = 1 to 1, shown: () -> DecodedFrame): Pair<Harness, World> {
+        val world = cachedIcons().apply { this.cadence = cadence }
         world.capturedJpeg = byteArrayOf(1)
         world.pooledDecoder = { _, _ -> shown() }
         val h = harness(world)
@@ -919,6 +1191,7 @@ class EpicCoachControllerTest {
         assertNull(h.controller.uiState.value.draftState.slotValue(ally0))
         assertTrue(h.controller.uiState.value.onDraftScreen)
         assertEquals("nine empty slots vote for the screen", 9, h.controller.uiState.value.emptySlotsSeen)
+        assertEquals("one pick row holds a card", 1, h.controller.uiState.value.cardsSeen)
         repeat(3) { nextTick() }
         assertEquals("nothing is asked of the site while a pick is unknown", 0, world.web.recommendCalls.get())
 
@@ -986,6 +1259,783 @@ class EpicCoachControllerTest {
         assertEquals(0, world.web.recommendCalls.get())
     }
 
+    // ── how often frames are read (2026-12-06, design §14) ──
+
+    private fun Harness.captures() = boundedCalls.count { it == "captureFrameJpeg" }
+
+    @Test
+    fun `frames come every interval while the picks may still be moving, then every third`() = runTest {
+        val (h, _) = runningWithScreen(cadence = Pair(3, 4)) { firstPickTaken() }
+
+        // The first frame found the columns, the second the pick: each keeps the quick cadence for twelve frames
+        assertEquals(1, h.captures())
+        repeat(12) { nextTick() }
+        assertEquals("twelve more frames, one per interval", 13, h.captures())
+        nextTick()
+        assertEquals("the twelfth after the pick was the last quick one", 14, h.captures())
+
+        // Nothing moved since: one frame in three
+        nextTick()
+        nextTick()
+        assertEquals("two intervals on: nothing read", 14, h.captures())
+        nextTick()
+        assertEquals(15, h.captures())
+        repeat(2) { nextTick() }
+        assertEquals(15, h.captures())
+        nextTick()
+        assertEquals(16, h.captures())
+    }
+
+    @Test
+    fun `a card where the frame before showed none brings the quick cadence back at once`() = runTest {
+        var shown = firstPickTaken()
+        val (h, _) = runningWithScreen(cadence = Pair(3, 4)) { shown }
+        // Past the quick cadence: every third interval now
+        repeat(14) { nextTick() }
+        assertEquals(14, h.captures())
+
+        // The game's second pick: seen on the slow frame, noted on the next — which is one interval later, not three
+        shown = draftFrame(
+            960, 540,
+            ally = listOf(RowState.CARD, RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+            enemy = List(5) { RowState.EMPTY },
+        )
+        nextTick()
+        nextTick()
+        assertEquals("one interval later", 15, h.captures())
+        nextTick()
+        assertEquals(SlotRef(DraftSlotKind.ALLY_PICK, 1), h.controller.uiState.value.draftState.unknownPicks.last())
+        assertEquals(16, h.captures())
+        repeat(12) { nextTick() }
+        assertEquals("and quick again for twelve frames", 28, h.captures())
+        repeat(2) { nextTick() }
+        assertEquals(28, h.captures())
+    }
+
+    @Test
+    fun `off the draft screen a frame is read every fourth interval, and the draft brings the quick cadence back`() = runTest {
+        var shown = allPicksTaken()
+        val (h, _) = runningWithScreen(cadence = Pair(3, 4)) { shown }
+        assertFalse(h.controller.uiState.value.onDraftScreen)
+
+        // No empty slot and no column known: not the draft, and nothing to read quickly
+        repeat(3) { nextTick() }
+        assertEquals("three intervals on: nothing read", 1, h.captures())
+        nextTick()
+        assertEquals("the fourth", 2, h.captures())
+        repeat(3) { nextTick() }
+        assertEquals(2, h.captures())
+        nextTick()
+        assertEquals(3, h.captures())
+
+        // The draft comes up: found by the frame that was due anyway, and read every interval from then on
+        shown = firstPickTaken()
+        repeat(3) { nextTick() }
+        assertEquals(3, h.captures())
+        nextTick()
+        assertEquals(4, h.captures())
+        assertTrue(h.controller.uiState.value.onDraftScreen)
+        nextTick()
+        assertEquals(5, h.captures())
+        nextTick()
+        assertEquals(6, h.captures())
+    }
+
+    @Test
+    fun `a frame that shows what the one before did tells the interface nothing`() = runTest {
+        val (h, _) = runningWithScreen { firstPickTaken() }
+        val shown = ArrayList<EpicCoachUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { h.controller.uiState.collect { shown += it } }
+        nextTick()
+        nextTick()
+        // The pick is noted by now; the frames after it show the same screen
+        assertEquals(setOf(SlotRef(DraftSlotKind.ALLY_PICK, 0)), h.controller.uiState.value.draftState.unknownPicks)
+        val told = shown.size
+        repeat(5) { nextTick() }
+        assertEquals("five frames, no change to draw", told, shown.size)
+        assertEquals(1, h.controller.uiState.value.cardsSeen)
+    }
+
+    @Test
+    fun `a face art that one place will not give is had from the other`() = runTest {
+        val world = cachedIcons().apply {
+            capturedJpeg = byteArrayOf(1)
+            pooledDecoder = { _, _ -> firstPickTaken() }
+            // The first place fails every time it is asked in this session
+            web.failFirst["/CeciliaBot/E7Assets-Temp/main/assets/face/c1002_l.png"] = AtomicInteger(50)
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        settle()
+
+        assertEquals("both arts indexed all the same", setOf("c1001", "c1002"), world.cardFaces.indexed)
+        assertEquals(2, h.controller.uiState.value.indexedFaceCount)
+        assertEquals(setOf("c1001", "c1002"), world.store.faces.keys)
+        assertEquals(1, world.web.facePaths.count { it.startsWith("/gh/CeciliaBot/") && it.endsWith("c1002_l.png") })
+        assertEquals("the first place is not asked again once the other gave it", 3, world.web.faceCalls.get())
+    }
+
+    @Test
+    fun `a face art that two places will not give the first time is had from the third`() = runTest {
+        val world = cachedIcons().apply {
+            capturedJpeg = byteArrayOf(1)
+            pooledDecoder = { _, _ -> firstPickTaken() }
+            // Both lose the first request for one art
+            web.failFirst["/CeciliaBot/E7Assets-Temp/main/assets/face/c1002_l.png"] = AtomicInteger(1)
+            web.failFirst["/gh/CeciliaBot/E7Assets-Temp@main/assets/face/c1002_l.png"] = AtomicInteger(1)
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        settle()
+
+        assertEquals("both arts indexed in the one start", setOf("c1001", "c1002"), world.cardFaces.indexed)
+        assertEquals(2, h.controller.uiState.value.indexedFaceCount)
+        assertEquals(
+            "the lost one asked of each place in its turn, until the third gives it",
+            listOf("/CeciliaBot/E7Assets-Temp/main/assets/face/c1002_l.png", "/gh/CeciliaBot/E7Assets-Temp@main/assets/face/c1002_l.png", "/gh/CeciliaBot/E7Assets-Temp/main/assets/face/c1002_l.png"),
+            world.web.facePaths.filter { it.endsWith("c1002_l.png") },
+        )
+        assertEquals("and the other once", 4, world.web.faceCalls.get())
+    }
+
+    // ── how the face arts are fetched: of each place in its turn, and again while the helper runs (2026-12-06, design §16) ──
+
+    /** The three places an art is asked of, first to last. */
+    private val facePlaces = listOf("CeciliaBot/E7Assets-Temp/main", "gh/CeciliaBot/E7Assets-Temp@main", "gh/CeciliaBot/E7Assets-Temp/main")
+
+    private fun facePath(place: Int, code: String) = "/${facePlaces[place]}/assets/face/${code}_l.png"
+
+    @Test
+    fun `an art is asked of its places one after another until one gives it, and the place that answered is asked first`() = runTest {
+        val world = cachedIcons().apply {
+            // The first place will not give the first art
+            web.failFirst[facePath(0, "c1001")] = AtomicInteger(1)
+            // One art is asked for at a time, so that the order is seen
+            faceDownloads = 1 to 20_000L
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        settle()
+
+        assertEquals("both arts indexed", setOf("c1001", "c1002"), world.cardFaces.indexed)
+        // Asked one art at a time: the first art is had from the second place before the second art is asked for at all,
+        // and that place, which answered, is asked first for the second art
+        assertEquals(
+            listOf(facePath(0, "c1001"), facePath(1, "c1001"), facePath(1, "c1002")),
+            world.web.facePaths.toList(),
+        )
+    }
+
+    @Test
+    fun `a face art that two places will not give is had from the third`() = runTest {
+        val world = cachedIcons().apply {
+            web.failFirst[facePath(0, "c1001")] = AtomicInteger(3)
+            web.failFirst[facePath(1, "c1001")] = AtomicInteger(3)
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        settle()
+
+        assertEquals("both arts indexed", setOf("c1001", "c1002"), world.cardFaces.indexed)
+        assertEquals(1, world.web.facePaths.count { it == facePath(2, "c1001") })
+    }
+
+    @Test
+    fun `an art that did not come at the start is asked for again while the helper runs, and a guess is looked at again once it is there`() = runTest {
+        // Every place refuses the second hero's art for the start's two rounds
+        val world = cachedIcons().apply {
+            capturedJpeg = byteArrayOf(1)
+            pooledDecoder = { _, _ -> firstPickTaken() }
+            for (place in facePlaces.indices) web.failFirst[facePath(place, "c1002")] = AtomicInteger(2)
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        settle()
+        assertEquals("one art is indexed; the other is not to be had for now", setOf("c1001"), world.cardFaces.indexed)
+        assertEquals(1, h.controller.uiState.value.indexedFaceCount)
+        val askedAtStart = world.web.faceCalls.get()
+
+        // The card is filled with a guess, which no later frame settles: three goes, and no more
+        world.cardFaces.answer = { attempt -> if (attempt <= 3) unsure("c1002", "c1001") else sure("c1002") }
+        nextTick()
+        settle()
+        assertEquals("c1002", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(setOf(ally0), h.controller.uiState.value.guessedSlots)
+        repeat(22) {
+            nextTick()
+            settle()
+        }
+        assertEquals(3, world.cardFaces.calls.size)
+        assertEquals(setOf(ally0), h.controller.uiState.value.guessedSlots)
+
+        // The line comes back. Until the wait is over nothing is asked; then the art is had and indexed
+        assertEquals("not asked again while the wait lasts", askedAtStart, world.web.faceCalls.get())
+        advanceTimeBy(world.faceDownloads.second - testScheduler.currentTime - 1)
+        settle()
+        assertEquals(askedAtStart, world.web.faceCalls.get())
+        advanceTimeBy(2)
+        settle()
+        assertEquals(setOf("c1001", "c1002"), world.cardFaces.indexed)
+        assertEquals(2, h.controller.uiState.value.indexedFaceCount)
+        assertEquals("the guesses are not handed over on the frame the art came", 3, world.cardFaces.calls.size)
+
+        // The next frame hands the guess to the matcher once more: now that the art is there, it is settled
+        nextTick()
+        settle()
+        assertEquals(4, world.cardFaces.calls.size)
+        assertEquals("c1002", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(setOf(ally0), h.controller.uiState.value.autoFilledSlots)
+        assertTrue(h.controller.uiState.value.guessedSlots.isEmpty())
+    }
+
+    @Test
+    fun `a place that does not answer a face art in good time is left for the next`() {
+        // Real threads and real waits: a place that holds the art, as one the line can barely reach does
+        val stalled = "/CeciliaBot/E7Assets-Temp/main/assets/face/c1002_l.png"
+        val world = World().apply {
+            web = FakeWeb(inline = false).apply { faceStallMs[stalled] = 1_500L }
+            apiTimeouts = ApiTimeouts(downloadSeconds = 20, quickDownloadSeconds = 1)
+            store.cachedBootstrap = BootstrapResponse(heroes = listOf(HeroInfo(code = "c1002")))
+            store.icons["c1002"] = byteArrayOf(2)
+            frameDecoder = { bytes -> DecodedFrame(112, 112, syntheticPortrait(bytes[0].toInt(), 112)) }
+        }
+        val h = Harness(world, newScope(Dispatchers.IO, world), Dispatchers.IO)
+        h.controller.start(isTasksBusy = false)
+        try {
+            awaitUntil("the art indexed", state = { "indexed ${world.cardFaces.indexed} paths ${world.web.facePaths}" }) { world.cardFaces.indexed.isNotEmpty() }
+            // Given up after a second, had from the next place at once: not waited the second and a half of the first
+            assertEquals(
+                listOf(stalled, "/gh/CeciliaBot/E7Assets-Temp@main/assets/face/c1002_l.png"),
+                world.web.facePaths.toList(),
+            )
+            assertEquals(1, h.controller.uiState.value.indexedFaceCount)
+        } finally {
+            h.controller.stop()
+            awaitUntil("the stop to finish") { !h.controller.isActive }
+        }
+    }
+
+    @Test
+    fun `the asking again for a missing art goes on while the helper runs and ends with it`() = runTest {
+        val world = cachedIcons().apply {
+            // Nothing is to be had this session
+            for (place in facePlaces.indices) web.failFirst[facePath(place, "c1002")] = AtomicInteger(1000)
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        settle()
+        assertEquals(setOf("c1001"), world.cardFaces.indexed)
+        val askedAtStart = world.web.faceCalls.get()
+
+        // One wait later it is asked for again: every place, twice over
+        advanceTimeBy(world.faceDownloads.second - testScheduler.currentTime - 1)
+        settle()
+        assertEquals(askedAtStart, world.web.faceCalls.get())
+        advanceTimeBy(2)
+        settle()
+        assertEquals(askedAtStart + 6, world.web.faceCalls.get())
+
+        // Stopped: nothing more is asked for. (The clock is not run idle: a loop that went on asking never would be)
+        h.controller.stop()
+        repeat(8) { settle() }
+        assertFalse("stopped", h.controller.isActive)
+        val askedByTheStop = world.web.faceCalls.get()
+        advanceTimeBy(world.faceDownloads.second * 6)
+        settle()
+        assertEquals("nothing asked for a helper that is down", askedByTheStop, world.web.faceCalls.get())
+    }
+
+    @Test
+    fun `a guess that no later frame settles is looked at three times in all`() = runTest {
+        val (h, world) = runningWithFaces { firstPickTaken() }
+        world.cardFaces.answer = { attempt -> if (attempt == 1) unsure("c1002", "c1001") else unsure("c1001", "c1002") }
+        nextTick()
+        settle()
+        repeat(60) {
+            nextTick()
+            settle()
+        }
+        assertEquals("a guess is not worked on for good", 3, world.cardFaces.calls.size)
+        assertEquals("the first guess stands", "c1002", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(setOf(ally0), h.controller.uiState.value.guessedSlots)
+    }
+
+    @Test
+    fun `a helper stopped and started again inside the retry wait does not keep the asking loop of the session before`() = runTest {
+        val world = cachedIcons().apply {
+            // Nothing is to be had, at any place
+            for (place in facePlaces.indices) web.failFirst[facePath(place, "c1002")] = AtomicInteger(1000)
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        settle()
+        assertEquals("the start's pass: the one art that is to be had, and every place twice for the other", 7, world.web.faceCalls.get())
+
+        // Stopped and started again at once, the clock hardly moving: the session before has not waited its wait out
+        h.controller.stop()
+        repeat(8) { settle() }
+        assertFalse("stopped", h.controller.isActive)
+        h.controller.start(isTasksBusy = false)
+        settle()
+        assertTrue(h.controller.running)
+        assertEquals("the new session's start asks for the missing one as much again", 13, world.web.faceCalls.get())
+
+        // One wait later it asks once — by then the loop of the session before would have woken too
+        advanceTimeBy(world.faceDownloads.second + 1)
+        settle()
+        assertEquals("one asking loop", 19, world.web.faceCalls.get())
+        advanceTimeBy(world.faceDownloads.second)
+        settle()
+        assertEquals(25, world.web.faceCalls.get())
+    }
+
+    // ── a token check in flight, the refresh button, damaged cache files (2026-12-07, design §17) ──
+
+    /** A decoder for which a file kept by an earlier session and damaged since is not an image: it starts with a zero. */
+    private fun decodingOnlySoundFiles(): (ByteArray) -> DecodedFrame? = { bytes ->
+        if (bytes[0] == 0.toByte()) throw IOException("not an image")
+        DecodedFrame(112, 112, syntheticPortrait(bytes[0].toInt(), 112))
+    }
+
+    @Test
+    fun `a face art on disk that does not decode is dropped, and fetched again`() = runTest {
+        val world = cachedIcons().apply { frameDecoder = decodingOnlySoundFiles() }
+        world.store.faces["c1001"] = byteArrayOf(0)
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        settle()
+
+        assertEquals("fetched again in the same pass, and indexed with the other", setOf("c1001", "c1002"), world.cardFaces.indexed)
+        assertTrue("asked of the line again", facePath(0, "c1001") in world.web.facePaths)
+        assertTrue("what is kept now decodes", world.store.faces.getValue("c1001").contentEquals("{}".toByteArray()))
+    }
+
+    @Test
+    fun `an icon on disk that does not decode is dropped, and fetched at the next sync`() = runTest {
+        val world = cachedIcons().apply {
+            web.heroCount = 2
+            frameDecoder = decodingOnlySoundFiles()
+        }
+        val h = harness(world)
+        // The catalog as the site gives it here has c0 and c1; the icon of c0, kept by an earlier session, was damaged since
+        world.store.icons["c0"] = byteArrayOf(0)
+        h.controller.refreshCatalog()
+        settle()
+        assertEquals("not indexed, and no longer kept as one", null, world.store.icons["c0"])
+        val indexed = h.controller.uiState.value.indexedHeroCount
+
+        h.controller.refreshCatalog()
+        settle()
+        assertTrue("fetched again at the next sync", world.store.icons.getValue("c0").contentEquals(byteArrayOf(1)))
+        assertEquals("indexed then, and no more", indexed + 1, h.controller.uiState.value.indexedHeroCount)
+    }
+
+    @Test
+    fun `a token check in flight does not overwrite a login made after it`() {
+        // Real threads: the site's answer to the token check is held back
+        val world = World().apply { web = FakeWeb(inline = false).apply { acceptsLogin = true } }
+        val h = Harness(world, newScope(Dispatchers.IO, world), Dispatchers.IO)
+        val held = CountDownLatch(1)
+        world.web.meHeld.set(held)
+        h.controller.applySessionToken("tok-site")
+        awaitUntil("the check asked for") { world.web.meCalls.get() >= 1 }
+
+        // The user logs in by mail meanwhile: that is the session they asked for last
+        h.controller.loginWithEmail("a@x", "pw")
+        awaitUntil("logged in by mail", state = { "token ${h.controller.uiState.value.settings.sessionToken}" }) {
+            h.controller.uiState.value.settings.sessionToken == "tok-mail"
+        }
+        held.countDown()
+        Thread.sleep(400)
+        assertEquals("the login by mail stands", "tok-mail", h.controller.uiState.value.settings.sessionToken)
+        assertTrue(h.controller.uiState.value.statusMessage.orEmpty().contains("로그인 완료"))
+    }
+
+    @Test
+    fun `asking again by hand while the arts are still coming in asks for the draft once they are in`() = runTest {
+        val world = heldFaces(2, 2).apply { cardFaces.answer = { unsure("c1001", "c1002") } }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        pumpUntil("the first art indexed", state = { "indexed ${world.cardFaces.indexed}" }) { world.cardFaces.indexed.isNotEmpty() }
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals(setOf(ally0), h.controller.uiState.value.guessedSlots)
+
+        // The refresh button: the pick on the page is a guess against part of the index, and is not asked for yet
+        h.controller.requestRecommendationNow()
+        settle()
+        Thread.sleep(100)
+        assertEquals("not asked for a draft of guesses", 0, world.web.recommendCalls.get())
+        assertTrue("and says why", h.controller.uiState.value.statusMessage.orEmpty().contains("그림"))
+
+        // The arts are in: the draft frames ask for the draft as it stands then, once
+        latchOf(world, 2).countDown()
+        pumpUntil("the arts ready") { h.controller.uiState.value.faceArtsReady }
+        repeat(3) { nextTick() }
+        settle()
+        pumpUntil("asked for once the arts are in") { world.web.recommendCalls.get() == 1 }
+        Thread.sleep(100)
+        assertEquals(1, world.web.recommendCalls.get())
+    }
+
+    @Test
+    fun `asking again by hand while the answer is still waited for asks nothing more`() {
+        // Real threads: the site's answer is held back
+        val world = cachedIcons().apply { web = FakeWeb(inline = false) }
+        val h = Harness(world, newScope(Dispatchers.IO, world), Dispatchers.IO)
+        val held = CountDownLatch(1)
+        world.web.recommendHeld.set(held)
+        h.controller.setSlotManually(SlotRef(DraftSlotKind.ALLY_PICK, 0), "c1001")
+        awaitUntil("asked once") { world.web.recommendCalls.get() == 1 }
+        assertTrue(h.controller.uiState.value.loadingRecommend)
+
+        // The refresh button twice more while the answer is waited for
+        h.controller.requestRecommendationNow()
+        h.controller.requestRecommendationNow()
+        Thread.sleep(300)
+        assertEquals("one of the day's questions for one draft", 1, world.web.recommendCalls.get())
+        held.countDown()
+        awaitUntil("answered", state = { "loading ${h.controller.uiState.value.loadingRecommend}" }) { !h.controller.uiState.value.loadingRecommend }
+        assertEquals(1, world.web.recommendCalls.get())
+    }
+
+    @Test
+    fun `a request refused because a session ended does not say so once the user has logged out`() {
+        // Real threads: the site's answer to the recommendation is held back, and is a refusal
+        val world = cachedIcons().apply {
+            web = FakeWeb(inline = false).apply { refusesRecommend = true }
+            store.current = EpicCoachSettings(sessionToken = "tok")
+        }
+        val h = Harness(world, newScope(Dispatchers.IO, world), Dispatchers.IO)
+        awaitUntil("the stored session loaded", state = { "token ${h.controller.uiState.value.settings.sessionToken}" }) {
+            h.controller.uiState.value.settings.sessionToken == "tok"
+        }
+        val held = CountDownLatch(1)
+        world.web.recommendHeld.set(held)
+        h.controller.setSlotManually(SlotRef(DraftSlotKind.ALLY_PICK, 0), "c1001")
+        awaitUntil("asked") { world.web.recommendCalls.get() == 1 }
+
+        // The user logs out before the answer comes
+        h.controller.logout()
+        assertEquals("", h.controller.uiState.value.settings.sessionToken)
+        held.countDown()
+        Thread.sleep(400)
+        assertFalse("not told of a session they ended themselves; error=${h.controller.uiState.value.errorMessage} status=${h.controller.uiState.value.statusMessage} me=${world.web.meCalls.get()}", h.controller.uiState.value.authExpired)
+        assertNull(h.controller.uiState.value.errorMessage)
+    }
+
+    // ── cards filled while the face arts are still coming in (2026-12-06, design §16) ──
+
+    /** A world of [count] heroes whose face arts the line holds back, one latch per art from [first] on. */
+    private fun heldFaces(count: Int, first: Int): World {
+        val world = World().apply {
+            web = FakeWeb(inline = false)
+            store.cachedBootstrap = BootstrapResponse(heroes = (1..count).map { HeroInfo(code = "c${1000 + it}") })
+            frameDecoder = { bytes -> DecodedFrame(112, 112, syntheticPortrait(bytes[0].toInt(), 112)) }
+            faceDownloads = 1 to 20_000L
+            faceWave = 1
+            capturedJpeg = byteArrayOf(1)
+            pooledDecoder = { _, _ -> firstPickTaken() }
+        }
+        for (n in 1..count) world.store.icons["c${1000 + n}"] = byteArrayOf(n.toByte())
+        for (n in first..count) world.web.faceHeld[facePath(0, "c${1000 + n}")] = CountDownLatch(1)
+        return world
+    }
+
+    private fun latchOf(world: World, n: Int) = world.web.faceHeld.getValue(facePath(0, "c${1000 + n}"))
+
+    /** One card on each side. */
+    private fun oneCardEach() = draftFrame(
+        960, 540,
+        ally = listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+        enemy = listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+    )
+
+    @Test
+    fun `a card is filled while the arts are still coming in, as a guess even where the matcher is sure, and settled once they are all in`() = runTest {
+        val world = heldFaces(2, 2).apply { cardFaces.answer = { sure("c1001") } }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+
+        // The first art is indexed while the second is still waited for: the card is filled with it at once
+        pumpUntil("the first art indexed", state = { "indexed ${world.cardFaces.indexed} paths ${world.web.facePaths}" }) { world.cardFaces.indexed.isNotEmpty() }
+        assertFalse(h.controller.uiState.value.faceArtsReady)
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals("c1001", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(setOf(ally0), h.controller.uiState.value.autoFilledSlots)
+        assertEquals("a guess, though the matcher is sure: the index is not whole yet", setOf(ally0), h.controller.uiState.value.guessedSlots)
+        assertEquals("the site is not asked on a guess made against part of the index", 0, world.web.recommendCalls.get())
+
+        // The second art comes and the pass is over: the card is looked at once more, and is the matcher's own
+        latchOf(world, 2).countDown()
+        pumpUntil("the arts ready") { h.controller.uiState.value.faceArtsReady }
+        assertEquals(setOf("c1001", "c1002"), world.cardFaces.indexed)
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals("c1001", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(setOf(ally0), h.controller.uiState.value.autoFilledSlots)
+        assertTrue(h.controller.uiState.value.guessedSlots.isEmpty())
+        pumpUntil("the site asked for the settled card") { world.web.recommendCalls.get() == 1 }
+    }
+
+    @Test
+    fun `a guess made while the arts are still coming in gives way to the matcher's best as more come in, and then stands`() = runTest {
+        val world = heldFaces(4, 2).apply {
+            faceLookEvery = 1
+            // Against part of the index the picture fits c1001 best; once c1003's art is in, that one
+            cardFaces.answer = { if ("c1003" in cardFaces.indexed) unsure("c1003", "c1001") else unsure("c1001", "c1003") }
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        pumpUntil("the first art indexed", state = { "indexed ${world.cardFaces.indexed} paths ${world.web.facePaths}" }) { world.cardFaces.indexed.isNotEmpty() }
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals("c1001", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(setOf(ally0), h.controller.uiState.value.guessedSlots)
+
+        // Another wave in, no surer than before: the best there is now goes in
+        latchOf(world, 2).countDown()
+        pumpUntil("the second art indexed") { "c1002" in world.cardFaces.indexed }
+        nextTick()
+        settle()
+        assertEquals("c1001", h.controller.uiState.value.draftState.slotValue(ally0))
+        latchOf(world, 3).countDown()
+        pumpUntil("the third art indexed") { "c1003" in world.cardFaces.indexed }
+        nextTick()
+        settle()
+        assertEquals("c1003", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals("a guess still", setOf(ally0), h.controller.uiState.value.guessedSlots)
+        assertEquals("and the site has not been asked yet", 0, world.web.recommendCalls.get())
+
+        // The pass is over: from now on a guess is changed by a sure match alone, as any other
+        latchOf(world, 4).countDown()
+        pumpUntil("the arts ready") { h.controller.uiState.value.faceArtsReady }
+        nextTick()
+        settle()
+        assertEquals("c1003", h.controller.uiState.value.draftState.slotValue(ally0))
+        pumpUntil("the site asked for the draft as it stands") { world.web.recommendCalls.get() == 1 }
+        world.cardFaces.answer = { unsure("c1001", "c1003") }
+        repeat(24) { nextTick() }
+        settle()
+        assertEquals("left alone by what is no surer", "c1003", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals("asked for once", 1, world.web.recommendCalls.get())
+    }
+
+    @Test
+    fun `the site is asked once for a frame in which several slots change`() {
+        // Real threads: a request launched in the meantime is on its way at once, as it is on a phone
+        val busy = java.util.concurrent.CountDownLatch(1)
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val world = World().apply {
+            store.cachedBootstrap = BootstrapResponse(heroes = (1..4).map { HeroInfo(code = "c${1000 + it}") })
+            for (n in 1..4) store.icons["c${1000 + n}"] = byteArrayOf(n.toByte())
+            frameDecoder = { bytes -> DecodedFrame(112, 112, syntheticPortrait(bytes[0].toInt(), 112)) }
+            capturedJpeg = byteArrayOf(1)
+            pooledDecoder = { _, _ -> oneCardEach() }
+            cardFaces.answer = { attempt ->
+                // The ally's card is matched first in each frame and the enemy's second. Guessed at first, sure — of
+                // other heroes — ten frames later
+                val allys = attempt % 2 == 1
+                if (attempt == 4) {
+                    busy.countDown()
+                    gate.await(15, TimeUnit.SECONDS)
+                }
+                when {
+                    attempt <= 2 && allys -> unsure("c1001", "c1002")
+                    attempt <= 2 -> unsure("c1002", "c1001")
+                    allys -> sure("c1003")
+                    else -> sure("c1004")
+                }
+            }
+        }
+        val h = Harness(world, newScope(Dispatchers.IO, world), Dispatchers.IO)
+        h.controller.start(isTasksBusy = false)
+        awaitUntil("asked for the draft filled with guesses") { world.web.recommendCalls.get() == 1 }
+        assertEquals("c1001", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals("c1002", h.controller.uiState.value.draftState.slotValue(enemy0))
+        assertEquals(setOf(ally0, enemy0), h.controller.uiState.value.guessedSlots)
+
+        // Ten frames later both guesses are looked at again, on one frame, and both turn out sure of another hero.
+        // The ally's is in, and the matcher is still busy with the enemy's
+        awaitUntil("the matcher busy with the enemy's card") { busy.count == 0L }
+        Thread.sleep(300)
+        assertEquals("c1003", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(setOf(enemy0), h.controller.uiState.value.guessedSlots)
+        assertEquals("nothing asked for it yet: the frame's cards are not all in", 1, world.web.recommendCalls.get())
+
+        gate.countDown()
+        awaitUntil("asked for the draft as it stands", state = { "calls ${world.web.recommendCalls.get()} enemy ${h.controller.uiState.value.draftState.slotValue(enemy0)}" }) { world.web.recommendCalls.get() == 2 }
+        Thread.sleep(300)
+        assertEquals("c1004", h.controller.uiState.value.draftState.slotValue(enemy0))
+        assertEquals("asked once for the draft as it stands, not once per slot", 2, world.web.recommendCalls.get())
+        h.controller.stop()
+        awaitUntil("the stop to finish") { !h.controller.isActive }
+    }
+
+    @Test
+    fun `a card looked at again for its slot is matched with what its own slot holds left among the candidates`() = runTest {
+        val world = cachedIcons().apply {
+            capturedJpeg = byteArrayOf(1)
+            pooledDecoder = { _, _ -> oneCardEach() }
+            cardFaces.answer = { attempt -> if (attempt % 2 == 1) unsure("c1001", "c1002") else unsure("c1002", "c1001") }
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        settle()
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals("c1001", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals("c1002", h.controller.uiState.value.draftState.slotValue(enemy0))
+        // What each card was matched without: the ally's nothing (no other slot held a hero yet), the enemy's the
+        // ally's hero
+        assertEquals(emptySet<String>(), world.cardFaces.calls[0].second)
+        assertEquals(setOf("c1001"), world.cardFaces.calls[1].second)
+
+        // Looked at again ten frames later: still the other's hero, and not its own — a guess is to be confirmed
+        // or bettered with every hero to choose from, never made to give way to the second best for want of its own
+        repeat(12) { nextTick() }
+        settle()
+        assertTrue(world.cardFaces.calls.size >= 4)
+        assertEquals(setOf("c1002"), world.cardFaces.calls[2].second)
+        assertEquals(setOf("c1001"), world.cardFaces.calls[3].second)
+    }
+
+    @Test
+    fun `a session started while an art is still missing, its pass slow for it, is asked for as soon as the pass is over`() = runTest {
+        val world = heldFaces(2, 2).apply {
+            cardFaces.answer = { sure("c1001") }
+            // The second art is to be had nowhere, whichever place is asked
+            for (place in facePlaces.indices) web.failFirst[facePath(place, "c1002")] = AtomicInteger(1000)
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        pumpUntil("the second art asked for", state = { "paths ${world.web.facePaths}" }) { world.web.facePaths.isNotEmpty() }
+        // Stopped with the pass still waiting on the line: that pass ends with the session, having indexed nothing more
+        h.controller.stop()
+        repeat(8) { settle() }
+        assertFalse(h.controller.isActive)
+        latchOf(world, 2).countDown()
+        assertEquals(setOf("c1001"), world.cardFaces.indexed)
+        val asked = world.web.facePaths.size
+
+        // Started again: the one missing art is asked for once more, and the pass is slow for it. The screen's card is
+        // matched meanwhile — a guess, and the site not asked
+        val held = CountDownLatch(1)
+        world.web.faceHeld[facePath(0, "c1002")] = held
+        h.controller.start(isTasksBusy = false)
+        pumpUntil("the missing art asked for again", state = { "paths ${world.web.facePaths.size}" }) { world.web.facePaths.size > asked }
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals("c1001", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(setOf(ally0), h.controller.uiState.value.guessedSlots)
+        assertEquals(0, world.web.recommendCalls.get())
+
+        // The pass is over, the index no bigger than before: the card is looked at on the very next frame all the same
+        held.countDown()
+        pumpUntil("the pass of the second session over") { h.controller.uiState.value.faceArtsReady }
+        assertEquals(setOf("c1001"), world.cardFaces.indexed)
+        nextTick()
+        settle()
+        assertTrue(h.controller.uiState.value.guessedSlots.isEmpty())
+        assertEquals(setOf(ally0), h.controller.uiState.value.autoFilledSlots)
+        pumpUntil("the site asked", state = { "calls ${world.cardFaces.calls.size}" }) { world.web.recommendCalls.get() == 1 }
+    }
+
+    @Test
+    fun `a draft filled in by hand while the arts are still coming in is asked for all the same`() = runTest {
+        val world = heldFaces(2, 2).apply { cardFaces.answer = { null } }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        pumpUntil("the second art asked for", state = { "paths ${world.web.facePaths}" }) { world.web.facePaths.isNotEmpty() }
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals(setOf(ally0), h.controller.uiState.value.draftState.unknownPicks)
+        assertEquals(0, world.web.recommendCalls.get())
+
+        h.controller.setSlotManually(ally0, "c1001")
+        pumpUntil("the site asked for the draft filled in by hand") { world.web.recommendCalls.get() == 1 }
+        latchOf(world, 2).countDown()
+        pumpUntil("the arts ready") { h.controller.uiState.value.faceArtsReady }
+    }
+
+    @Test
+    fun `what is on disk is indexed before anything is asked of the line`() = runTest {
+        val world = heldFaces(2, 2).apply {
+            store.faces["c1001"] = byteArrayOf(1)
+            cardFaces.answer = { sure("c1001") }
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+
+        pumpUntil("the second art asked for", state = { "indexed ${world.cardFaces.indexed} paths ${world.web.facePaths}" }) { world.web.facePaths.isNotEmpty() }
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals(setOf("c1001"), world.cardFaces.indexed)
+        assertEquals("filled with what is on disk, the line having answered nothing yet", "c1001", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(setOf(ally0), h.controller.uiState.value.guessedSlots)
+        latchOf(world, 2).countDown()
+        pumpUntil("the arts ready") { h.controller.uiState.value.faceArtsReady }
+    }
+
+    @Test
+    fun `a guess gets one more go for every so many arts that come in, and three more once the pass is over`() = runTest {
+        val world = heldFaces(4, 2).apply {
+            faceLookEvery = 2
+            cardFaces.answer = { unsure("c1002", "c1001") }
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+
+        pumpUntil("the first art indexed", state = { "indexed ${world.cardFaces.indexed} paths ${world.web.facePaths}" }) { world.cardFaces.indexed.isNotEmpty() }
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals("filled with a guess", setOf(ally0), h.controller.uiState.value.guessedSlots)
+        assertEquals(1, world.cardFaces.calls.size)
+
+        // Two arts in: the guess is looked at on the very next frame, once — not ten frames later, as an ordinary
+        // retry would — and then not again
+        latchOf(world, 2).countDown()
+        pumpUntil("the second art indexed") { "c1002" in world.cardFaces.indexed }
+        nextTick()
+        settle()
+        assertEquals(2, world.cardFaces.calls.size)
+        repeat(12) { nextTick() }
+        settle()
+        assertEquals("once for the two", 2, world.cardFaces.calls.size)
+
+        // One art more is not two: no look before its time
+        latchOf(world, 3).countDown()
+        pumpUntil("the third art indexed") { "c1003" in world.cardFaces.indexed }
+        repeat(12) { nextTick() }
+        settle()
+        assertEquals("not for one art", 2, world.cardFaces.calls.size)
+
+        // The fourth makes it two since the last look
+        latchOf(world, 4).countDown()
+        pumpUntil("the fourth art indexed") { "c1004" in world.cardFaces.indexed }
+        nextTick()
+        settle()
+        assertEquals("one for the two", 3, world.cardFaces.calls.size)
+
+        // The pass is over with that wave, and gives three goes of its own in place of that one: ten frames apart, and
+        // no more. (The capture is slower now that nothing moves on the screen: the frames take their ticks.)
+        pumpUntil("the arts ready") { h.controller.uiState.value.faceArtsReady }
+        repeat(12) { nextTick() }
+        settle()
+        assertEquals("and ten frames later the second", 4, world.cardFaces.calls.size)
+        var ticks = 0
+        while (world.cardFaces.calls.size < 5 && ticks < 400) {
+            nextTick()
+            ticks++
+        }
+        settle()
+        assertEquals("three in all", 5, world.cardFaces.calls.size)
+        repeat(120) { nextTick() }
+        settle()
+        assertEquals("and no more", 5, world.cardFaces.calls.size)
+    }
+
     // ── cards read from their pictures, and whose first pick it is (2026-12-05, design §10) ──
 
     /** Runs what the last tick started on the test scheduler, without moving time: a match, the request it brings, the answer. */
@@ -1021,6 +2071,8 @@ class EpicCoachControllerTest {
 
     private val ally0 = SlotRef(DraftSlotKind.ALLY_PICK, 0)
 
+    private val ally1 = SlotRef(DraftSlotKind.ALLY_PICK, 1)
+
     private val enemy0 = SlotRef(DraftSlotKind.ENEMY_PICK, 0)
 
     @Test
@@ -1041,6 +2093,7 @@ class EpicCoachControllerTest {
         assertTrue(state.unknownPicks.isEmpty())
         assertFalse("the user may change it", ally0 in state.lockedSlots)
         assertEquals(setOf(ally0), h.controller.uiState.value.autoFilledSlots)
+        assertTrue(h.controller.uiState.value.guessedSlots.isEmpty())
         assertTrue(h.controller.uiState.value.cardSuggestions.isEmpty())
         assertEquals(1, world.web.recommendCalls.get())
         assertTrue("nothing else was entered", excluded.isEmpty())
@@ -1092,8 +2145,10 @@ class EpicCoachControllerTest {
         assertNull(h.controller.uiState.value.draftState.slotValue(enemy1))
     }
 
+    // ── a card the matcher is not sure of is filled with its best hero all the same (2026-12-06, design §15) ──
+
     @Test
-    fun `a card the matcher is not sure of is left to the user, its best candidates offered, and nothing is asked of the site`() = runTest {
+    fun `a card the matcher is not sure of is filled with its best hero as a guess, its best candidates offered, and the site is asked for it`() = runTest {
         val (h, world) = runningWithFaces { firstPickTaken() }
         // Its best candidates, one of a hero the catalog does not have
         world.cardFaces.answer = { unsure("c1002", "c9999", "c1001") }
@@ -1101,19 +2156,191 @@ class EpicCoachControllerTest {
         nextTick()
         settle()
 
-        val state = h.controller.uiState.value.draftState
-        assertEquals(setOf(ally0), state.unknownPicks)
-        assertNull(state.slotValue(ally0))
-        assertEquals(listOf("c1002", "c1001"), h.controller.uiState.value.cardSuggestions[ally0])
-        assertTrue(h.controller.uiState.value.autoFilledSlots.isEmpty())
-        assertEquals("a draft with a pick unknown is not asked about", 0, world.web.recommendCalls.get())
+        val ui = h.controller.uiState.value
+        val state = ui.draftState
+        assertEquals("the best candidate goes in at once, right or wrong", "c1002", state.slotValue(ally0))
+        assertTrue(state.unknownPicks.isEmpty())
+        assertFalse("the user may change it", ally0 in state.lockedSlots)
+        assertEquals(setOf(ally0), ui.autoFilledSlots)
+        assertEquals("marked as a guess, not as a hero the matcher is sure of", setOf(ally0), ui.guessedSlots)
+        assertEquals("the rest are the picker's first offers", listOf("c1002", "c1001"), ui.cardSuggestions[ally0])
+        // A pick left without a name kept the site from being asked at all
+        assertEquals("nothing is left without a name: asked at once", 1, world.web.recommendCalls.get())
+        assertTrue("asked for the guessed hero", world.web.recommendBodies.single().contains("c1002"))
+        assertFalse("not for a hero the catalog does not have", world.web.recommendBodies.single().contains("c9999"))
+        assertFalse(ui.loadingRecommend)
 
-        // The user picks one: the candidates are gone and the draft is worth asking about
-        h.controller.setSlotManually(ally0, "c1002")
+        // The user picks another: the candidates and the guess mark are gone, and the slot is the user's
+        h.controller.setSlotManually(ally0, "c1001")
         assertTrue(h.controller.uiState.value.cardSuggestions.isEmpty())
-        assertEquals("c1002", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertTrue(h.controller.uiState.value.autoFilledSlots.isEmpty())
+        assertTrue(h.controller.uiState.value.guessedSlots.isEmpty())
+        assertEquals("c1001", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertTrue(ally0 in h.controller.uiState.value.draftState.lockedSlots)
+    }
+
+    @Test
+    fun `a hero the catalog does not have is passed over for the next candidate, and a card with none known is left to the user`() = runTest {
+        val (h, world) = runningWithFaces {
+            draftFrame(
+                960, 540,
+                ally = listOf(RowState.CARD, RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+                enemy = List(5) { RowState.EMPTY },
+            )
+        }
+        // The first card's best heroes are two the catalog does not have; the second's best one is, though the matcher
+        // is sure of it — sure of a hero nobody can enter is no sure match
+        world.cardFaces.answer = { attempt ->
+            if (attempt == 1) unsure("c9999", "c8888", "c1001")
+            else CardFaceMatch(code = "c9999", score = 1.9f, runnerUp = 1.3f, confident = true, candidates = listOf("c9999" to 1.9f, "c1002" to 1.3f))
+        }
+
+        nextTick()
         settle()
+
+        val ui = h.controller.uiState.value
+        assertEquals(listOf("c1001", "c1002"), ui.draftState.allyPicks.take(2))
+        assertTrue(ui.draftState.unknownPicks.isEmpty())
+        assertEquals(setOf(ally0, ally1), ui.guessedSlots)
+        assertEquals(listOf("c1001"), ui.cardSuggestions[ally0])
+        // A guessed hero is in the draft for the cards matched after it, as an entered one is: the game shows none twice
+        assertEquals(setOf("c1001"), world.cardFaces.calls[1].second)
+
+        // A new match on the same two cards, whose candidates the catalog now has none of: nothing to fill them with,
+        // so they stay the user's to enter, and the site is not asked about the draft
+        h.controller.newMatch()
+        world.cardFaces.answer = { unsure("c9999", "c8888") }
+        repeat(2) {
+            nextTick()
+            settle()
+        }
+        assertEquals(4, world.cardFaces.calls.size)
+        assertTrue("nothing the catalog has: not filled", h.controller.uiState.value.draftState.allyPicks.all { it == null })
+        assertEquals(setOf(ally0, ally1), h.controller.uiState.value.draftState.unknownPicks)
+        assertTrue(h.controller.uiState.value.cardSuggestions.isEmpty())
+        assertTrue(h.controller.uiState.value.guessedSlots.isEmpty())
         assertEquals(1, world.web.recommendCalls.get())
+    }
+
+    @Test
+    fun `a guess is settled by a later frame that is sure of its hero, and left alone by one that is not`() = runTest {
+        val (h, world) = runningWithFaces { firstPickTaken() }
+        world.cardFaces.answer = { attempt ->
+            when (attempt) {
+                1 -> unsure("c1002", "c1001")
+                2 -> unsure("c1001", "c1002")
+                else -> sure("c1001")
+            }
+        }
+        nextTick()
+        settle()
+        assertEquals("c1002", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(setOf(ally0), h.controller.uiState.value.guessedSlots)
+
+        // Eleven frames later the card goes to the matcher again, as a card without a hero does. One that is no surer
+        // than the first changes nothing: the guess does not follow whatever is ahead on a frame
+        repeat(10) {
+            nextTick()
+            settle()
+        }
+        assertEquals(1, world.cardFaces.calls.size)
+        nextTick()
+        settle()
+        assertEquals(2, world.cardFaces.calls.size)
+        assertEquals("c1002", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(setOf(ally0), h.controller.uiState.value.guessedSlots)
+        assertEquals(listOf("c1002", "c1001"), h.controller.uiState.value.cardSuggestions[ally0])
+        assertEquals(1, world.web.recommendCalls.get())
+
+        // The third go is sure of another hero: that settles it, and the changed draft is asked about
+        repeat(10) {
+            nextTick()
+            settle()
+        }
+        nextTick()
+        settle()
+        assertEquals(3, world.cardFaces.calls.size)
+        val ui = h.controller.uiState.value
+        assertEquals("c1001", ui.draftState.slotValue(ally0))
+        assertEquals(setOf(ally0), ui.autoFilledSlots)
+        assertTrue(ui.guessedSlots.isEmpty())
+        assertTrue(ui.cardSuggestions.isEmpty())
+        assertEquals(2, world.web.recommendCalls.get())
+
+        // A settled card is not worked on any more
+        repeat(40) {
+            nextTick()
+            settle()
+        }
+        assertEquals(3, world.cardFaces.calls.size)
+    }
+
+    @Test
+    fun `a card goes to the matcher only on a frame that ends two in a row showing it`() = runTest {
+        var shown = firstPickTaken()
+        val (h, world) = runningWithFaces { shown }
+        world.cardFaces.answer = { attempt -> if (attempt == 1) null else unsure("c1002", "c1001") }
+        nextTick()
+        settle()
+        assertEquals(1, world.cardFaces.calls.size)
+        assertEquals(setOf(ally0), h.controller.uiState.value.draftState.unknownPicks)
+
+        // The frame before the second go would fall shows an empty slot, a card flickering out
+        repeat(9) {
+            nextTick()
+            settle()
+        }
+        shown = draftFrame(960, 540, List(5) { RowState.EMPTY }, List(5) { RowState.EMPTY })
+        nextTick()
+        settle()
+        // Seen once more: the pick is still noted, but not handed over — the empty frame might have been cut instead
+        shown = firstPickTaken()
+        nextTick()
+        settle()
+        assertEquals("matched on no frame that did not show the card twice over", 1, world.cardFaces.calls.size)
+        assertNull(h.controller.uiState.value.draftState.slotValue(ally0))
+
+        // Seen twice in a row again: matched, and the guess fills the slot
+        nextTick()
+        settle()
+        assertEquals(2, world.cardFaces.calls.size)
+        assertEquals("c1002", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(setOf(ally0), h.controller.uiState.value.guessedSlots)
+    }
+
+    @Test
+    fun `the guesses of a draft are forgotten with the draft, and stay with it over a stop`() = runTest {
+        val (h, world) = runningWithFaces { firstPickTaken() }
+        world.cardFaces.answer = { unsure("c1002", "c1001") }
+        nextTick()
+        settle()
+        assertEquals(setOf(ally0), h.controller.uiState.value.guessedSlots)
+
+        // Stopped: the draft stays on the page, and with it what the helper filled by itself and what of that was a
+        // guess — shown as such, and looked at again once the helper runs
+        h.controller.stop()
+        repeat(8) { settle() }
+        assertFalse(h.controller.isActive)
+        assertEquals("c1002", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(setOf(ally0), h.controller.uiState.value.guessedSlots)
+        assertEquals(setOf(ally0), h.controller.uiState.value.autoFilledSlots)
+        assertEquals(setOf(ally0), h.controller.uiState.value.cardSuggestions.keys)
+
+        // Started again with the same card on the screen: the guess goes to the matcher once more, and a sure match settles it
+        world.cardFaces.answer = { sure("c1002") }
+        h.controller.start(isTasksBusy = false)
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals("c1002", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertTrue(h.controller.uiState.value.guessedSlots.isEmpty())
+        assertEquals(setOf(ally0), h.controller.uiState.value.autoFilledSlots)
+        assertTrue(h.controller.uiState.value.cardSuggestions.isEmpty())
+
+        // A new match forgets it all with the draft
+        h.controller.newMatch()
+        assertTrue(h.controller.uiState.value.guessedSlots.isEmpty())
+        assertTrue(h.controller.uiState.value.autoFilledSlots.isEmpty())
+        assertTrue(h.controller.uiState.value.cardSuggestions.isEmpty())
     }
 
     @Test
@@ -1263,6 +2490,7 @@ class EpicCoachControllerTest {
             h.controller.uiState.value.draftState.allyPicks.all { it == null },
         )
         assertTrue(h.controller.uiState.value.autoFilledSlots.isEmpty())
+        assertTrue(h.controller.uiState.value.guessedSlots.isEmpty())
         assertEquals("and nothing is asked of the site for it", 0, world.web.recommendCalls.get())
 
         // The empty screen clears the pick in its time, and the slot stays empty
@@ -1377,6 +2605,26 @@ class EpicCoachControllerTest {
     }
 
     @Test
+    fun `the frames' count toward whose first pick it is starts over with a new session`() = runTest {
+        val shown = enemyFirstTaken()
+        val (h, _) = runningWithFaces { shown }
+        val controller = h.controller
+        nextTick()
+        nextTick() // one frame short of an answer
+        assertTrue(controller.uiState.value.draftState.myFirstPick)
+
+        // Stopped and started again on the same screen: the frames of the session before do not count
+        controller.stop()
+        advanceUntilIdle()
+        controller.start(isTasksBusy = false)
+        settle() // the session's first frame
+        nextTick() // the second
+        assertTrue("two frames of this session", controller.uiState.value.draftState.myFirstPick)
+        nextTick()
+        assertFalse("found on the third frame of this session, as on any", controller.uiState.value.draftState.myFirstPick)
+    }
+
+    @Test
     fun `a face art that did not come is asked for again before its hero is left to the user`() = runTest {
         val world = cachedIcons().apply {
             capturedJpeg = byteArrayOf(1)
@@ -1389,7 +2637,9 @@ class EpicCoachControllerTest {
         settle()
 
         assertEquals("both arts indexed in the one start", setOf("c1001", "c1002"), world.cardFaces.indexed)
-        assertEquals("the lost one asked for twice, the other once", 3, world.web.faceCalls.get())
+        assertEquals("the lost one asked for again, at the other place; the other once", 3, world.web.faceCalls.get())
+        assertEquals(2, world.web.facePaths.count { it.startsWith("/CeciliaBot/") })
+        assertEquals(1, world.web.facePaths.count { it.startsWith("/gh/CeciliaBot/") })
         assertEquals(2, h.controller.uiState.value.indexedFaceCount)
         assertEquals(setOf("c1001", "c1002"), world.store.faces.keys)
     }
@@ -1450,7 +2700,9 @@ class EpicCoachControllerTest {
         val enemyRight = width - 0.60f * height
         fun unseen(ally: List<RowState>, enemy: List<RowState>) =
             draftFrame(width, height, ally, enemy, allyInnerLeft = allyLeft, enemyInnerRight = enemyRight)
-        var shown = unseen(listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY), List(5) { RowState.EMPTY })
+        // Only the ally side has an empty slot at first: a column found for the first time counts only beside the
+        // other side's, so nothing is made of it until the screen is registered
+        var shown = unseen(listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY), List(5) { RowState.CARD })
         val world = cachedIcons().apply {
             nativeDisplay = DisplayConfigSpec(width, height, 420)
             capturedJpeg = byteArrayOf(1)
@@ -1465,11 +2717,22 @@ class EpicCoachControllerTest {
         assertFalse(h.controller.uiState.value.onDraftScreen)
         assertTrue(h.controller.uiState.value.draftState.unknownPicks.isEmpty())
 
-        // The user registers the screen; its columns are found as they are on it and persisted
+        // The user registers the screen; its columns are found as they are on it and persisted. The enemy side, all
+        // cards on this frame, is learned from the next frame with an empty slot on it
         world.frameDecoder = { shown }
         h.controller.registerDraftScreen()
         testScheduler.runCurrent()
         assertEquals(1, h.controller.uiState.value.screenTemplates)
+        assertNotNull(world.store.registeredColumns["${width}x${height}"])
+        assertTrue(h.controller.uiState.value.statusMessage.orEmpty().contains("픽 열 한 곳만 찾았습니다"))
+
+        shown = unseen(listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY), List(5) { RowState.EMPTY })
+        world.frameDecoder = { shown }
+        h.controller.registerDraftScreen()
+        testScheduler.runCurrent()
+
+        // Each registration keeps its own frame as a screen to know the draft by
+        assertEquals(2, h.controller.uiState.value.screenTemplates)
         assertNotNull(world.store.registeredColumns["${width}x${height}"])
         assertTrue(h.controller.uiState.value.statusMessage.orEmpty().contains("픽 열 자리도 찾았습니다"))
         nextTick()
@@ -1501,10 +2764,16 @@ class EpicCoachControllerTest {
         assertTrue(h.controller.uiState.value.onDraftScreen)
         assertEquals(setOf(SlotRef(DraftSlotKind.ALLY_PICK, 0)), h.controller.uiState.value.draftState.unknownPicks)
 
-        // Clearing forgets both the screens and the learned columns
+        // Clearing forgets both the screens and the learned columns: the frame both columns show on is still the
+        // draft by its shape, and it is read as before; one side on its own is not made anything of again
         h.controller.clearDraftScreens()
         testScheduler.runCurrent()
         assertTrue(world.store.registeredColumns.isEmpty())
+        h.controller.newMatch()
+        repeat(2) { nextTick() }
+        assertTrue(h.controller.uiState.value.onDraftScreen)
+        assertEquals(setOf(SlotRef(DraftSlotKind.ALLY_PICK, 0)), h.controller.uiState.value.draftState.unknownPicks)
+        shown = unseen(listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY), List(5) { RowState.CARD })
         h.controller.newMatch()
         repeat(2) { nextTick() }
         assertFalse(h.controller.uiState.value.onDraftScreen)
@@ -2038,5 +3307,513 @@ class EpicCoachControllerTest {
         assertTrue(h.controller.uiState.value.draftState.unknownPicks.isEmpty())
         assertEquals(0, h.controller.uiState.value.emptySlotsSeen)
         assertTrue("nothing should reach the scope's handler: ${world.uncaught}", world.uncaught.isEmpty())
+    }
+
+    // ── a helper started before the catalog is in (2026-12-07, design §17) ──
+
+    @Test
+    fun `a helper started before the catalog is in fills as guesses until the arts of the catalog are in, and asks the site only then`() = runTest {
+        // The first run after the install: no catalog on disk, and the site's comes in after the start
+        val world = World().apply {
+            web = FakeWeb(inline = false).apply { heroCount = 2 }
+            faceDownloads = 1 to 20_000L
+            faceWave = 1
+            capturedJpeg = byteArrayOf(1)
+            pooledDecoder = { _, _ -> firstPickTaken() }
+            frameDecoder = { bytes -> DecodedFrame(112, 112, syntheticPortrait(bytes[0].toInt(), 112)) }
+            cardFaces.answer = { sure("c0") }
+        }
+        // The line holds the second hero's art back; the first comes at once
+        val held = CountDownLatch(1)
+        world.web.faceHeld[facePath(0, "c1")] = held
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        pumpUntil("the catalog in", state = { "heroes ${h.controller.uiState.value.heroes.size}" }) { h.controller.uiState.value.heroes.isNotEmpty() }
+        pumpUntil("the first art indexed", state = { "indexed ${world.cardFaces.indexed} paths ${world.web.facePaths}" }) { world.cardFaces.indexed.isNotEmpty() }
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals("c0", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(setOf(ally0), h.controller.uiState.value.autoFilledSlots)
+        assertEquals("a guess, though the matcher is sure: the arts of the catalog are not all in", setOf(ally0), h.controller.uiState.value.guessedSlots)
+        assertEquals("the site is not asked on a guess made against part of the index", 0, world.web.recommendCalls.get())
+
+        // The second art comes and the pass is over: the card is looked at once more, is the matcher's own, and that draft is asked for
+        held.countDown()
+        pumpUntil("the arts ready") { h.controller.uiState.value.faceArtsReady }
+        assertEquals(setOf("c0", "c1"), world.cardFaces.indexed)
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals("c0", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertTrue(h.controller.uiState.value.guessedSlots.isEmpty())
+        pumpUntil("the site asked for the settled card") { world.web.recommendCalls.get() == 1 }
+        Thread.sleep(100)
+        assertEquals("asked once", 1, world.web.recommendCalls.get())
+    }
+
+    @Test
+    fun `a pass of the arts cut short does not say the arts are in`() = runTest {
+        // The catalog is refreshed while the helper is down: the refresh's own pass brings the arts, the line holding one back
+        val world = World().apply {
+            web = FakeWeb(inline = false).apply { heroCount = 2 }
+            faceDownloads = 1 to 20_000L
+            faceWave = 1
+            frameDecoder = { bytes -> DecodedFrame(112, 112, syntheticPortrait(bytes[0].toInt(), 112)) }
+        }
+        val held = CountDownLatch(1)
+        world.web.faceHeld[facePath(0, "c1")] = held
+        val h = harness(world)
+        h.controller.refreshCatalog()
+        pumpUntil("the first art indexed") { world.cardFaces.indexed.isNotEmpty() }
+        assertFalse(h.controller.uiState.value.faceArtsReady)
+
+        // The helper is started meanwhile — its first pass waits behind that one — and the catalog is asked for again:
+        // the first refresh is cut short in the middle of its pass
+        h.controller.start(isTasksBusy = false)
+        h.controller.refreshCatalog()
+        pumpUntil("the newer refresh done") { !h.controller.uiState.value.catalogSyncing }
+        assertFalse("a pass that did not finish says nothing", h.controller.uiState.value.faceArtsReady)
+
+        // The helper's own pass, which waited behind that one, gets there: that one says it
+        held.countDown()
+        pumpUntil("the arts ready") { h.controller.uiState.value.faceArtsReady }
+        assertEquals(setOf("c0", "c1"), world.cardFaces.indexed)
+    }
+
+    // ── a catalog that comes late, and the catalog's own pass over the arts (2026-12-07, design §17) ──
+
+    @Test
+    fun `a catalog that comes in after a start that could not get it has its arts fetched as the session's own, guesses first`() = runTest {
+        val world = World().apply {
+            web = FakeWeb(inline = false).apply { heroCount = 2 }
+            faceDownloads = 1 to 20_000L
+            faceWave = 1
+            capturedJpeg = byteArrayOf(1)
+            pooledDecoder = { _, _ -> firstPickTaken() }
+            frameDecoder = { bytes -> DecodedFrame(112, 112, syntheticPortrait(bytes[0].toInt(), 112)) }
+            cardFaces.answer = { sure("c0") }
+            // The site would not give the catalog at the start
+            web.failFirst["/api/bootstrap"] = AtomicInteger(1)
+        }
+        // The line holds the second hero's art back; the first comes at once
+        val held = CountDownLatch(1)
+        world.web.faceHeld[facePath(0, "c1")] = held
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        pumpUntil("the start's asking of the catalog over, and refused") { h.controller.running && !h.controller.uiState.value.catalogSyncing }
+        assertTrue(h.controller.uiState.value.heroes.isEmpty())
+        assertFalse("nothing to fetch for is not: the arts are in", h.controller.uiState.value.faceArtsReady)
+
+        // The user asks for the catalog again and it comes in: the session fetches the arts itself, one wait later
+        h.controller.refreshCatalog()
+        pumpUntil("the catalog in") { h.controller.uiState.value.heroes.isNotEmpty() }
+        advanceTimeBy(world.faceDownloads.second - testScheduler.currentTime - 1)
+        settle()
+        assertTrue("not before the wait is over", world.cardFaces.indexed.isEmpty())
+        advanceTimeBy(2)
+        pumpUntil("the first art indexed", state = { "indexed ${world.cardFaces.indexed} paths ${world.web.facePaths}" }) { world.cardFaces.indexed.isNotEmpty() }
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals("c0", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals("a guess, though the matcher is sure", setOf(ally0), h.controller.uiState.value.guessedSlots)
+        assertEquals("and the site not asked", 0, world.web.recommendCalls.get())
+
+        held.countDown()
+        pumpUntil("the arts ready") { h.controller.uiState.value.faceArtsReady }
+        repeat(3) { nextTick() }
+        settle()
+        assertTrue(h.controller.uiState.value.guessedSlots.isEmpty())
+        pumpUntil("asked for the settled card") { world.web.recommendCalls.get() == 1 }
+        Thread.sleep(100)
+        assertEquals("once", 1, world.web.recommendCalls.get())
+    }
+
+    @Test
+    fun `a refresh of the catalog while the helper is down brings its arts in, for the next start`() = runTest {
+        val world = World().apply {
+            web = FakeWeb(inline = false).apply { heroCount = 2 }
+            faceDownloads = 1 to 20_000L
+            frameDecoder = { bytes -> DecodedFrame(112, 112, syntheticPortrait(bytes[0].toInt(), 112)) }
+        }
+        val h = harness(world)
+        h.controller.refreshCatalog()
+        pumpUntil("the refresh done") { !h.controller.uiState.value.catalogSyncing }
+        assertEquals("the arts indexed while the helper is down", setOf("c0", "c1"), world.cardFaces.indexed)
+        assertEquals(2, h.controller.uiState.value.indexedFaceCount)
+    }
+
+    // ── what a review of the session's ends found: a stop, a start, a new match (2026-12-07, design §17) ──
+
+    @Test
+    fun `a pass of the arts a stop leaves waiting does not hold the next session's back`() {
+        // Real threads: the line holds the first art of the first session for a long time
+        val stalled = facePath(0, "c1001")
+        val world = World().apply {
+            web = FakeWeb(inline = false).apply { faceStallMs[stalled] = 60_000L }
+            apiTimeouts = ApiTimeouts(downloadSeconds = 60, quickDownloadSeconds = 60)
+            store.cachedBootstrap = BootstrapResponse(heroes = listOf(HeroInfo(code = "c1001"), HeroInfo(code = "c1002")))
+            for (n in 1..2) store.icons["c${1000 + n}"] = byteArrayOf(n.toByte())
+            frameDecoder = { bytes -> DecodedFrame(112, 112, syntheticPortrait(bytes[0].toInt(), 112)) }
+            faceDownloads = 1 to 20_000L
+            faceWave = 1
+        }
+        val h = Harness(world, newScope(Dispatchers.IO, world), Dispatchers.IO)
+        h.controller.start(isTasksBusy = false)
+        try {
+            awaitUntil("the first art asked for", state = { "paths ${world.web.facePaths}" }) { stalled in world.web.facePaths }
+
+            // Stopped while the first art is waited for: that wait is given up with the session
+            h.controller.stop()
+            awaitUntil("the stop to finish") { !h.controller.isActive }
+
+            // Started again, the line answering now: the new session's pass asks at once, not once the old wait would be over
+            world.web.faceStallMs.remove(stalled)
+            h.controller.start(isTasksBusy = false)
+            awaitUntil("the new session's pass asking for the first art", state = { "paths ${world.web.facePaths}" }) {
+                world.web.facePaths.count { it == stalled } >= 2
+            }
+            awaitUntil("both arts in", state = { "indexed ${world.cardFaces.indexed}" }) { world.cardFaces.indexed.size == 2 }
+            awaitUntil("the arts ready") { h.controller.uiState.value.faceArtsReady }
+        } finally {
+            h.controller.stop()
+            awaitUntil("the stop to finish") { !h.controller.isActive }
+        }
+    }
+
+    @Test
+    fun `an art whose file cannot be written is indexed all the same, and the rest with it`() = runTest {
+        // A disk that is full: nothing can be kept, and nothing kept from being indexed
+        val world = World().apply {
+            store.cachedBootstrap = BootstrapResponse(heroes = (1..3).map { HeroInfo(code = "c${1000 + it}") })
+            for (n in 1..3) store.icons["c${1000 + n}"] = byteArrayOf(n.toByte())
+            store.failFaceWrites = 1000
+            frameDecoder = { bytes -> DecodedFrame(112, 112, syntheticPortrait(bytes[0].toInt(), 112)) }
+            faceWave = 2
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        settle()
+        assertEquals("every art indexed", setOf("c1001", "c1002", "c1003"), world.cardFaces.indexed)
+        assertTrue("and none kept", world.store.faces.isEmpty())
+        assertTrue(h.controller.uiState.value.faceArtsReady)
+    }
+
+    @Test
+    fun `a pass of the arts that fails at its very start does not end the asking over again`() = runTest {
+        val world = cachedIcons().apply { faceDownloads = 1 to 20_000L }
+        // The disk cannot be read for a moment after the start
+        world.store.failFaceReads = 1
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        settle()
+        assertTrue("nothing came of the first pass", world.cardFaces.indexed.isEmpty())
+        assertFalse("and a pass that did not finish does not pass for a whole one", h.controller.uiState.value.faceArtsReady)
+
+        // One wait later the pass is made over, and this time it is whole
+        advanceTimeBy(world.faceDownloads.second - testScheduler.currentTime - 1)
+        settle()
+        assertTrue(world.cardFaces.indexed.isEmpty())
+        advanceTimeBy(2)
+        settle()
+        assertEquals(setOf("c1001", "c1002"), world.cardFaces.indexed)
+        assertTrue(h.controller.uiState.value.faceArtsReady)
+    }
+
+    @Test
+    fun `a new match while the frame's cards are still being matched does not ask for the empty draft`() {
+        // Real threads: the matcher is still at the second card of a frame when the user starts another match
+        val busy = java.util.concurrent.CountDownLatch(1)
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val world = World().apply {
+            store.cachedBootstrap = BootstrapResponse(heroes = listOf(HeroInfo(code = "c1001"), HeroInfo(code = "c1002")))
+            for (n in 1..2) store.icons["c${1000 + n}"] = byteArrayOf(n.toByte())
+            frameDecoder = { bytes -> DecodedFrame(112, 112, syntheticPortrait(bytes[0].toInt(), 112)) }
+            capturedJpeg = byteArrayOf(1)
+            pooledDecoder = { _, _ -> oneCardEach() }
+            cardFaces.answer = { attempt ->
+                // The ally's card is matched first in each frame and the enemy's second
+                if (attempt == 2) {
+                    busy.countDown()
+                    gate.await(15, TimeUnit.SECONDS)
+                }
+                if (attempt == 1) unsure("c1001", "c1002") else unsure("c1002", "c1001")
+            }
+        }
+        val h = Harness(world, newScope(Dispatchers.IO, world), Dispatchers.IO)
+        h.controller.start(isTasksBusy = false)
+        try {
+            awaitUntil("the ally's card filled and the matcher busy with the enemy's") { busy.count == 0L }
+            assertEquals("c1001", h.controller.uiState.value.draftState.slotValue(ally0))
+
+            // A new match while the enemy's card is still being matched: nothing of that frame reaches the site
+            h.controller.newMatch()
+            gate.countDown()
+            Thread.sleep(400)
+            assertNull(h.controller.uiState.value.draftState.slotValue(ally0))
+            assertEquals("not asked for the empty draft", 0, world.web.recommendCalls.get())
+        } finally {
+            gate.countDown()
+            h.controller.stop()
+            awaitUntil("the stop to finish") { !h.controller.isActive }
+        }
+    }
+
+    @Test
+    fun `what was put off until the frames were sure whose first pick it is asks for nothing of a new match`() = runTest {
+        // No card on the screen: the picks are the user's own, and the frames only vote on whose first pick it is
+        val (h, world) = runningWithScreen { draftFrame(960, 540, List(5) { RowState.EMPTY }, List(5) { RowState.EMPTY }) }
+        h.controller.setSlotManually(enemy0, "c1001")
+        settle()
+        assertEquals(1, world.web.recommendCalls.get())
+
+        // One frame with that pick points to the enemy's first pick, not surely yet: a change of the settings would ask,
+        // and is put off
+        nextTick()
+        settle()
+        h.controller.updateSettings { it.copy(recommendK = it.recommendK + 1) }
+        settle()
+        assertEquals("put off, not asked", 1, world.web.recommendCalls.get())
+
+        // A new match before the frames are sure: what was put off was that draft's question, and that draft is gone
+        h.controller.newMatch()
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals("not asked for the empty draft", 1, world.web.recommendCalls.get())
+
+        // A stop is another matter: the draft stays on the page with what was put off for it, and the new session's
+        // frames ask for it once they are sure
+        h.controller.setSlotManually(enemy0, "c1001")
+        settle()
+        nextTick()
+        settle()
+        h.controller.updateSettings { it.copy(recommendK = it.recommendK + 1) }
+        settle()
+        val beforeTheStop = world.web.recommendCalls.get()
+        h.controller.stop()
+        repeat(8) { settle() }
+        assertFalse(h.controller.isActive)
+        h.controller.start(isTasksBusy = false)
+        repeat(4) { nextTick() }
+        settle()
+        assertEquals("asked for by the new session, once", beforeTheStop + 1, world.web.recommendCalls.get())
+    }
+
+    @Test
+    fun `what the frames settle while the arts are still coming in is not asked for until they are in`() = runTest {
+        val world = heldFaces(2, 2).apply { pooledDecoder = { _, _ -> enemyFirstTaken() } }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        pumpUntil("the first art indexed", state = { "indexed ${world.cardFaces.indexed}" }) { world.cardFaces.indexed.isNotEmpty() }
+
+        // The user enters the one pick by hand while the arts are still coming in: asked for, as a draft entered by hand is
+        h.controller.setSlotManually(enemy0, "c1001")
+        pumpUntil("asked for the draft filled in by hand") { world.web.recommendCalls.get() == 1 }
+
+        // The frames settle whose first pick it is from that pick — a change of the helper's own, and put off
+        repeat(4) { nextTick() }
+        settle()
+        assertEquals(false, h.controller.uiState.value.draftState.myFirstPick)
+        assertEquals("not asked while the arts are still coming in", 1, world.web.recommendCalls.get())
+
+        // The arts are in: the next frame asks for the draft as it stands then, once
+        latchOf(world, 2).countDown()
+        pumpUntil("the arts ready") { h.controller.uiState.value.faceArtsReady }
+        repeat(3) { nextTick() }
+        settle()
+        pumpUntil("asked for the draft as it stands then") { world.web.recommendCalls.get() == 2 }
+        Thread.sleep(100)
+        assertEquals("once", 2, world.web.recommendCalls.get())
+    }
+
+    @Test
+    fun `a frame that is not the draft screen asks for nothing while the arts are still coming in`() = runTest {
+        var shown = enemyFirstTaken()
+        val world = heldFaces(2, 2).apply { pooledDecoder = { _, _ -> shown } }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        pumpUntil("the first art indexed", state = { "indexed ${world.cardFaces.indexed}" }) { world.cardFaces.indexed.isNotEmpty() }
+
+        // One pick entered by hand while the arts are still coming in: asked for, as a draft entered by hand is
+        h.controller.setSlotManually(enemy0, "c1001")
+        pumpUntil("asked for the draft filled in by hand") { world.web.recommendCalls.get() == 1 }
+
+        // The frames settle whose first pick it is from that pick — a change of the helper's own, put off
+        repeat(4) { nextTick() }
+        settle()
+        assertEquals(false, h.controller.uiState.value.draftState.myFirstPick)
+
+        // The game shows something else for a moment: the question put off waits still. What is on the page are
+        // guesses against part of the index, and the draft screen comes back for them to change
+        shown = lobbyFrame(960, 540)
+        repeat(3) { nextTick() }
+        settle()
+        assertFalse(h.controller.uiState.value.onDraftScreen)
+        assertEquals("not asked for a draft of guesses", 1, world.web.recommendCalls.get())
+
+        // The arts come in while the game is elsewhere: nothing without a draft frame, the question being for the draft
+        // as it stands on one
+        latchOf(world, 2).countDown()
+        pumpUntil("the arts ready") { h.controller.uiState.value.faceArtsReady }
+        repeat(3) { nextTick() }
+        settle()
+        Thread.sleep(100)
+        assertEquals(1, world.web.recommendCalls.get())
+
+        // Back on the draft: its first frames ask, once
+        shown = enemyFirstTaken()
+        repeat(3) { nextTick() }
+        settle()
+        pumpUntil("asked for once the draft is back") { world.web.recommendCalls.get() == 2 }
+        Thread.sleep(100)
+        assertEquals("once", 2, world.web.recommendCalls.get())
+    }
+
+    @Test
+    fun `a change of the settings while the arts are still coming in asks for the draft only once they are in`() = runTest {
+        val world = heldFaces(2, 2).apply { cardFaces.answer = { unsure("c1001", "c1002") } }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        pumpUntil("the first art indexed", state = { "indexed ${world.cardFaces.indexed}" }) { world.cardFaces.indexed.isNotEmpty() }
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals("c1001", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(setOf(ally0), h.controller.uiState.value.guessedSlots)
+
+        // What the recommendation depends on changes: the pick on the page is a guess against part of the index, and
+        // the draft is not asked for until the arts are in
+        h.controller.updateSettings { it.copy(recommendK = it.recommendK + 1) }
+        settle()
+        Thread.sleep(100)
+        assertEquals("not asked for a draft of guesses", 0, world.web.recommendCalls.get())
+
+        // The arts are in: the draft frames ask for the draft as it stands then, once
+        latchOf(world, 2).countDown()
+        pumpUntil("the arts ready") { h.controller.uiState.value.faceArtsReady }
+        repeat(3) { nextTick() }
+        settle()
+        pumpUntil("asked for once the arts are in") { world.web.recommendCalls.get() == 1 }
+        Thread.sleep(100)
+        assertEquals("once", 1, world.web.recommendCalls.get())
+    }
+
+    @Test
+    fun `what was put off for the arts asks for nothing of a new match`() = runTest {
+        var shown = firstPickTaken()
+        val world = heldFaces(2, 2).apply {
+            cardFaces.answer = { unsure("c1001", "c1002") }
+            pooledDecoder = { _, _ -> shown }
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        pumpUntil("the first art indexed", state = { "indexed ${world.cardFaces.indexed}" }) { world.cardFaces.indexed.isNotEmpty() }
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals(setOf(ally0), h.controller.uiState.value.guessedSlots)
+
+        // A question put off for the arts
+        h.controller.updateSettings { it.copy(recommendK = it.recommendK + 1) }
+        settle()
+        assertEquals(0, world.web.recommendCalls.get())
+
+        // A new match before the arts are in, its screen still without a card: that draft's question goes with it, and
+        // the empty draft is not asked for
+        shown = draftFrame(960, 540, List(5) { RowState.EMPTY }, List(5) { RowState.EMPTY })
+        h.controller.newMatch()
+        latchOf(world, 2).countDown()
+        pumpUntil("the arts ready") { h.controller.uiState.value.faceArtsReady }
+        repeat(3) { nextTick() }
+        settle()
+        Thread.sleep(100)
+        assertEquals("not asked for the empty draft", 0, world.web.recommendCalls.get())
+    }
+
+    @Test
+    fun `whose first pick it is is not told by one column`() = runTest {
+        // A screen registered with the enemy column alone: the ally column is not found on it, every ally slot holding
+        // a card, so none votes. What the ally has picked is not on the page, and one side's count alone says nothing
+        val shown = draftFrame(
+            960, 540,
+            ally = List(5) { RowState.CARD },
+            enemy = listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+        )
+        val (h, world) = runningWithFaces { shown }
+        repeat(3) { nextTick() }
+        assertFalse("one column on its own is not the draft screen", h.controller.uiState.value.onDraftScreen)
+
+        world.frameDecoder = { shown }
+        h.controller.registerDraftScreen()
+        testScheduler.runCurrent()
+        assertEquals(1, h.controller.uiState.value.screenTemplates)
+        val saved = PickCardReader.Columns.decode(world.store.registeredColumns.getValue("960x540"))
+        assertEquals("the ally column was not found to register", null, saved?.ally)
+        assertNotNull(saved?.enemy)
+        world.cardFaces.answer = { sure("c1002") }
+        repeat(6) { nextTick() }
+        settle()
+
+        assertTrue(h.controller.uiState.value.onDraftScreen)
+        assertEquals("one side read", 1, h.controller.uiState.value.cardsSeen)
+        assertTrue("the ally's cards are not read, and not guessed at", h.controller.uiState.value.draftState.allyPicks.all { it == null })
+        assertEquals("one side's count does not make it the enemy's first pick", true, h.controller.uiState.value.draftState.myFirstPick)
+        assertEquals(listOf("true"), firstPickOf(world))
+    }
+
+    @Test
+    fun `a guess made while the arts are still coming in is one still after a stop and a start, and takes the best there is once they are in`() = runTest {
+        val world = heldFaces(2, 2).apply {
+            // Against the one art there is the picture fits c1001; with both, c1002
+            cardFaces.answer = { if ("c1002" in cardFaces.indexed) unsure("c1002", "c1001") else unsure("c1001", "c1002") }
+        }
+        val h = harness(world)
+        h.controller.start(isTasksBusy = false)
+        pumpUntil("the first art indexed", state = { "indexed ${world.cardFaces.indexed}" }) { world.cardFaces.indexed.isNotEmpty() }
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals("c1001", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(setOf(ally0), h.controller.uiState.value.guessedSlots)
+
+        // Stopped with the pass still waiting for the second art, and started again at once: the pass that asks now is the
+        // new session's
+        h.controller.stop()
+        repeat(8) { settle() }
+        assertFalse(h.controller.isActive)
+        assertTrue("the page of a helper that is down does not say the arts are still coming in", h.controller.uiState.value.faceArtsReady)
+        h.controller.start(isTasksBusy = false)
+        settle()
+        assertTrue(h.controller.running)
+        assertFalse("started again, they are coming in again", h.controller.uiState.value.faceArtsReady)
+        pumpUntil("the second art asked for again", state = { "paths ${world.web.facePaths}" }) {
+            world.web.facePaths.count { it == facePath(0, "c1002") } >= 2
+        }
+        assertEquals("c1001", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals(setOf(ally0), h.controller.uiState.value.guessedSlots)
+
+        // The second art comes: the guess is looked at once more against the whole index, and is the best there is
+        latchOf(world, 2).countDown()
+        pumpUntil("the arts ready") { h.controller.uiState.value.faceArtsReady }
+        repeat(3) { nextTick() }
+        settle()
+        assertEquals("c1002", h.controller.uiState.value.draftState.slotValue(ally0))
+        assertEquals("a guess still", setOf(ally0), h.controller.uiState.value.guessedSlots)
+    }
+
+    @Test
+    fun `a refresh of the catalog does not wait for a pass of the arts that is in progress`() {
+        // Real threads: the session's pass waits on an art the line holds
+        val world = heldFaces(2, 2).apply { web.heroCount = 2 }
+        val h = Harness(world, newScope(Dispatchers.IO, world), Dispatchers.IO)
+        h.controller.start(isTasksBusy = false)
+        try {
+            awaitUntil("the held art asked for", state = { "paths ${world.web.facePaths}" }) { facePath(0, "c1002") in world.web.facePaths }
+
+            // The catalog is asked for again meanwhile: it comes in at once, not once the pass is over
+            h.controller.refreshCatalog()
+            awaitUntil("the refresh done", state = { "syncing=${h.controller.uiState.value.catalogSyncing}" }) { !h.controller.uiState.value.catalogSyncing }
+            assertEquals(2, h.controller.uiState.value.heroes.size)
+            assertFalse("the pass of the session is still waiting where it was", h.controller.uiState.value.faceArtsReady)
+        } finally {
+            latchOf(world, 2).countDown()
+            h.controller.stop()
+            awaitUntil("the stop to finish") { !h.controller.isActive }
+        }
     }
 }

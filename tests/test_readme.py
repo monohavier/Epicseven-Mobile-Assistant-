@@ -55,12 +55,35 @@ class Readme(unittest.TestCase):
         recruitment list."""
         rows = [line for line in self.lines() if line.startswith('| **')]
         self.assertEqual([row.split('|')[1].strip().strip('*') for row in rows],
-                         ['게임 실행', '비밀상점 자동 구매', '펭귄런', '차원탐사'])
-        row = rows[-1]
+                         ['게임 실행', '비밀상점 자동 구매', '펭귄런', '차원탐사', '이벤트 (아르티나 키우기)'])   # the event since v0.3.10
+        row = rows[3]
         self.assertIn('탐사 시작', row); self.assertIn('11개', row); self.assertIn('옵션 창이 먼저', row)
         self.assertTrue(any(line.startswith('- ') and '모집 목록' in line and '탐사 시작' in line for line in self.lines()))
-        self.assertIn('네 스크립트 모두 **실기기에서 테스트했습니다**', README)
+        self.assertIn('다섯 스크립트 가운데 넷은 **실기기에서 테스트했습니다**', README)
         self.assertNotIn('차원탐사v2', README)
+
+    def test_the_event_row_says_where_it_starts_and_that_no_device_has_seen_it_yet(self):
+        """v0.3.10: EAB v1.8's event bot, ported from EAB's own screens and tests. Its row says where to start it and
+        what can be chosen; a line says it is not verified on a real device and that it ends with the event."""
+        row = [line for line in self.lines() if line.startswith('| **이벤트 (아르티나 키우기)**')][0]
+        for word in ('미니게임 메인 화면', '가방 확인 주기', '피버 자동 사용', '자동 업그레이드', '자동 도전하기'):
+            self.assertIn(word, row)
+        self.assertTrue(any(line.startswith('- ') and '**이벤트**' in line and '실패로 끝나' in line for line in self.lines()))
+        self.assertIn('이벤트(아르티나 키우기)만 아직 실기기에서 확인하지 못했습니다', README)
+
+    def test_the_tabs_are_home_tasks_gear_and_settings_and_the_gear_tab_is_described(self):
+        """v0.3.10 (user: "에픽코치 탭을 일단 없애고 … 장비 옵티마이저 기능을 그냥 넣으려고해"). The EpicCoach tab is
+        out, the gear optimizer's is in: how a box comes in, what comes out, and that Fribbels gave the file format
+        and the game's numbers only."""
+        self.assertIn('앱은 **홈·작업·장비·설정** 네 탭', README)
+        self.assertNotIn('**홈·작업·에픽코치·설정**', README)
+        self.assertIn('**에픽코치 탭은 빼 두었습니다**', README)
+        self.assertFalse(any(line.startswith('**에픽코치 탭') for line in self.lines()))
+        gear = [line for line in self.lines() if line.startswith('**장비 탭 (v0.3.10).**')]
+        self.assertEqual(len(gear), 1)
+        for word in ('Fribbels', 'gear.txt', '직접 입력', '딜러·브루저·탱커·서포터·속도', '10·25·50개', '필수 4세트', '다른 영웅이 착용 중인 장비', '패킷도 읽지 않습니다', '라이선스가 없어'):
+            self.assertIn(word, gear[0], word)
+        self.assertTrue(any(line.startswith('- ') and '**장비 탭**' in line and '**최적화**' in line for line in self.lines()))
 
 
 class License(unittest.TestCase):

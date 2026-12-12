@@ -399,8 +399,12 @@ restore_host() {
   rm -rf "$HOST/app/src/main/res/values-ko" \
          "$HOST/app/src/main/res/values/eab_epiccoach_strings.xml" \
          "$HOST/app/src/main/java/com/aliothmoon/maafw/ui/tasks/EabScriptLauncher.kt" \
+         "$HOST/app/src/main/java/com/aliothmoon/maafw/remote/internal/KeyboardHandoverActivity.kt" \
          "$HOST/app/src/main/java/com/aliothmoon/maafw/epiccoach" \
-         "$HOST/app/src/test/java/com/aliothmoon/maafw/epiccoach"
+         "$HOST/app/src/test/java/com/aliothmoon/maafw/epiccoach" \
+         "$HOST/app/src/main/res/values/eab_gear_strings.xml" \
+         "$HOST/app/src/main/java/com/aliothmoon/maafw/gearopt" \
+         "$HOST/app/src/test/java/com/aliothmoon/maafw/gearopt"
 }
 trap restore_host EXIT
 
@@ -881,7 +885,25 @@ class ExplorationStats:
     phase: str = '준비'
 
 
-STATS = {'shop': Stats, 'penguin': PenguinStats, 'exploration': ExplorationStats}
+@dataclass
+class EventStats:
+    """이벤트 (아르티나 키우기): EAB MinigameStats 가 GUI 에 보이는 것과 누른 입력 수. fever_rest_skips 는 휴식 중인
+    관찰마다 1이 늘어난다(EAB 와 같다)."""
+    clicks: int = 0
+    bag_checks: int = 0
+    bag_clears: int = 0
+    fever_attempts: int = 0
+    fever_activations: int = 0
+    fever_rest_skips: int = 0
+    fever_no_effect_backoffs: int = 0
+    upgrades_completed: int = 0
+    challenges_started: int = 0
+    challenges_failed: int = 0
+    mission_claims: int = 0
+    unknown: int = 0
+
+
+STATS = {'shop': Stats, 'penguin': PenguinStats, 'exploration': ExplorationStats, 'event': EventStats}
 
 
 @dataclass
@@ -914,6 +936,11 @@ class RunStatus:
         if self.kind == 'exploration':
             return (f'{self.state.value} {reason} · 완주 {s.clears}회 · 패배·미완주 {s.failed_rounds}회 · 노드 {s.nodes} · '
                     f'영입 {s.recruited}명 · 상점 구매 {s.shop_purchases}회 · 입력 {s.clicks}회'
+                    + (f' · {self.detail}' if self.detail else ''))
+        if self.kind == 'event':
+            return (f'{self.state.value} {reason} · 가방 확인 {s.bag_checks} · 일괄 판매 {s.bag_clears} · '
+                    f'피버 {s.fever_activations} · 업그레이드 {s.upgrades_completed} · 도전 {s.challenges_started}'
+                    f'(실패 {s.challenges_failed}) · 미션 {s.mission_claims} · 입력 {s.clicks}회'
                     + (f' · {self.detail}' if self.detail else ''))
         return (f'{self.state.value} {reason} · 회차 {s.cycles} · 갱신 {s.refreshes} · 하늘석 {s.skystones} · '
                 f'골드 {s.gold:,} · 신비의 메달 {s.mystic} · 성약의 책갈피 {s.covenant} · 우정 포인트 {s.friendship} · '
@@ -2853,7 +2880,8 @@ if __name__ == '__main__':
 
 <!-- file: tests/maaengine/harness.py -->
 ```python
-"""The real MaaFramework engine on a scripted CustomController, plus shop- and penguin-frame helpers."""
+"""The real MaaFramework engine on a scripted CustomController, plus shop- and penguin-frame helpers (the event's
+world is in test_event.py: it replays EAB's real minigame screens)."""
 import sys
 import time
 from pathlib import Path
@@ -2958,6 +2986,7 @@ class FakeDevice(CustomController):
         self.frame = frame
         self.shop = None
         self.penguin = None
+        self.event = None
         self.inputs = []
         self.timeline = []  # (monotonic seconds, event)
         self.captures = 0
@@ -2981,7 +3010,7 @@ class FakeDevice(CustomController):
         if self.fail_captures:
             self.fail_captures -= 1
             raise RuntimeError('simulated capture failure')
-        world = self.penguin or self.shop
+        world = self.penguin or self.shop or self.event
         return world.render() if world else self.frame.copy()
 
     def click(self, x, y): return self._input(('click', x, y))
@@ -2999,7 +3028,7 @@ class FakeDevice(CustomController):
         self.timeline.append((time.monotonic(), event))
         if self.on_input:
             self.on_input(event)
-        for world in (self.shop, self.penguin):
+        for world in (self.shop, self.penguin, self.event):
             if world:
                 world.on_input(event)
         return True
@@ -4022,16 +4051,17 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
   "interface_version": 2,
   "name": "EABMobilePrototype",
   "label": "에픽세븐 어시스턴트",
-  "version": "v0.3.3",
+  "version": "v0.3.10",
   "license": "LICENSE",
   "welcome": [
-    "에픽세븐 어시스턴트 v0.3.3 — 게임 실행·비밀상점·펭귄런·차원탐사 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
+    "에픽세븐 어시스턴트 v0.3.10 — 게임 실행·비밀상점·펭귄런·차원탐사 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
     "[사용 방법]",
     "1. 홈 화면에서 Shizuku 권한을 허용합니다. 실행 모드는 백그라운드로 둡니다(백그라운드 모드 해상도는 720P로 고정돼 있습니다).",
     "2. 작업 탭의 스크립트 목록에서 \"게임 실행\"의 실행을 누릅니다. 미리보기에 게임이 뜨고, 타이틀 화면의 Tap 문구를 기다렸다가 눌러 로비까지 들어갑니다. 구성 만들기나 작업 추가는 필요 없습니다.",
     "3. 비밀상점은 게임이 타이틀, 로비, 상점, 글자가 사라진 로비 어디에 있든 화면의 글자를 읽어 비밀상점까지 들어간 뒤 시작합니다. 옵션은 갱신 횟수뿐이고, 골드와 하늘석 잔액은 비밀상점 화면에서 자동으로 읽습니다. 잔액이 틀리게 읽혀 멈추면 옵션의 잔액 자동 인식을 끄고 사용 하늘석·사용 골드를 직접 적으세요. 펭귄런은 미리보기 안에서 상점의 펭귄 둥지 화면을 직접 열어 두세요.",
     "4. 차원탐사는 시작하기 전에 게임의 차원탐사 시작 화면(탐사 시작 버튼이 보이는 화면)을 미리보기에 직접 열어 두세요. 앱은 로비에서 들어가는 길을 누르지 않습니다. 탐사 시작 화면이 아니면 약 90초를 기다린 뒤 아무것도 누르지 않고 실패로 끝납니다. 실행을 누르면 옵션 창이 먼저 열리니, 모집할 영웅을 골라 '여기서부터 실행'을 누르세요. 고른 영웅이 게임의 모집 목록에 있어야 시작합니다(없으면 실패로 끝납니다). 영웅 4명을 영입하고(이미 영입했으면 건너뜀) 목표 완주 횟수만큼 탐사를 반복합니다. 난이도는 게임에 지금 설정된 것입니다.",
-    "5. 실행할 스크립트의 옵션을 정한 뒤 실행을 누릅니다(차원탐사는 실행을 누르면 옵션 창이 먼저 열립니다). 멈추려면 중지를 누릅니다.",
+    "5. 이벤트(아르티나 키우기)는 기간 한정 미니게임입니다. 게임에서 미니게임 메인 화면을 직접 열어 둔 뒤 작업 탭의 \"이벤트 (아르티나 키우기)\"를 실행하세요. 앱은 들어가는 길을 누르지 않고, 미니게임 안의 장비와 골드만으로 정한 주기마다 일괄 판매하고 피버·업그레이드·도전하기를 합니다. 이 스크립트는 실기기에서 아직 확인하지 못했습니다.",
+    "6. 실행할 스크립트의 옵션을 정한 뒤 실행을 누릅니다(차원탐사는 실행을 누르면 옵션 창이 먼저 열립니다). 멈추려면 중지를 누릅니다.",
     "비밀상점 자동 구매는 하늘석과 골드를, 펭귄런은 스티그마를, 차원탐사는 상점에서 파편을 실제로 소비합니다. 먼저 옵션에서 구매 대상과 횟수를 정하세요."
   ],
   "controller": [
@@ -4108,6 +4138,18 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
         "ExplorationBuyInvestment",
         "ExplorationNumbers"
       ]
+    },
+    {
+      "name": "Event",
+      "label": "이벤트 (아르티나 키우기)",
+      "entry": "EventPrepare",
+      "description": "시작하기 전에 미리보기의 게임을 이벤트 미니게임 \"아르티나 키우기\" 메인 화면까지 직접 열어 두세요. 앱은 들어가는 길을 누르지 않습니다. 정한 주기마다 보관함을 열어 일괄 판매하고(가방이 가득 차면 바로), 피버·업그레이드·도전하기를 옵션대로 합니다. 미니게임 안의 장비와 골드만 쓰고 다른 것을 소비하지 않습니다. 미니게임 화면이 아니면 아무것도 누르지 않고 실패로 끝납니다. 이 스크립트는 실기기에서 아직 확인하지 못했습니다(화면 인식은 원본 EAB의 실제 화면으로 검증했습니다).",
+      "option": [
+        "EventNumbers",
+        "EventAutoFever",
+        "EventAutoUpgrade",
+        "EventAutoChallenge"
+      ]
     }
   ],
   "preset": [
@@ -4151,6 +4193,17 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
       "task": [
         {
           "name": "Exploration",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "name": "ScriptEvent",
+      "label": "이벤트 (아르티나 키우기)",
+      "description": "이벤트 미니게임 메인 화면을 미리보기에 직접 열어 두고 실행하세요. 미니게임 안의 장비·골드만으로 일괄 판매와 피버·업그레이드·도전하기를 옵션대로 합니다. 실기기 확인 전입니다.",
+      "task": [
+        {
+          "name": "Event",
           "enabled": true
         }
       ]
@@ -4784,6 +4837,135 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
           }
         }
       }
+    },
+    "EventNumbers": {
+      "type": "input",
+      "label": "이벤트 수치",
+      "inputs": [
+        {
+          "name": "bag_check_minutes",
+          "label": "가방 확인 주기 (분)",
+          "default": "5",
+          "pipeline_type": "string",
+          "verify": "^(?:[1-9][0-9]{0,2}(?:\\.[0-9]{1,2})?|0\\.[0-9]*[1-9][0-9]?)$",
+          "pattern_msg": "0보다 큰 숫자(분), 예: 5, 0.5"
+        },
+        {
+          "name": "upgrade_retry_sells",
+          "label": "업그레이드 재시도 판매 횟수 (0이면 재시도 안 함)",
+          "default": "3",
+          "pipeline_type": "int",
+          "verify": "^(?:0|[1-9][0-9]{0,2})$",
+          "pattern_msg": "0~999 사이의 정수"
+        },
+        {
+          "name": "challenge_retry_upgrades",
+          "label": "도전 재시도 업그레이드 사이클 (0이면 재도전 안 함)",
+          "default": "1",
+          "pipeline_type": "int",
+          "verify": "^(?:0|[1-9][0-9]{0,2})$",
+          "pattern_msg": "0~999 사이의 정수"
+        }
+      ],
+      "pipeline_override": {
+        "EventBegin": {
+          "custom_action_param": {
+            "bag_check_minutes": "{bag_check_minutes}",
+            "upgrade_retry_sells": "{upgrade_retry_sells}",
+            "challenge_retry_upgrades": "{challenge_retry_upgrades}"
+          }
+        }
+      }
+    },
+    "EventAutoFever": {
+      "type": "switch",
+      "label": "피버 버튼 자동 사용 (휴식 중 자동 대기)",
+      "description": "피버가 준비되면 누릅니다. 캐릭터가 휴식 중이면 누르지 않고 기다립니다.",
+      "default_case": "Yes",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "예",
+          "pipeline_override": {
+            "EventOptAutoFever": {
+              "attach": {
+                "auto_fever": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "아니요",
+          "pipeline_override": {
+            "EventOptAutoFever": {
+              "attach": {
+                "auto_fever": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "EventAutoUpgrade": {
+      "type": "switch",
+      "label": "자동 업그레이드 (가능 시 왼쪽부터 진행)",
+      "description": "모루 아이콘에 업그레이드 표시가 보이면 업그레이드 창을 열어 왼쪽부터 올립니다. 골드가 부족하면 창을 닫고, 일괄 판매가 정한 횟수만큼 끝난 뒤에 다시 확인합니다.",
+      "default_case": "Yes",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "예",
+          "pipeline_override": {
+            "EventOptAutoUpgrade": {
+              "attach": {
+                "auto_upgrade": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "아니요",
+          "pipeline_override": {
+            "EventOptAutoUpgrade": {
+              "attach": {
+                "auto_upgrade": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "EventAutoChallenge": {
+      "type": "switch",
+      "label": "자동 도전하기 (초록불 4개 시 진입)",
+      "description": "위쪽 도전하기 단추에 초록불 네 개가 켜지면 도전을 시작합니다. 실패하면 업그레이드 사이클이 정한 횟수만큼 끝난 뒤에 다시 도전합니다.",
+      "default_case": "Yes",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "예",
+          "pipeline_override": {
+            "EventOptAutoChallenge": {
+              "attach": {
+                "auto_challenge": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "아니요",
+          "pipeline_override": {
+            "EventOptAutoChallenge": {
+              "attach": {
+                "auto_challenge": false
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }
@@ -4791,7 +4973,7 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
 
 <!-- file: resource-project/agent/main.py -->
 ```python
-"""MaaFramework Agent entry: lobby entry, smoke probe, secret-shop and penguin slices. Gameplay input only through the entry and the slices."""
+"""MaaFramework Agent entry: lobby entry, smoke probe, secret-shop, penguin, exploration and event slices. Gameplay input only through the entry and the slices."""
 import logging
 import sys
 from logging.handlers import RotatingFileHandler
@@ -4822,7 +5004,7 @@ def main():
     from maa.agent.agent_server import AgentServer
     from maa.custom_action import CustomAction
     from maa.toolkit import Toolkit
-    from eabmobile.maa.action import EnterLobby, ExplorationSlice, GamePrepare, PenguinSlice, SecretShopSlice, ShopNavigate
+    from eabmobile.maa.action import EnterLobby, EventSlice, ExplorationSlice, GamePrepare, PenguinSlice, SecretShopSlice, ShopNavigate
     @AgentServer.custom_action('EabPrototypeSmoke')
     class Smoke(CustomAction):
         def run(self, context, argv):
@@ -4836,6 +5018,7 @@ def main():
     AgentServer.register_custom_action('SecretShopSlice',SecretShopSlice())
     AgentServer.register_custom_action('PenguinSlice',PenguinSlice())
     AgentServer.register_custom_action('ExplorationSlice',ExplorationSlice())
+    AgentServer.register_custom_action('EventSlice',EventSlice())
     Toolkit.init_option('./')
     configure_logging()
     if AgentServer.start_up(sys.argv[-1]) is False: raise SystemExit('AgentServer failed')
@@ -4862,7 +5045,7 @@ exclude:
   - "**/__pycache__"
   - "**/__pycache__/**"
   - "**/*.pyc"
-  # 차원탐사 템플릿 PNG 308장(3.8MB)은 변환 도구가 함께 내는 사람이 보는 판이다. 에이전트는 npz 만 읽는다.
+  # 차원탐사 템플릿 PNG 309장(3.3MB)은 변환 도구가 함께 내는 사람이 보는 판이다. 에이전트는 npz 만 읽는다.
   - "resource/image/exploration/**"
   # 매처에 주는 템플릿 PNG는 기기에서 처음 물을 때 생기는 캐시다(네이티브 매처, native.py). 빌드 기계의 것은 싣지 않는다.
   - "resource/image/eabmobile-cache/**"
@@ -4920,7 +5103,7 @@ class SchemaTests(unittest.TestCase):
         validate(json.loads((R/'interface.json').read_text(encoding='utf-8')),'interface.schema.json')
     def test_pipeline_files_follow_the_pipeline_schema(self):
         files=sorted((R/'resource'/'pipeline').glob('*.json'))
-        self.assertEqual([path.name for path in files],['exploration.json','penguin.json','probe.json','shop.json'])
+        self.assertEqual([path.name for path in files],['event.json','exploration.json','penguin.json','probe.json','shop.json'])
         for path in files:
             validate(json.loads(path.read_text(encoding='utf-8')),'pipeline.schema.json')
 
@@ -5160,7 +5343,7 @@ from typing import Optional
 # because the ONE store and Galaxy Store builds use different names.
 PREFERRED_GAME_PACKAGES = ('com.stove.epic7.google',)
 GAME_PACKAGE_HINTS = ('epic7', 'epicseven')
-GAME_NODES = ('LaunchEpicSeven', 'SecretShopLaunch', 'PenguinLaunch', 'ExplorationLaunch')
+GAME_NODES = ('LaunchEpicSeven', 'SecretShopLaunch', 'PenguinLaunch', 'ExplorationLaunch', 'EventLaunch')
 
 
 def installed_game_package(list_output: str) -> Optional[str]:
@@ -5185,9 +5368,9 @@ def _installed_packages() -> str:
 
 <!-- file: resource-project/agent/eabmobile/maa/action.py -->
 ```python
-"""CustomAction entry: each call runs one bounded slice of a script's session: the secret shop, the penguin nest, and
-the exploration (recruitment and nodes as one session). The two that read their way into the game and the shop
-(maa/entry.py) are exported here as well: this is where the agent registers its actions from."""
+"""CustomAction entry: each call runs one bounded slice of a script's session: the secret shop, the penguin nest, the
+exploration (recruitment and nodes as one session) and the minigame event. The two that read their way into the game
+and the shop (maa/entry.py) are exported here as well: this is where the agent registers its actions from."""
 import json
 import logging
 import os
@@ -5202,11 +5385,14 @@ from ..machine import RunState
 from ..report import failure
 from ..penguin.runner import PenguinRunner
 from ..penguin.settings import PenguinSettings
+from ..event.settings import EventSettings
+from ..event.runner import EventRunner
 from ..exploration.settings import ExplorationSettings
 from ..exploration.runner import ExplorationRunner
 from ..settings import ShopSettings
 from ..shop.runner import SecretShopRunner
 from .device import MaaDevice, RealClock
+from .event_perception import EventScreenReader
 from .entry import EnterLobby, ShopNavigate  # noqa: F401 - registered with the slices
 from .perception import MaaShopPerception
 from .ocr import MaaOcr
@@ -5240,6 +5426,25 @@ EXPLORATION_NODES = {
     'ExplorationOptFallback': 'fallback',
     'ExplorationOptBuyInvestment': 'buy_investment',
 }
+
+
+# The event's three switches write to a node of their own; its three numbers go to the entry node.
+EVENT_NODES = {
+    'EventOptAutoFever': 'auto_fever',
+    'EventOptAutoUpgrade': 'auto_upgrade',
+    'EventOptAutoChallenge': 'auto_challenge',
+}
+
+
+def load_event_settings(context, param: str) -> EventSettings:
+    """이벤트(아르티나 키우기): 수치 옵션은 진입 노드의 custom_action_param, 스위치 옵션은 각자 노드의 attach 에 들어 있다.
+    어떤 옵션도 오지 않으면 EAB GUI 의 기본값이다. 선택지가 아닌 값은 시작 전에 거절한다(ValueError)."""
+    data = entry_param(param)
+    for node, field in EVENT_NODES.items():
+        node_param = (context.get_node_data(node) or {}).get('attach') or {}
+        if field in node_param:
+            data[field] = node_param[field]
+    return EventSettings.from_param(data)
 
 
 def load_exploration_settings(context, param: str) -> ExplorationSettings:
@@ -5409,6 +5614,23 @@ class ExplorationSlice(ScriptSlice):
             logger.info('차원탐사: 이 기기에서는 MaaFramework의 매처를 쓰지 않아 지도 찾기는 화면 전체에서 찾습니다.')
 
 
+class EventSlice(ScriptSlice):
+    """이벤트(아르티나 키우기) 한 세션, EAB 의 이벤트 봇을 조각마다 최대 240초씩(event/runner.py). 사용자가 미니게임의
+    메인 화면을 열어 둔 곳에서 시작한다: 차원탐사처럼 들어가는 길은 누르지 않는다(EAB 도 그렇다)."""
+
+    script = '이벤트'
+
+    def _start(self, context, argv):
+        settings = load_event_settings(context, argv.custom_action_param)
+        self._device = MaaDevice(context.tasker.controller, lambda: context.tasker.stopping)
+        self._perception = EventScreenReader()
+        self._runner = EventRunner(settings, self._device, self._perception, self._journal(), RealClock())
+        logger.info('이벤트: 가방 확인 주기 %s분, 피버 %s, 업그레이드 %s(재시도 판매 %d회), 도전하기 %s(재시도 업그레이드 %d사이클)',
+                    settings.bag_check_minutes, '켬' if settings.auto_fever else '끔', '켬' if settings.auto_upgrade else '끔',
+                    settings.upgrade_retry_sells, '켬' if settings.auto_challenge else '끔', settings.challenge_retry_upgrades)
+        logger.info('이벤트: 미니게임(아르티나 키우기) 메인 화면이 아니면 아무것도 누르지 않고 끝납니다.')
+
+
 class PenguinSlice(ScriptSlice):
     script = '펭귄런'
 
@@ -5572,7 +5794,7 @@ class Resources(unittest.TestCase):
         names=sorted({node['custom_action'] for node in pipeline_nodes().values() if node.get('action')=='Custom'})
         source=(R/'agent'/'main.py').read_text(encoding='utf-8')
         for name in names: self.assertIn(f"'{name}'",source)
-        self.assertEqual(names,['EabPrototypeSmoke','EnterLobby','ExplorationSlice','GamePrepare','PenguinSlice','SecretShopSlice','ShopNavigate'])
+        self.assertEqual(names,['EabPrototypeSmoke','EnterLobby','EventSlice','ExplorationSlice','GamePrepare','PenguinSlice','SecretShopSlice','ShopNavigate'])
     def test_tasks_read_as_steps_in_korean(self):
         pi=load(R/'interface.json'); by_name={task['name']:task for task in pi['task']}
         self.assertEqual(by_name['LaunchProbe']['entry'],'GameLaunchPrepare'); self.assertEqual(by_name['SecretShop']['entry'],'SecretShopPrepare')
@@ -5603,7 +5825,8 @@ class Resources(unittest.TestCase):
     def test_one_preset_per_script(self):
         pi=load(R/'interface.json'); tasks={task['name']:task for task in pi['task']}
         presets={preset['name']:preset for preset in pi['preset']}
-        self.assertEqual(sorted(presets),['ScriptExploration','ScriptGameLaunch','ScriptPenguin','ScriptSecretShop'])
+        self.assertEqual(sorted(presets),['ScriptEvent','ScriptExploration','ScriptGameLaunch','ScriptPenguin','ScriptSecretShop'])
+        self.assertEqual(([t['name'] for t in presets['ScriptEvent']['task']],presets['ScriptEvent']['label']),(['Event'],'이벤트 (아르티나 키우기)'))
         self.assertEqual(([t['name'] for t in presets['ScriptExploration']['task']],presets['ScriptExploration']['label']),(['Exploration'],'차원탐사'))
         self.assertEqual([t['name'] for t in presets['ScriptGameLaunch']['task']],['LaunchProbe'])
         self.assertEqual([t['name'] for t in presets['ScriptSecretShop']['task']],['SecretShop'])
@@ -5635,6 +5858,50 @@ class Resources(unittest.TestCase):
             self.assertIn('탐사 시작',text); self.assertNotIn('전투 메뉴',text); self.assertIn('직접',text)
         # the game package found on the device goes to every node that starts the game
         from eabmobile.game import GAME_NODES
+        self.assertEqual(sorted(GAME_NODES),sorted(name for name,node in nodes.items() if node.get('action')=='StartApp' and node.get('package')=='com.stove.epic7.google'))
+    def test_the_event_has_the_options_eab_s_tab_has(self):
+        """v0.3.10, EAB v1.8.0~v1.8.3's 이벤트 tab (gui.py _create_event_widgets, _start_event_bot): six settings, EAB's
+        labels and defaults, and nothing more (EAB's other values are its event_config.json, not options). The player
+        opens the minigame's main screen: as with the exploration nothing is pressed on the way in."""
+        pi=load(R/'interface.json'); nodes=pipeline_nodes(); re=__import__('re')
+        self.assertEqual((nodes['EventPrepare']['action'],nodes['EventPrepare']['custom_action'],nodes['EventPrepare']['next']),('Custom','GamePrepare',['EventLaunch']))
+        self.assertEqual((nodes['EventLaunch']['action'],nodes['EventLaunch']['package'],nodes['EventLaunch']['next']),('StartApp','com.stove.epic7.google',['EventBegin']))
+        begin=nodes['EventBegin']
+        self.assertEqual((begin['recognition'],begin['action'],begin['custom_action'],begin['next'],begin['timeout']),('DirectHit','Custom','EventSlice',['EventBegin'],-1))
+        self.assertNotIn('EventNavigate',nodes); self.assertFalse(any(node.get('custom_action')=='EnterLobby' for node in nodes.values() if 'EventBegin' in (node.get('next') or [])))
+        task={task['name']:task for task in pi['task']}['Event']
+        self.assertEqual((task['entry'],task['label']),('EventPrepare','이벤트 (아르티나 키우기)'))
+        self.assertEqual(task['option'],['EventNumbers','EventAutoFever','EventAutoUpgrade','EventAutoChallenge'])
+        numbers=pi['option']['EventNumbers']
+        self.assertEqual([(field['name'],field['label'],field['default'],field['pipeline_type']) for field in numbers['inputs']],
+                         [('bag_check_minutes','가방 확인 주기 (분)','5','string'),('upgrade_retry_sells','업그레이드 재시도 판매 횟수 (0이면 재시도 안 함)','3','int'),
+                          ('challenge_retry_upgrades','도전 재시도 업그레이드 사이클 (0이면 재도전 안 함)','1','int')])
+        self.assertEqual(numbers['pipeline_override'],{'EventBegin':{'custom_action_param':{name:'{'+name+'}' for name in ('bag_check_minutes','upgrade_retry_sells','challenge_retry_upgrades')}}})
+        minutes,whole=numbers['inputs'][0]['verify'],numbers['inputs'][1]['verify']
+        for ok in ('5','1','0.5','0.25','999','12.5','0.20','0.02'): self.assertIsNotNone(re.fullmatch(minutes,ok),ok)
+        for bad in ('0','0.0','-1','다섯','1000','1.234','.5',''): self.assertIsNone(re.fullmatch(minutes,bad),bad)
+        self.assertEqual(numbers['inputs'][2]['verify'],whole)
+        for ok in ('0','1','3','999'): self.assertIsNotNone(re.fullmatch(whole,ok),ok)
+        for bad in ('-1','1.5','a','1000',''): self.assertIsNone(re.fullmatch(whole,bad),bad)
+        carriers={'EventAutoFever':('auto_fever','피버 버튼 자동 사용 (휴식 중 자동 대기)'),
+                  'EventAutoUpgrade':('auto_upgrade','자동 업그레이드 (가능 시 왼쪽부터 진행)'),
+                  'EventAutoChallenge':('auto_challenge','자동 도전하기 (초록불 4개 시 진입)')}
+        for name,(field,label) in carriers.items():
+            switch=pi['option'][name]; node='EventOpt'+name[len('Event'):]   # EventAutoFever -> EventOptAutoFever
+            self.assertEqual((switch['type'],switch['label'],switch['default_case']),('switch',label,'Yes'))
+            self.assertEqual([(case['name'],case['label']) for case in switch['cases']],[('Yes','예'),('No','아니요')])
+            self.assertEqual([case['pipeline_override'] for case in switch['cases']],[{node:{'attach':{field:value}}} for value in (True,False)])
+            self.assertEqual(nodes[node]['attach'],{field:True})   # EAB's checkboxes are on by default
+        self.assertEqual(sorted(name for name in pi['option'] if name.startswith('Event')),['EventAutoChallenge','EventAutoFever','EventAutoUpgrade','EventNumbers'])
+        # the task says where to start and that this one was not yet tried on a real device
+        preset={entry['name']:entry for entry in pi['preset']}['ScriptEvent']
+        step=[line for line in pi['welcome'] if '아르티나 키우기' in line]; self.assertEqual(len(step),1,pi['welcome'])
+        for text in (task['description'],preset['description'],step[0]):
+            self.assertIn('메인 화면',text); self.assertIn('직접',text)
+        self.assertIn('실기기',task['description']); self.assertIn('하지 못했습니다',task['description'])
+        # the game package found on the device goes to the node that starts the game for the event too
+        from eabmobile.game import GAME_NODES
+        self.assertIn('EventLaunch',GAME_NODES)
         self.assertEqual(sorted(GAME_NODES),sorted(name for name,node in nodes.items() if node.get('action')=='StartApp' and node.get('package')=='com.stove.epic7.google'))
     def test_switch_cases_have_korean_labels(self):
         pi=load(R/'interface.json')
@@ -5926,7 +6193,7 @@ import com.aliothmoon.maafw.theme.MaaDesignTokens
  * 설정이 있는 스크립트에는 옵션 버튼을 둔다. 누르면 그 스크립트의 구성을 활성화하고
  * [onOptions] 로 호스트의 옵션 편집 창을 요청한다. 순서는 "옵션을 정하고 실행"이다.
  */
-private val SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration")
+private val SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration", "ScriptEvent")
 /** v0.2.21 (user): these scripts start from their options — 실행 makes or picks the configuration and opens the
  *  options sheet, whose "여기서부터 실행" starts the run — so the heroes are chosen before anything is pressed in
  *  the game. The row of such a script has no 옵션 button of its own. */
@@ -5935,6 +6202,8 @@ private val SCRIPTS_OPTIONS_FIRST = setOf("ScriptExploration")
  *  the heroes chosen must be in the game's list). */
 private val SCRIPT_NOTES = mapOf(
     "ScriptExploration" to "'탐사 시작' 버튼이 보이는 화면에서 실행하세요. 실행을 누르면 옵션 창이 먼저 열립니다.",
+    // v0.3.10: the minigame event starts on its own main screen, as in EAB (nothing is pressed on the way in)
+    "ScriptEvent" to "미니게임 메인 화면에서 실행하세요. 옵션으로 확인 주기와 자동 사용을 정하세요.",
 )
 @Composable
 fun EabScriptLauncher(
@@ -10070,11 +10339,23 @@ def cut(source, definition, name):
 
 
 def ship(arrays, image_dir, key, bgr, mask):
-    """The array pair for the agent and the PNG for MaaFramework."""
-    Image.fromarray(np.where(mask[..., None], bgr, GREEN)[:, :, ::-1]).save(image_dir / f'{key}.png')
+    """The array pair for the agent and the PNG for MaaFramework. The PNG is written only when its pixels differ
+    from the file that is there: run again with another Pillow, the same pixels came in other bytes (every one of
+    the 306 files, v0.3.10), and a change of two markers would have shown as a change of all of them."""
+    rgb = np.where(mask[..., None], bgr, GREEN)[:, :, ::-1]
+    path = image_dir / f'{key}.png'
     arrays[f'{key}_bgr'] = bgr
     if not mask.all():
         arrays[f'{key}_mask'] = mask
+    if path.exists():
+        try:
+            with Image.open(path) as image:
+                if np.array_equal(np.asarray(image.convert('RGB')), rgb):
+                    print(f'{key}: {bgr.shape[1]}x{bgr.shape[0]} (unchanged)' + ('' if mask.all() else f', excluded {1 - mask.mean():.0%}'))
+                    return
+        except OSError:  # not an image: written again below
+            pass
+    Image.fromarray(np.ascontiguousarray(rgb)).save(path)
     print(f'{key}: {bgr.shape[1]}x{bgr.shape[0]}' + ('' if mask.all() else f', excluded {1 - mask.mean():.0%}'))
 
 
@@ -10083,24 +10364,26 @@ def convert_templates(eab, out):
     recruit = json.loads((eab / 'src/chaos/recruitment_layout.json').read_text(encoding='utf-8'))
     image_dir = out / 'image' / 'exploration'
     image_dir.mkdir(parents=True, exist_ok=True)
-    for stale in image_dir.glob('*.png'):  # an entry EAB no longer has
-        stale.unlink()
-    arrays, whole = {}, None
+    arrays, whole, shipped = {}, None, set()
 
     def kept(shape):
         return np.ones(shape[:2], bool)
 
+    def ship_entry(key, bgr, mask):
+        shipped.add(key)
+        ship(arrays, image_dir, key, bgr, mask)
+
     for name, definition in node['markers'].items():
-        ship(arrays, image_dir, 'n_' + name, *cut(read_bgr(eab / definition['file']), definition, name))
+        ship_entry('n_' + name, *cut(read_bgr(eab / definition['file']), definition, name))
     heroes = eab / 'images/chaos/hero_selection'
     for name, definition in recruit['markers'].items():
         bgr, mask = cut(read_bgr(heroes / definition['file']), definition, name)
-        ship(arrays, image_dir, 'r_' + name, bgr, mask)
+        ship_entry('r_' + name, bgr, mask)
         for index, filename in enumerate(definition.get('alternate_files', []), 1):
             alternate = read_bgr(heroes / filename)  # a portrait's other look, already cut like the portrait
             if alternate.shape != bgr.shape:
                 raise SystemExit(f'alternate of another size: {name}: {filename}')
-            ship(arrays, image_dir, f'r_{name}__alt{index}', alternate, kept(alternate.shape))
+            ship_entry(f'r_{name}__alt{index}', alternate, kept(alternate.shape))
     # Registries EAB loads by directory: every blocked-item icon (cropped to the icon where the layout says so),
     # every class icon, and the two theme cards.
     for path in sorted((eab / 'images/chaos/node_progression/templates/blocked_choices').glob('*.png')):
@@ -10111,16 +10394,23 @@ def convert_templates(eab, out):
             if min(x, y) < 0 or min(w, h) <= 0 or x + w > source.shape[1] or y + h > source.shape[0]:
                 raise SystemExit(f'crop outside the image: {path.name}')
             source = source[y:y + h, x:x + w]
-        ship(arrays, image_dir, 'blocked_' + path.stem, source, kept(source.shape))
+        ship_entry('blocked_' + path.stem, source, kept(source.shape))
     for path in sorted((eab / 'images/chaos/node_progression/templates/classes').glob('class_*.png')):
         source = read_bgr(path)
-        ship(arrays, image_dir, 'class_' + path.stem[len('class_'):], source, kept(source.shape))
+        ship_entry('class_' + path.stem[len('class_'):], source, kept(source.shape))
     for card in THEME_CARDS:
         source = read_bgr(heroes / 'templates/themes' / f'{card}.png')
-        ship(arrays, image_dir, 'theme_' + card, source, kept(source.shape))
+        ship_entry('theme_' + card, source, kept(source.shape))
+    # After the entries, not before: a PNG that is there already shows the same pixels as its entry (ship).
+    for stale in image_dir.glob('*.png'):
+        if stale.stem not in shipped:  # an entry EAB no longer has
+            print(f'{stale.stem}: removed')
+            stale.unlink()
     LAYOUTS.mkdir(parents=True, exist_ok=True)
     for name in ('node_layout.json', 'recruitment_layout.json'):
-        (LAYOUTS / name).write_bytes((eab / 'src/chaos' / name).read_bytes())
+        data = (eab / 'src/chaos' / name).read_bytes()
+        if not (LAYOUTS / name).exists() or (LAYOUTS / name).read_bytes() != data:
+            (LAYOUTS / name).write_bytes(data)
     return arrays
 
 
@@ -10301,7 +10591,7 @@ class Layouts(unittest.TestCase):
     def test_both_layouts_are_shipped(self):
         node,recruit=layouts()
         self.assertEqual((node['reference_size'],recruit['reference_size']),([1280,720],[1280,720]))
-        self.assertEqual((len(node['markers']),len(recruit['markers'])),(238,59))  # the 297 markers the audit counts
+        self.assertEqual((len(node["markers"]),len(recruit["markers"])),(239,59))  # 297 at the audit (v1.7.8); v1.7.9 has one marker for two
         self.assertEqual(len(node['events']),42)
         self.assertEqual(sorted(node['blocked_choice_crops']),['dont_select_1.png','dont_select_2.png','dont_select_3.png'])
         self.assertEqual(recruit['class_order'],['knight','warrior','soul_weaver','thief'])
@@ -10451,6 +10741,40 @@ class Templates(unittest.TestCase):
         self.assertTrue((outline[16:30,327]==1).all() and (outline[66:78,327]==1).all())                                      # right, around the sparkle
         self.assertFalse(outline[30:66,310:330].any())
         self.assertEqual((float(outline[6,7]),float(outline[7,6]),float(outline[6,6])),(1.0,1.0,0.0))  # the top-left corner arc
+
+class Tool(unittest.TestCase):
+    """tools/convert_exploration.py itself. NumPy and Pillow are all its templates need."""
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        spec=importlib.util.spec_from_file_location('convert_exploration',Path(__file__).resolve().parents[1]/'tools'/'convert_exploration.py')
+        cls.tool=importlib.util.module_from_spec(spec); spec.loader.exec_module(cls.tool)
+    def test_a_png_that_already_shows_the_same_pixels_is_left_as_it_is(self):
+        """Run again with another Pillow (v0.3.10), the PNGs came out with other bytes for the same pixels, all 306
+        of them: a change of two markers would have shown as a change of every file. A PNG is written again only
+        when its pixels differ from what is there."""
+        import tempfile
+        bgr=np.arange(18,dtype=np.uint8).reshape(2,3,3); mask=np.ones((2,3),bool)
+        with tempfile.TemporaryDirectory() as folder:
+            out=Path(folder); arrays={}
+            self.tool.ship(arrays,out,'x',bgr,mask)
+            self.assertEqual(arrays,{'x_bgr':bgr})
+            from PIL.PngImagePlugin import PngInfo
+            note=PngInfo(); note.add_text('note','written another way')
+            Image.fromarray(bgr[:,:,::-1]).save(out/'x.png',pnginfo=note)   # the same pixels in other bytes
+            same=(out/'x.png').read_bytes()
+            self.tool.ship(arrays,out,'x',bgr,mask)
+            self.assertEqual((out/'x.png').read_bytes(),same)
+            self.tool.ship(arrays,out,'x',bgr^0xFF,mask)       # other pixels: written
+            self.assertNotEqual((out/'x.png').read_bytes(),same)
+            with Image.open(out/'x.png') as image: self.assertTrue((np.asarray(image)==(bgr^0xFF)[:,:,::-1]).all())
+    def test_a_file_that_is_not_the_image_is_written_over(self):
+        import tempfile
+        bgr=np.zeros((2,3,3),np.uint8); mask=np.ones((2,3),bool)
+        with tempfile.TemporaryDirectory() as folder:
+            out=Path(folder); (out/'x.png').write_bytes(b'not a png')
+            self.tool.ship({},out,'x',bgr,mask)
+            with Image.open(out/'x.png') as image: self.assertEqual(image.size,(3,2))
 
 if __name__=='__main__': unittest.main()
 ```
@@ -11709,6 +12033,13 @@ class NodePerception:
         if region is None:
             if name in ('story_confirm', 'story_cancel'):
                 return (self.recruit_skip_buttons(screen) or {}).get('confirm' if name == 'story_confirm' else 'cancel')
+            if name == 'battle_start':
+                # EAB v1.7.9 (its issue 33). The screen was known by the party-order icon between these two, which
+                # dims with the imprint layout (three of its four diamonds) and so left a battle that could not be
+                # started; the manage-team and CP icons are the same whatever the party, and carry no lettering.
+                if self.find(screen, 'setup_manage_symbol') and self.find(screen, 'setup_cp_symbol'):
+                    return self.find(screen, 'action_frame')
+                return None
             if name == 'skip':
                 # The arrow alone occurs on other screens: require the static neighbouring history icon.
                 arrows, history = self.all(screen, 'skip'), self.all(screen, 'story_history')
@@ -11798,8 +12129,6 @@ class NodePerception:
             if not found and region is None:
                 if name == 'exploration_entry' and self.find(screen, 'entry_symbol'):
                     return self.find(screen, 'entry_action')
-                if name == 'battle_start' and self.find(screen, 'setup_symbol'):
-                    return self.find(screen, 'action_frame')
                 if name == 'enter_node' and self.detail_state(screen):
                     return self.find(screen, 'action_frame')
                 if name == 'continue' and self.find(screen, 'victory'):
@@ -13095,10 +13424,25 @@ class CapturedScreens(unittest.TestCase):
     def test_a_shared_action_does_not_identify_unrelated_screens(self):
         for key,frame in frames('english_battle_20261024').items():
             if key!='battle_setup': self.assertIsNone(self.see.find(frame,'battle_start'),key)
-        setup=frames('english_battle_20261024')['battle_setup'].copy(); setup[640:692,142:200]=0
+        # (the party-order icon between the two no longer names the screen: see the issue 33 screen below)
+        setup=frames('english_battle_20261024')['battle_setup'].copy(); setup[616:672,42:108]=0
+        self.assertIsNone(self.see.find(setup,'battle_start'))
+        setup=frames('english_battle_20261024')['battle_setup'].copy(); setup[618:666,208:256]=0
         self.assertIsNone(self.see.find(setup,'battle_start'))
         victory=frames('english_battle_20261024')['victory'].copy(); victory[0:110,450:850]=0
         self.assertIsNone(self.see.find(victory,'continue'))
+    def test_issue33_battle_setup_with_a_dimmed_party_order_icon_is_a_battle_setup(self):
+        """EAB v1.7.9 (its issue 33). The screen was known by the party-order icon at the lower left, and that icon
+        dims with the imprint layout (three of its four diamonds on this capture): the battle could not be started and
+        the run stopped. The static manage-team and CP icons name the screen now; EAB's own test."""
+        issue33=frames('english_battle_setup_issue33_20261210')
+        setup=issue33['battle_setup']
+        self.assertEqual(self.see.classify(setup),'battle_setup')
+        self.assertEqual(self.see.find(setup,'battle_start'),self.see.find(setup,'action_frame'))
+        # a start button without its lettering is still the battle's, by the two icons and the frame around them
+        textless=setup.copy(); textless[634:686,956:1220]=0
+        self.assertEqual(self.see.classify(textless),'battle_setup')
+        self.assertEqual(set(issue33),{'battle_setup'})
     def test_changed_lettering_does_not_matter(self):
         victory=frames('english_battle_20261024')['victory'].copy(); victory[634:686,503:777]=0
         self.assertEqual(self.see.classify(victory),'victory')
@@ -18411,10 +18755,15 @@ the user's simplification (2026-11-29): no Schedule tab, no add-task button and 
 tab, no update source / MirrorChyan CDK / channel / check on Home, no Update and no Backup & Restore section in
 Settings (nor in the settings search), and no update check on start. The third patch is the second round (v0.2.10):
 no list of the active configuration's tasks under the scripts (a checkbox a task), no server card on Home, and the
-background display's resolution not selectable (always 720P). The sixth (v0.3.1) resizes a virtual display that is up
-where it stands instead of rebuilding it, so EpicCoach's resolution switch no longer sends the game back to its
-title screen. Pure text checks, and when the host checkout is present the patches are applied to a copy of it in
-order, as the build does."""
+background display's resolution not selectable (always 720P). The fifth (v0.3.0) wired the EpicCoach tab into
+the host; v0.3.10 takes it out of the stack on the user's word ("에픽코치 탭을 일단 없애고"), see EpicCoachTabTakenOff.
+The sixth (v0.3.1) resizes a virtual display that is up where it stands instead of rebuilding it, so a resolution
+switch no longer sends the game back to its title screen. The seventh (v0.3.4) lets the privileged side be asked for
+the virtual display's keyboard policy, so that the phone's keyboard can type into the game (rewritten in v0.3.5: the
+keyboard comes up only for the window on the top-focused display, so the display is made able to hold the top focus,
+put back on top before every tap and handed the keyboard when the full-screen preview opens). The eighth (v0.3.10)
+adds the "장비" tab (the gear optimizer's page, its Koin view model) between Tasks and Settings. Pure text checks, and
+when the host checkout is present the patches are applied to a copy of it in order, as the build does."""
 import os, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
@@ -18424,8 +18773,9 @@ FIRST = PATCHES / '0001-eab-ui.patch'
 SECOND = PATCHES / '0002-eab-ui-simplify.patch'
 THIRD = PATCHES / '0003-eab-ui-simplify-more.patch'
 FOURTH = PATCHES / '0004-eab-ui-no-reinstall.patch'
-FIFTH = PATCHES / '0005-eab-epiccoach.patch'
 SIXTH = PATCHES / '0006-eab-vd-resize-in-place.patch'
+SEVENTH = PATCHES / '0007-eab-vd-ime-policy.patch'
+EIGHTH = PATCHES / '0008-eab-gear-optimizer.patch'
 LAUNCHER = ROOT / 'host-overlay' / 'app' / 'src' / 'main' / 'java' / 'com' / 'aliothmoon' / 'maafw' / 'ui' / 'tasks' / 'EabScriptLauncher.kt'
 HOST = Path(os.environ.get('EAB_HOST_CHECKOUT', Path.home() / '.cache' / 'eab-mobile' / 'MaaFwApp'))
 A = 'app/src/main/java/com/aliothmoon/maafw/'
@@ -18451,10 +18801,13 @@ class SimplificationPatch(unittest.TestCase):
         self.assertIn('git apply --check "$patch"', body)
         self.assertIn('git apply "$patch"', body)
 
-    def test_there_are_six_patches_in_order(self):
+    def test_the_patches_are_in_order(self):
+        """Numbered, because each is applied after the ones before it. The fifth (the EpicCoach tab) is out since
+        v0.3.10 and its number stays free, so the patches after it keep their names."""
         self.assertEqual([path.name for path in sorted(PATCHES.glob('*.patch'))],
                          ['0001-eab-ui.patch', '0002-eab-ui-simplify.patch', '0003-eab-ui-simplify-more.patch',
-                          '0004-eab-ui-no-reinstall.patch', '0005-eab-epiccoach.patch', '0006-eab-vd-resize-in-place.patch'])
+                          '0004-eab-ui-no-reinstall.patch', '0006-eab-vd-resize-in-place.patch',
+                          '0007-eab-vd-ime-policy.patch', '0008-eab-gear-optimizer.patch'])
 
     def test_no_schedule_tab(self):
         added, removed = hunk(SECOND, A + 'ui/AppRoot.kt')
@@ -18560,36 +18913,35 @@ class NoReinstallPatch(unittest.TestCase):
         self.assertFalse([line for line in hunk(FOURTH, A + 'settings/search/SettingSearch.kt')[0] if 'pi_reinstall' in line], 'added')
 
 
-class EpicCoachPatch(unittest.TestCase):
-    """v0.3.0 (user: 에픽코치 bottom tab + native resolution on start, 720p on stop)."""
+class EpicCoachTabTakenOff(unittest.TestCase):
+    """The user (2026-12-13, v0.3.10): "에픽코치 탭을 일단 없애고". The fifth patch (v0.3.0) wired the helper into the
+    host: the tab and its page, a singleton Koin made, and the stop before every run. It is out of the stack, so the
+    three host files are the pinned commit's own again where it had touched them, and nothing of the helper is made or
+    run. The helper's code and its tests stay under host-overlay for the day the tab comes back; the patch itself is
+    in the history of this repository (v0.3.0 to v0.3.9)."""
 
-    def test_adds_the_tab_and_the_root_collects_only_the_display_size(self):
-        added, _ = hunk(FIFTH, A + 'ui/AppRoot.kt')
-        text = '\n'.join(added)
-        self.assertIn('EpicCoach(R.string.nav_epiccoach,', text)
-        self.assertIn('TopDestination.EpicCoach -> EpicCoachScreen(', text)
-        self.assertIn('epicCoachController.uiState.map { it.activeResolution }.distinctUntilChanged()', text)
-        self.assertIn('effectivePreviewResolution = epicCoachResolution ?: state.previewResolution', text)
-        # The whole helper state would recompose the root on every recommendation, recognition and spinner change
-        self.assertNotIn('epicCoachController.uiState.collectAsStateWithLifecycle()', text)
-        vm_added, _ = hunk(FIFTH, A + 'di/ViewModelModule.kt')
-        vm_text = '\n'.join(vm_added)
-        self.assertIn('EpicCoachController(', vm_text)
-        # The runner's phase is how the helper learns of a run that starts by a path of its own
-        self.assertIn('runnerPort = get(),', vm_text)
+    def test_no_patch_that_is_left_names_the_helper(self):
+        for path in sorted(PATCHES.glob('*.patch')):
+            text = path.read_text(encoding='utf-8')
+            for name in ('EpicCoach', 'epiccoach', 'AutoAwesome'):
+                self.assertNotIn(name, text, f'{path.name}: {name}')
 
-    def test_every_run_start_stops_the_helper_before_the_scripts_get_their_720p_screen(self):
-        """The scripts read a 1280x720 screen. A run can begin from the tasks tab, the floating window and the
-        start-anyway dialog; the one place they all pass is the view model's start(), so that is where the helper is
-        stopped (2026-12-03: it used to be wrapped around the tasks tab alone)."""
-        added, _ = hunk(FIFTH, A + 'session/SessionViewModel.kt')
-        text = '\n'.join(added)
-        self.assertIn('private val epicCoachController: EpicCoachController? = null,', text)
-        guard = text.index('epicCoachController?.takeIf { it.isActive }')
-        self.assertIn('helper.stopAndRestore720p()', text[guard:])
-        # (where the guard sits in start() is checked on the applied file below: a hunk has no context lines here)
-        root_added, _ = hunk(FIFTH, A + 'ui/AppRoot.kt')
-        self.assertNotIn('stopAndRestore720p', '\n'.join(root_added))
+    def test_the_helper_s_code_and_tests_stay(self):
+        overlay = ROOT / 'host-overlay' / 'app' / 'src'
+        package = Path('com') / 'aliothmoon' / 'maafw' / 'epiccoach'
+        self.assertTrue((overlay / 'main' / 'java' / package / 'EpicCoachController.kt').is_file())
+        self.assertTrue((overlay / 'main' / 'java' / package / 'EpicCoachScreen.kt').is_file())
+        self.assertGreaterEqual(len(list((overlay / 'test' / 'java' / package).glob('*Test.kt'))), 4)
+        strings = (overlay / 'main' / 'res' / 'values' / 'eab_epiccoach_strings.xml').read_text(encoding='utf-8')
+        self.assertIn('nav_epiccoach', strings)
+
+    def test_the_build_still_takes_the_overlay_out_of_the_checkout(self):
+        """The overlay is copied over the host for a build, helper or no helper; it is the build that puts the
+        checkout back."""
+        script = (ROOT / 'scripts' / 'build_android.sh').read_text(encoding='utf-8')
+        restore = script[script.index('restore_host() {'):script.index('trap restore_host EXIT')]
+        self.assertIn('"$HOST/app/src/main/res/values/eab_epiccoach_strings.xml"', restore)
+        self.assertIn('"$HOST/app/src/main/java/com/aliothmoon/maafw/epiccoach"', restore)
 
 
 class ResizeInPlacePatch(unittest.TestCase):
@@ -18624,22 +18976,229 @@ class ResizeInPlacePatch(unittest.TestCase):
         self.assertIn('fun `a resize that throws is recreated too`()', text)
 
 
+class ImePolicyPatch(unittest.TestCase):
+    """The user (2026-12-05, after v0.3.3): "가상화면에서는 키보드 입력 근데 안되더라? 그게 에픽코치할때 불편해". The host hides the
+    keyboard of its virtual display (a keyboard that pops onto the phone's own screen for an input box a script tapped
+    is never put away), so nothing could be typed into the game while EpicCoach runs. The privileged service can now be
+    asked for the display's keyboard policy. A display built later is given the policy last asked for; one built after
+    the display was stopped on purpose gets the host's default, hidden, again. The policy alone did not bring the
+    keyboard up on the phone: what v0.3.5 adds to it is in [KeyboardFocusPatch]."""
+
+    def test_the_service_takes_a_keyboard_policy_under_a_number_of_its_own(self):
+        added, removed = hunk(SEVENTH, 'app/src/main/aidl/com/aliothmoon/maafw/RemoteService.aidl')
+        self.assertIn('boolean setVirtualDisplayImePolicy(int policy) = 94;', '\n'.join(added))
+        # transaction ids are only ever added: a privileged process from before an update may still be alive
+        self.assertEqual(removed, [])
+
+    def test_the_display_remembers_the_policy_and_hides_the_keyboard_unless_asked_otherwise(self):
+        added, removed = hunk(SEVENTH, A + 'remote/internal/VirtualDisplayManager.kt')
+        text = '\n'.join(added)
+        self.assertIn('private const val VD_IME_POLICY = WindowManager.DISPLAY_IME_POLICY_HIDE', text)
+        self.assertIn('fun setImePolicy(policy: Int): Boolean = synchronized(DisplayLifecycle.lock)', text)
+        # asked for while there is no display: kept for the next one
+        self.assertIn('if (id == DISPLAY_NONE) return true', text)
+        self.assertIn('imePolicyChoice.displayStopped()', text)
+        # taken as kept when the system reads back the same policy, not merely because it was asked
+        self.assertIn('val now = wm.getDisplayImePolicy(vdId)', text)
+        self.assertIn('if (now != policy) {', text)
+        # the way it was, hidden at creation and never asked again
+        self.assertIn('wm.setDisplayImePolicy(vdId, WindowManager.DISPLAY_IME_POLICY_HIDE)', '\n'.join(removed))
+        self.assertNotIn('setDisplayImePolicy(vdId, WindowManager.DISPLAY_IME_POLICY_HIDE)', text)
+
+    def test_the_choice_is_unit_tested_in_the_host(self):
+        added, _ = hunk(SEVENTH, 'app/src/test/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManagerTest.kt')
+        text = '\n'.join(added)
+        self.assertIn('fun `a keyboard policy asked for is what the next display gets`()', text)
+        self.assertIn('fun `a display stopped on purpose takes the keyboard back to hidden`()', text)
+        self.assertIn('fun `only the three keyboard policies can be asked`()', text)
+
+    def test_the_test_double_knows_the_call(self):
+        added, _ = hunk(SEVENTH, 'app/src/test/java/com/aliothmoon/maafw/privileged/FakePrivilegedService.kt')
+        self.assertIn('override fun setVirtualDisplayImePolicy(policy: Int): Boolean {', '\n'.join(added))
+
+
+class KeyboardFocusPatch(unittest.TestCase):
+    """The user (2026-12-05, on v0.3.4): "키보드 안뜸". The seventh patch had the display ask for the keyboard policy
+    alone, which cannot work: the input method takes a keyboard request only from the window that last reported to it
+    on the display that holds the top focus, and the display was built unable to hold it (STEAL_TOP_FOCUS_DISABLED),
+    while every finger touch on the app's own full-screen preview moves the top focus to the phone's screen. v0.3.5
+    makes the display able to hold the top focus when the keyboard is wanted, puts it back on top before every tap
+    the app forwards, and hands the keyboard to the game's window when the full-screen preview opens."""
+
+    def test_the_service_is_asked_to_note_the_app_window_s_focus_and_to_hand_the_keyboard_over(self):
+        added, removed = hunk(SEVENTH, 'app/src/main/aidl/com/aliothmoon/maafw/RemoteService.aidl')
+        text = '\n'.join(added)
+        self.assertIn('boolean setVirtualDisplayImePolicy(int policy) = 94;', text)
+        self.assertIn('oneway void noteHostWindowFocus() = 95;', text)
+        self.assertIn('oneway void prepareKeyboardHandOver() = 96;', text)
+        # transaction ids are only ever added: a privileged process from before an update may still be alive
+        self.assertEqual(removed, [])
+
+    def test_a_display_made_for_the_keyboard_can_hold_the_top_focus_and_one_made_before_is_made_anew(self):
+        added, _ = hunk(SEVENTH, A + 'remote/internal/VirtualDisplayManager.kt')
+        text = '\n'.join(added)
+        # with the keyboard wanted the display is built without the flag that keeps it from the top focus
+        self.assertIn('.let { if (keyboard) it else it + VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED }', text)
+        self.assertIn('takesFocus.set(flags and VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED == 0)', text)
+        self.assertIn('internal fun needsNewDisplayForKeyboard(displayUp: Boolean, takesFocus: Boolean, keyboardWanted: Boolean): Boolean =', text)
+        self.assertIn('displayUp && keyboardWanted && !takesFocus', text)
+        # asked for the keyboard on a display that cannot hold the top focus (Android 13 and below, the fallback tier):
+        # not reported as working
+        self.assertIn('return keyboardWorksOn(applyImePolicy(id), takesFocus.get(), imePolicyChoice.keyboardWanted())', text)
+        self.assertIn('internal fun keyboardWorksOn(accepted: Boolean, takesFocus: Boolean, keyboardWanted: Boolean): Boolean =', text)
+        self.assertIn('accepted && (takesFocus || !keyboardWanted)', text)
+        # while the keyboard is off a display that could take the top focus still does not take it from the app
+        self.assertIn('InputControlUtils.setFocusChangeAllowed(!quiet)', text)
+
+    def test_every_tap_the_app_forwards_puts_the_display_back_on_top_first(self):
+        added, _ = hunk(SEVENTH, A + 'remote/RemoteServiceImpl.kt')
+        text = '\n'.join(added)
+        before = text.index('VirtualDisplayManager.focusBeforeTouch(it)')
+        self.assertLess(before, text.index('InputControlUtils.down(x, y, contact, it)'))
+        self.assertIn('VirtualDisplayManager.focusBeforeTouch(it)', text)
+
+    def test_waiting_for_the_top_focus_is_polled_and_bounded_never_a_fixed_sleep(self):
+        added, _ = hunk(SEVENTH, A + 'remote/internal/ActivityUtils.kt')
+        text = '\n'.join(added)
+        self.assertIn('fun focusDisplay(displayId: Int): Boolean', text)
+        # only waited for while the flip the finger caused is still on its way; done at once when the display is top
+        self.assertIn('while (topFocusedDisplay() == displayId && SystemClock.uptimeMillis() < deadline) {', text)
+        self.assertIn('if (topFocusedDisplay() == displayId) return true', text)
+        self.assertIn('private const val TOP_FOCUS_FLIP_WAIT_MS = 60L', text)
+        self.assertIn('private const val TOP_FOCUS_FLIP_POLL_MS = 4L', text)
+        # the game is brought forward, never started over
+        self.assertIn('return startApp(packageName, displayId, forceStop = false)', text)
+        self.assertIn('fun handOverKeyboard(displayId: Int): Boolean', text)
+        self.assertIn('private const val HAND_OVER_TIMEOUT_MS = 2_000L', text)
+        self.assertNotIn('Thread.sleep', text)
+
+    def test_the_hand_over_screen_is_invisible_untouchable_and_leaves_at_once(self):
+        added, _ = hunk(SEVENTH, A + 'remote/internal/KeyboardHandoverActivity.kt')
+        text = '\n'.join(added)
+        self.assertIn('class KeyboardHandoverActivity : Activity() {', text)
+        self.assertIn('window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)', text)
+        self.assertIn('override fun onWindowFocusChanged(hasFocus: Boolean)', text)
+        self.assertIn('finish()', text)
+        # nothing is drawn: the game's screen stays what the user sees
+        self.assertNotIn('setContentView', text)
+        manifest, _ = hunk(SEVENTH, 'app/src/main/AndroidManifest.xml')
+        declared = '\n'.join(manifest)
+        self.assertIn('android:name=".remote.internal.KeyboardHandoverActivity"', declared)
+        self.assertIn('android:excludeFromRecents="true"', declared)
+        self.assertIn('android:noHistory="true"', declared)
+        self.assertIn('android:taskAffinity=""', declared)
+        self.assertIn('android:permission="android.permission.INTERNAL_SYSTEM_WINDOW"', declared)
+
+    def test_the_app_window_s_focus_is_noted_and_the_full_screen_preview_asks_for_the_hand_over(self):
+        activity, _ = hunk(SEVENTH, A + 'MainActivity.kt')
+        activity_text = '\n'.join(activity)
+        self.assertIn('override fun onWindowFocusChanged(hasFocus: Boolean)', activity_text)
+        self.assertIn('RemoteServiceManager.serviceOrNull()?.noteHostWindowFocus()', activity_text)
+        preview, _ = hunk(SEVENTH, A + 'ui/tasks/TasksPreviewSection.kt')
+        preview_text = '\n'.join(preview)
+        self.assertIn('RemoteServiceManager.serviceOrNull()?.prepareKeyboardHandOver()', preview_text)
+        self.assertIn('DisposableEffect(activity)', preview_text)
+
+    def test_the_choices_are_unit_tested_in_the_host_and_the_test_double_knows_the_calls(self):
+        added, _ = hunk(SEVENTH, 'app/src/test/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManagerTest.kt')
+        text = '\n'.join(added)
+        for name in ('a display made for the keyboard can hold the top focus',
+                     'a display made without the keyboard in mind still cannot steal the top focus',
+                     'the keyboard is wanted by every policy but hidden',
+                     'only a display up that cannot hold the top focus is made anew for the keyboard',
+                     'the keyboard is handed over only while the game does not have it',
+                     'the keyboard is not reported as working on a display that cannot hold the top focus'):
+            self.assertIn('fun `%s`()' % name, text)
+        double, _ = hunk(SEVENTH, 'app/src/test/java/com/aliothmoon/maafw/privileged/FakePrivilegedService.kt')
+        double_text = '\n'.join(double)
+        self.assertIn('override fun noteHostWindowFocus()', double_text)
+        self.assertIn('override fun prepareKeyboardHandOver()', double_text)
+
+    def test_the_build_takes_the_hand_over_screen_out_of_the_checkout_again(self):
+        script = (ROOT / 'scripts' / 'build_android.sh').read_text(encoding='utf-8')
+        restore = script[script.index('restore_host() {'):script.index('trap restore_host EXIT')]
+        self.assertIn('"$HOST/app/src/main/java/com/aliothmoon/maafw/remote/internal/KeyboardHandoverActivity.kt"', restore)
+
+
 @unittest.skipUnless((HOST / '.git').is_dir(), 'the pinned MaaFwApp checkout is not on this machine')
+class GearOptimizerTabPatch(unittest.TestCase):
+    """The user (2026-12-13, v0.3.10): "장비 옵티마이저 기능을 그냥 넣으려고해". The eighth patch gives the optimizer a
+    tab of its own, "장비", between 작업 and 설정; the page itself, its engine and its tests are overlay files, so the
+    patch only names them: the tab in the host's list of tabs and its page in the pager, and two Koin definitions
+    (the app's files the box is kept in, the view model). The page never touches the game."""
+
+    def test_the_tab_is_added_between_tasks_and_settings_and_nothing_is_taken_out(self):
+        added, removed = hunk(EIGHTH, A + 'ui/AppRoot.kt')
+        self.assertEqual(removed, [])
+        self.assertTrue(any('Gear(R.string.nav_gear, Icons.Outlined.Shield, Icons.Filled.Shield),' in line for line in added), added)
+        self.assertTrue(any('TopDestination.Gear -> GearOptimizerScreen(' in line for line in added), added)
+        text = EIGHTH.read_text(encoding='utf-8')
+        after_tasks = text.index('Tasks(R.string.nav_tasks')
+        self.assertLess(after_tasks, text.index('Gear(R.string.nav_gear'))
+        self.assertLess(text.index('Gear(R.string.nav_gear'), text.index('Settings(R.string.nav_settings'))
+        # its page comes before 설정's in what the patch shows (작업's page is above the hunk: that order is checked on
+        # the applied tree in PatchesApplyInOrder)
+        self.assertLess(text.index('TopDestination.Gear -> GearOptimizerScreen('), text.index('TopDestination.Settings -> SettingsScreen('))
+
+    def test_the_page_is_given_its_files_and_its_view_model_by_koin(self):
+        added, removed = hunk(EIGHTH, A + 'di/ViewModelModule.kt')
+        self.assertEqual(removed, [])
+        # keyed by the interface the view model asks for. Declared by the class that implements it, the definition is
+        # not found: the first build of v0.3.10 stopped the app when 작업 was opened (the pager makes the next page,
+        # 장비, as well). GearKoinWiringTest makes the view model through this module for the same reason
+        self.assertTrue(any('single<GearFiles> { AndroidGearFiles(context = androidContext()) }' in line for line in added), added)
+        self.assertFalse(any('single { AndroidGearFiles(' in line for line in added), added)
+        self.assertTrue(any('import com.aliothmoon.maafw.gearopt.GearFiles' in line for line in added), added)
+        self.assertTrue(any('viewModel { GearOptimizerViewModel(files = get()) }' in line for line in added), added)
+
+    def test_the_patch_names_the_helper_of_the_tab_that_was_taken_off_nowhere(self):
+        text = EIGHTH.read_text(encoding='utf-8')
+        for name in ('EpicCoach', 'epiccoach', 'AutoAwesome'):
+            self.assertNotIn(name, text, name)
+
+    def test_the_overlay_has_the_page_the_engine_and_their_tests(self):
+        overlay = ROOT / 'host-overlay' / 'app' / 'src'
+        package = Path('com') / 'aliothmoon' / 'maafw' / 'gearopt'
+        main = overlay / 'main' / 'java' / package
+        for name in ('GearOptimizerScreen.kt', 'GearOptimizerViewModel.kt', 'Optimizer.kt', 'StatCalculator.kt', 'FribbelsFormat.kt'):
+            self.assertTrue((main / name).is_file(), name)
+        self.assertGreaterEqual(len(list((overlay / 'test' / 'java' / package).glob('*Test.kt'))), 4)
+        strings = (overlay / 'main' / 'res' / 'values' / 'eab_gear_strings.xml').read_text(encoding='utf-8')
+        self.assertIn('<string name="nav_gear">장비</string>', strings)
+
+    def test_the_build_takes_the_overlay_out_of_the_checkout_again(self):
+        script = (ROOT / 'scripts' / 'build_android.sh').read_text(encoding='utf-8')
+        restore = script[script.index('restore_host() {'):script.index('trap restore_host EXIT')]
+        for path in ('"$HOST/app/src/main/res/values/eab_gear_strings.xml"', '"$HOST/app/src/main/java/com/aliothmoon/maafw/gearopt"',
+                     '"$HOST/app/src/test/java/com/aliothmoon/maafw/gearopt"'):
+            self.assertIn(path, restore, path)
+
+
 class PatchesApplyInOrder(unittest.TestCase):
     def test_both_patches_apply_to_a_copy_of_the_pinned_checkout_and_the_screens_lose_what_was_asked(self):
         with tempfile.TemporaryDirectory() as tmp:
             subprocess.run(['git', '-C', str(HOST), 'worktree', 'add', '--detach', tmp, 'HEAD'],
                            check=True, capture_output=True)
             try:
-                for patch in (FIRST, SECOND, THIRD, FOURTH, FIFTH, SIXTH):
+                for patch in sorted(PATCHES.glob('*.patch')):
                     subprocess.run(['git', '-C', tmp, 'apply', '--check', str(patch)], check=True, capture_output=True)
                     subprocess.run(['git', '-C', tmp, 'apply', str(patch)], check=True, capture_output=True)
                 root = Path(tmp)
                 app_root = (root / A / 'ui/AppRoot.kt').read_text(encoding='utf-8')
                 self.assertNotIn('Schedule(R.string.nav_schedule', app_root)
                 self.assertNotIn('TopDestination.Schedule', app_root)
-                self.assertIn('EpicCoach(R.string.nav_epiccoach', app_root)
-                self.assertIn('TopDestination.EpicCoach -> EpicCoachScreen(', app_root)
+                # the EpicCoach tab is gone (v0.3.10): no page, and the preview is the session's own again
+                self.assertNotIn('EpicCoach', app_root)
+                self.assertNotIn('epiccoach', app_root)
+                self.assertIn('previewContent = previewContent.takeUnless { previewFullscreen },', app_root)
+                # v0.3.10: the gear optimizer's tab, between 작업 and 설정, and nothing else of a tab
+                for first, second in (('Tasks(R.string.nav_tasks', 'Gear(R.string.nav_gear'), ('Gear(R.string.nav_gear', 'Settings(R.string.nav_settings'),
+                                      ('TopDestination.Tasks -> TasksScreen(', 'TopDestination.Gear -> GearOptimizerScreen('),
+                                      ('TopDestination.Gear -> GearOptimizerScreen(', 'TopDestination.Settings -> SettingsScreen(')):
+                    self.assertLess(app_root.index(first), app_root.index(second), (first, second))
+                # the three tabs and their pages, two scrolls (to 홈 and to 작업), and the list the pager pages through: nothing more
+                self.assertEqual(re.findall(r'TopDestination\.(\w+)', app_root), ['entries', 'entries', 'entries', 'Home', 'Tasks', 'Gear', 'Settings', 'Home', 'Tasks'])
+                self.assertEqual((root / A / 'di/ViewModelModule.kt').read_text(encoding='utf-8').count('GearOptimizerViewModel('), 1)
                 # a display that is up is resized where it stands; where the patch put that, setResolution is the only caller
                 display_manager = (root / A / 'remote/internal/VirtualDisplayManager.kt').read_text(encoding='utf-8')
                 set_resolution = display_manager[display_manager.index('    fun setResolution('):display_manager.index('    internal fun changeSizeInUse(')]
@@ -18647,12 +19206,24 @@ class PatchesApplyInOrder(unittest.TestCase):
                 self.assertIn('internal fun changeSizeInUse(resizeInPlace: () -> Boolean, recreate: () -> Unit)', display_manager)
                 self.assertIn('private fun resizeInPlace(newConfig: DisplayConfig): Boolean', display_manager)
                 self.assertEqual(display_manager.count('restart()'), 2, display_manager.count('restart()'))   # its definition, and the fallback that is now its only caller
-                # the run-start guard sits inside the view model's start(), between its first check and the launch
+                # the privileged service takes a keyboard policy for the virtual display, and hands it to the display
+                service = (root / A / 'remote/RemoteServiceImpl.kt').read_text(encoding='utf-8')
+                self.assertIn('override fun setVirtualDisplayImePolicy(policy: Int): Boolean = synchronized(DisplayLifecycle.lock) {',
+                              service)
+                self.assertIn('VirtualDisplayManager.setImePolicy(policy)', service)
+                self.assertIn('private fun applyImePolicy(vdId: Int): Boolean', display_manager)
+                # the keyboard hand-over screen is a file of its own, declared so that only the shell can start it
+                self.assertTrue((root / A / 'remote/internal/KeyboardHandoverActivity.kt').is_file())
+                self.assertIn('android:name=".remote.internal.KeyboardHandoverActivity"',
+                              (root / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8'))
+                # asked when the full-screen preview opens, before its own back handling
+                preview = (root / A / 'ui/tasks/TasksPreviewSection.kt').read_text(encoding='utf-8')
+                self.assertLess(preview.index('prepareKeyboardHandOver()'), preview.index('BackHandler(onBack = onExit)'))
+                self.assertIn('RemoteServiceManager.serviceOrNull()?.noteHostWindowFocus()', (root / (A + 'MainActivity.kt')).read_text(encoding='utf-8'))
+                # nothing of the helper is made: the view model's start() has no stop of it, Koin no singleton
                 session_vm = (root / A / 'session/SessionViewModel.kt').read_text(encoding='utf-8')
-                guard = session_vm.index('epicCoachController?.takeIf { it.isActive }')
-                self.assertLess(session_vm.index('private suspend fun start('), guard)
-                self.assertLess(guard, session_vm.index('runLauncher.launch(trigger, acknowledged'))
-                self.assertIn('helper.stopAndRestore720p()', session_vm[guard:session_vm.index('runLauncher.launch(trigger, acknowledged')])
+                self.assertNotIn('epicCoachController', session_vm)
+                self.assertNotIn('EpicCoach', (root / A / 'di/ViewModelModule.kt').read_text(encoding='utf-8'))
                 tasks = (root / A / 'ui/tasks/TasksContentComponents.kt').read_text(encoding='utf-8')
                 self.assertNotIn('tasks_add_task', tasks); self.assertIn('tasks_log', tasks)
                 row = (root / A / 'ui/tasks/TaskRow.kt').read_text(encoding='utf-8')
@@ -18683,7 +19254,9 @@ class ScriptLauncher(unittest.TestCase):
         exploration's 실행 creates or picks its configuration and opens the options sheet, whose "여기서부터 실행" starts
         the run; the row of such a script has no separate 옵션 button, and under its name it says where to press."""
         text=LAUNCHER.read_text(encoding='utf-8')
-        self.assertIn('SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration")',text)
+        self.assertIn('SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration", "ScriptEvent")',text)
+        # v0.3.10: the event's row says where to press, as the exploration's does
+        self.assertRegex(text,r'"ScriptEvent" to "[^"]*미니게임 메인 화면[^"]*"')
         self.assertRegex(text,r'SCRIPTS_OPTIONS_FIRST = setOf\("ScriptExploration"\)')
         self.assertRegex(text,r'"ScriptExploration" to "[^"]*탐사 시작[^"]*옵션 창[^"]*"')
         self.assertIn('SCRIPT_NOTES[template.name]',text)
@@ -19375,12 +19948,35 @@ class Readme(unittest.TestCase):
         recruitment list."""
         rows = [line for line in self.lines() if line.startswith('| **')]
         self.assertEqual([row.split('|')[1].strip().strip('*') for row in rows],
-                         ['게임 실행', '비밀상점 자동 구매', '펭귄런', '차원탐사'])
-        row = rows[-1]
+                         ['게임 실행', '비밀상점 자동 구매', '펭귄런', '차원탐사', '이벤트 (아르티나 키우기)'])   # the event since v0.3.10
+        row = rows[3]
         self.assertIn('탐사 시작', row); self.assertIn('11개', row); self.assertIn('옵션 창이 먼저', row)
         self.assertTrue(any(line.startswith('- ') and '모집 목록' in line and '탐사 시작' in line for line in self.lines()))
-        self.assertIn('네 스크립트 모두 **실기기에서 테스트했습니다**', README)
+        self.assertIn('다섯 스크립트 가운데 넷은 **실기기에서 테스트했습니다**', README)
         self.assertNotIn('차원탐사v2', README)
+
+    def test_the_event_row_says_where_it_starts_and_that_no_device_has_seen_it_yet(self):
+        """v0.3.10: EAB v1.8's event bot, ported from EAB's own screens and tests. Its row says where to start it and
+        what can be chosen; a line says it is not verified on a real device and that it ends with the event."""
+        row = [line for line in self.lines() if line.startswith('| **이벤트 (아르티나 키우기)**')][0]
+        for word in ('미니게임 메인 화면', '가방 확인 주기', '피버 자동 사용', '자동 업그레이드', '자동 도전하기'):
+            self.assertIn(word, row)
+        self.assertTrue(any(line.startswith('- ') and '**이벤트**' in line and '실패로 끝나' in line for line in self.lines()))
+        self.assertIn('이벤트(아르티나 키우기)만 아직 실기기에서 확인하지 못했습니다', README)
+
+    def test_the_tabs_are_home_tasks_gear_and_settings_and_the_gear_tab_is_described(self):
+        """v0.3.10 (user: "에픽코치 탭을 일단 없애고 … 장비 옵티마이저 기능을 그냥 넣으려고해"). The EpicCoach tab is
+        out, the gear optimizer's is in: how a box comes in, what comes out, and that Fribbels gave the file format
+        and the game's numbers only."""
+        self.assertIn('앱은 **홈·작업·장비·설정** 네 탭', README)
+        self.assertNotIn('**홈·작업·에픽코치·설정**', README)
+        self.assertIn('**에픽코치 탭은 빼 두었습니다**', README)
+        self.assertFalse(any(line.startswith('**에픽코치 탭') for line in self.lines()))
+        gear = [line for line in self.lines() if line.startswith('**장비 탭 (v0.3.10).**')]
+        self.assertEqual(len(gear), 1)
+        for word in ('Fribbels', 'gear.txt', '직접 입력', '딜러·브루저·탱커·서포터·속도', '10·25·50개', '필수 4세트', '다른 영웅이 착용 중인 장비', '패킷도 읽지 않습니다', '라이선스가 없어'):
+            self.assertIn(word, gear[0], word)
+        self.assertTrue(any(line.startswith('- ') and '**장비 탭**' in line and '**최적화**' in line for line in self.lines()))
 
 
 class License(unittest.TestCase):

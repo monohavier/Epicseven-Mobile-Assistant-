@@ -71,6 +71,9 @@ internal fun EpicCoachOptionsSheet(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
+            // An error made while the options are open — a login that did not go through, a sync that failed — is
+            // seen from here: the page's own line is behind the options
+            state.errorMessage?.let { err -> ErrorBanner(err) { controller.clearError() } }
 
             // Account status summary
             Row(
@@ -252,8 +255,8 @@ internal fun EpicCoachOptionsSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("픽 칸 자동 인식", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "가상 화면에서 픽 칸에 카드가 놓이면 그 칸을 알려 줍니다 — 카드에 그려진 영웅은 직접 골라 주세요 " +
-                            "(직접 고른 칸은 화면이 바뀌어도 유지)",
+                        "가상 화면에서 픽 카드를 읽어 그림에 그려진 영웅으로 칸을 채웁니다 — 확신이 없으면 가장 비슷한 영웅을 " +
+                            "? 표시로 놓습니다. 직접 고른 칸은 화면이 바뀌어도 유지됩니다",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -304,6 +307,31 @@ internal fun EpicCoachOptionsSheet(
                     checked = state.settings.resizeWithoutRestart,
                     onCheckedChange = { enabled ->
                         controller.updateSettings { it.copy(resizeWithoutRestart = enabled) }
+                    },
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("게임 입력칸에 키보드로 입력", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "실행 중에 게임의 입력칸(채팅·검색)을 탭하면 키보드가 게임 화면 안에 뜨고 입력은 게임으로 갑니다(Android 14 이상). " +
+                            "전체 화면 미리보기에서 게임을 건드린 뒤의 뒤로 가기는 게임으로 가니 전체 화면은 ✕로 나갑니다. " +
+                            "키보드는 게임 안에서 입력을 끝내면 닫힙니다. " +
+                            "게임 화면이 이미 떠 있는 중에 이 옵션을 켜면 화면을 한 번 다시 만들어 게임이 처음부터 시작됩니다 — " +
+                            "드래프트 중에는 켜지 마세요(끄는 것은 화면을 그대로 둡니다)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = state.settings.gameKeyboard,
+                    onCheckedChange = { enabled ->
+                        controller.updateSettings { it.copy(gameKeyboard = enabled) }
                     },
                 )
             }

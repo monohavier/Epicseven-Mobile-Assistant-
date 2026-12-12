@@ -322,6 +322,13 @@ class NodePerception:
         if region is None:
             if name in ('story_confirm', 'story_cancel'):
                 return (self.recruit_skip_buttons(screen) or {}).get('confirm' if name == 'story_confirm' else 'cancel')
+            if name == 'battle_start':
+                # EAB v1.7.9 (its issue 33). The screen was known by the party-order icon between these two, which
+                # dims with the imprint layout (three of its four diamonds) and so left a battle that could not be
+                # started; the manage-team and CP icons are the same whatever the party, and carry no lettering.
+                if self.find(screen, 'setup_manage_symbol') and self.find(screen, 'setup_cp_symbol'):
+                    return self.find(screen, 'action_frame')
+                return None
             if name == 'skip':
                 # The arrow alone occurs on other screens: require the static neighbouring history icon.
                 arrows, history = self.all(screen, 'skip'), self.all(screen, 'story_history')
@@ -411,8 +418,6 @@ class NodePerception:
             if not found and region is None:
                 if name == 'exploration_entry' and self.find(screen, 'entry_symbol'):
                     return self.find(screen, 'entry_action')
-                if name == 'battle_start' and self.find(screen, 'setup_symbol'):
-                    return self.find(screen, 'action_frame')
                 if name == 'enter_node' and self.detail_state(screen):
                     return self.find(screen, 'action_frame')
                 if name == 'continue' and self.find(screen, 'victory'):

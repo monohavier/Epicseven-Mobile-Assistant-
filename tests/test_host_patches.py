@@ -3,10 +3,15 @@ the user's simplification (2026-11-29): no Schedule tab, no add-task button and 
 tab, no update source / MirrorChyan CDK / channel / check on Home, no Update and no Backup & Restore section in
 Settings (nor in the settings search), and no update check on start. The third patch is the second round (v0.2.10):
 no list of the active configuration's tasks under the scripts (a checkbox a task), no server card on Home, and the
-background display's resolution not selectable (always 720P). The sixth (v0.3.1) resizes a virtual display that is up
-where it stands instead of rebuilding it, so EpicCoach's resolution switch no longer sends the game back to its
-title screen. Pure text checks, and when the host checkout is present the patches are applied to a copy of it in
-order, as the build does."""
+background display's resolution not selectable (always 720P). The fifth (v0.3.0) wired the EpicCoach tab into
+the host; v0.3.10 takes it out of the stack on the user's word ("에픽코치 탭을 일단 없애고"), see EpicCoachTabTakenOff.
+The sixth (v0.3.1) resizes a virtual display that is up where it stands instead of rebuilding it, so a resolution
+switch no longer sends the game back to its title screen. The seventh (v0.3.4) lets the privileged side be asked for
+the virtual display's keyboard policy, so that the phone's keyboard can type into the game (rewritten in v0.3.5: the
+keyboard comes up only for the window on the top-focused display, so the display is made able to hold the top focus,
+put back on top before every tap and handed the keyboard when the full-screen preview opens). The eighth (v0.3.10)
+adds the "장비" tab (the gear optimizer's page, its Koin view model) between Tasks and Settings. Pure text checks, and
+when the host checkout is present the patches are applied to a copy of it in order, as the build does."""
 import os, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
@@ -16,8 +21,9 @@ FIRST = PATCHES / '0001-eab-ui.patch'
 SECOND = PATCHES / '0002-eab-ui-simplify.patch'
 THIRD = PATCHES / '0003-eab-ui-simplify-more.patch'
 FOURTH = PATCHES / '0004-eab-ui-no-reinstall.patch'
-FIFTH = PATCHES / '0005-eab-epiccoach.patch'
 SIXTH = PATCHES / '0006-eab-vd-resize-in-place.patch'
+SEVENTH = PATCHES / '0007-eab-vd-ime-policy.patch'
+EIGHTH = PATCHES / '0008-eab-gear-optimizer.patch'
 LAUNCHER = ROOT / 'host-overlay' / 'app' / 'src' / 'main' / 'java' / 'com' / 'aliothmoon' / 'maafw' / 'ui' / 'tasks' / 'EabScriptLauncher.kt'
 HOST = Path(os.environ.get('EAB_HOST_CHECKOUT', Path.home() / '.cache' / 'eab-mobile' / 'MaaFwApp'))
 A = 'app/src/main/java/com/aliothmoon/maafw/'
@@ -43,10 +49,13 @@ class SimplificationPatch(unittest.TestCase):
         self.assertIn('git apply --check "$patch"', body)
         self.assertIn('git apply "$patch"', body)
 
-    def test_there_are_six_patches_in_order(self):
+    def test_the_patches_are_in_order(self):
+        """Numbered, because each is applied after the ones before it. The fifth (the EpicCoach tab) is out since
+        v0.3.10 and its number stays free, so the patches after it keep their names."""
         self.assertEqual([path.name for path in sorted(PATCHES.glob('*.patch'))],
                          ['0001-eab-ui.patch', '0002-eab-ui-simplify.patch', '0003-eab-ui-simplify-more.patch',
-                          '0004-eab-ui-no-reinstall.patch', '0005-eab-epiccoach.patch', '0006-eab-vd-resize-in-place.patch'])
+                          '0004-eab-ui-no-reinstall.patch', '0006-eab-vd-resize-in-place.patch',
+                          '0007-eab-vd-ime-policy.patch', '0008-eab-gear-optimizer.patch'])
 
     def test_no_schedule_tab(self):
         added, removed = hunk(SECOND, A + 'ui/AppRoot.kt')
@@ -152,36 +161,35 @@ class NoReinstallPatch(unittest.TestCase):
         self.assertFalse([line for line in hunk(FOURTH, A + 'settings/search/SettingSearch.kt')[0] if 'pi_reinstall' in line], 'added')
 
 
-class EpicCoachPatch(unittest.TestCase):
-    """v0.3.0 (user: 에픽코치 bottom tab + native resolution on start, 720p on stop)."""
+class EpicCoachTabTakenOff(unittest.TestCase):
+    """The user (2026-12-13, v0.3.10): "에픽코치 탭을 일단 없애고". The fifth patch (v0.3.0) wired the helper into the
+    host: the tab and its page, a singleton Koin made, and the stop before every run. It is out of the stack, so the
+    three host files are the pinned commit's own again where it had touched them, and nothing of the helper is made or
+    run. The helper's code and its tests stay under host-overlay for the day the tab comes back; the patch itself is
+    in the history of this repository (v0.3.0 to v0.3.9)."""
 
-    def test_adds_the_tab_and_the_root_collects_only_the_display_size(self):
-        added, _ = hunk(FIFTH, A + 'ui/AppRoot.kt')
-        text = '\n'.join(added)
-        self.assertIn('EpicCoach(R.string.nav_epiccoach,', text)
-        self.assertIn('TopDestination.EpicCoach -> EpicCoachScreen(', text)
-        self.assertIn('epicCoachController.uiState.map { it.activeResolution }.distinctUntilChanged()', text)
-        self.assertIn('effectivePreviewResolution = epicCoachResolution ?: state.previewResolution', text)
-        # The whole helper state would recompose the root on every recommendation, recognition and spinner change
-        self.assertNotIn('epicCoachController.uiState.collectAsStateWithLifecycle()', text)
-        vm_added, _ = hunk(FIFTH, A + 'di/ViewModelModule.kt')
-        vm_text = '\n'.join(vm_added)
-        self.assertIn('EpicCoachController(', vm_text)
-        # The runner's phase is how the helper learns of a run that starts by a path of its own
-        self.assertIn('runnerPort = get(),', vm_text)
+    def test_no_patch_that_is_left_names_the_helper(self):
+        for path in sorted(PATCHES.glob('*.patch')):
+            text = path.read_text(encoding='utf-8')
+            for name in ('EpicCoach', 'epiccoach', 'AutoAwesome'):
+                self.assertNotIn(name, text, f'{path.name}: {name}')
 
-    def test_every_run_start_stops_the_helper_before_the_scripts_get_their_720p_screen(self):
-        """The scripts read a 1280x720 screen. A run can begin from the tasks tab, the floating window and the
-        start-anyway dialog; the one place they all pass is the view model's start(), so that is where the helper is
-        stopped (2026-12-03: it used to be wrapped around the tasks tab alone)."""
-        added, _ = hunk(FIFTH, A + 'session/SessionViewModel.kt')
-        text = '\n'.join(added)
-        self.assertIn('private val epicCoachController: EpicCoachController? = null,', text)
-        guard = text.index('epicCoachController?.takeIf { it.isActive }')
-        self.assertIn('helper.stopAndRestore720p()', text[guard:])
-        # (where the guard sits in start() is checked on the applied file below: a hunk has no context lines here)
-        root_added, _ = hunk(FIFTH, A + 'ui/AppRoot.kt')
-        self.assertNotIn('stopAndRestore720p', '\n'.join(root_added))
+    def test_the_helper_s_code_and_tests_stay(self):
+        overlay = ROOT / 'host-overlay' / 'app' / 'src'
+        package = Path('com') / 'aliothmoon' / 'maafw' / 'epiccoach'
+        self.assertTrue((overlay / 'main' / 'java' / package / 'EpicCoachController.kt').is_file())
+        self.assertTrue((overlay / 'main' / 'java' / package / 'EpicCoachScreen.kt').is_file())
+        self.assertGreaterEqual(len(list((overlay / 'test' / 'java' / package).glob('*Test.kt'))), 4)
+        strings = (overlay / 'main' / 'res' / 'values' / 'eab_epiccoach_strings.xml').read_text(encoding='utf-8')
+        self.assertIn('nav_epiccoach', strings)
+
+    def test_the_build_still_takes_the_overlay_out_of_the_checkout(self):
+        """The overlay is copied over the host for a build, helper or no helper; it is the build that puts the
+        checkout back."""
+        script = (ROOT / 'scripts' / 'build_android.sh').read_text(encoding='utf-8')
+        restore = script[script.index('restore_host() {'):script.index('trap restore_host EXIT')]
+        self.assertIn('"$HOST/app/src/main/res/values/eab_epiccoach_strings.xml"', restore)
+        self.assertIn('"$HOST/app/src/main/java/com/aliothmoon/maafw/epiccoach"', restore)
 
 
 class ResizeInPlacePatch(unittest.TestCase):
@@ -216,22 +224,229 @@ class ResizeInPlacePatch(unittest.TestCase):
         self.assertIn('fun `a resize that throws is recreated too`()', text)
 
 
+class ImePolicyPatch(unittest.TestCase):
+    """The user (2026-12-05, after v0.3.3): "가상화면에서는 키보드 입력 근데 안되더라? 그게 에픽코치할때 불편해". The host hides the
+    keyboard of its virtual display (a keyboard that pops onto the phone's own screen for an input box a script tapped
+    is never put away), so nothing could be typed into the game while EpicCoach runs. The privileged service can now be
+    asked for the display's keyboard policy. A display built later is given the policy last asked for; one built after
+    the display was stopped on purpose gets the host's default, hidden, again. The policy alone did not bring the
+    keyboard up on the phone: what v0.3.5 adds to it is in [KeyboardFocusPatch]."""
+
+    def test_the_service_takes_a_keyboard_policy_under_a_number_of_its_own(self):
+        added, removed = hunk(SEVENTH, 'app/src/main/aidl/com/aliothmoon/maafw/RemoteService.aidl')
+        self.assertIn('boolean setVirtualDisplayImePolicy(int policy) = 94;', '\n'.join(added))
+        # transaction ids are only ever added: a privileged process from before an update may still be alive
+        self.assertEqual(removed, [])
+
+    def test_the_display_remembers_the_policy_and_hides_the_keyboard_unless_asked_otherwise(self):
+        added, removed = hunk(SEVENTH, A + 'remote/internal/VirtualDisplayManager.kt')
+        text = '\n'.join(added)
+        self.assertIn('private const val VD_IME_POLICY = WindowManager.DISPLAY_IME_POLICY_HIDE', text)
+        self.assertIn('fun setImePolicy(policy: Int): Boolean = synchronized(DisplayLifecycle.lock)', text)
+        # asked for while there is no display: kept for the next one
+        self.assertIn('if (id == DISPLAY_NONE) return true', text)
+        self.assertIn('imePolicyChoice.displayStopped()', text)
+        # taken as kept when the system reads back the same policy, not merely because it was asked
+        self.assertIn('val now = wm.getDisplayImePolicy(vdId)', text)
+        self.assertIn('if (now != policy) {', text)
+        # the way it was, hidden at creation and never asked again
+        self.assertIn('wm.setDisplayImePolicy(vdId, WindowManager.DISPLAY_IME_POLICY_HIDE)', '\n'.join(removed))
+        self.assertNotIn('setDisplayImePolicy(vdId, WindowManager.DISPLAY_IME_POLICY_HIDE)', text)
+
+    def test_the_choice_is_unit_tested_in_the_host(self):
+        added, _ = hunk(SEVENTH, 'app/src/test/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManagerTest.kt')
+        text = '\n'.join(added)
+        self.assertIn('fun `a keyboard policy asked for is what the next display gets`()', text)
+        self.assertIn('fun `a display stopped on purpose takes the keyboard back to hidden`()', text)
+        self.assertIn('fun `only the three keyboard policies can be asked`()', text)
+
+    def test_the_test_double_knows_the_call(self):
+        added, _ = hunk(SEVENTH, 'app/src/test/java/com/aliothmoon/maafw/privileged/FakePrivilegedService.kt')
+        self.assertIn('override fun setVirtualDisplayImePolicy(policy: Int): Boolean {', '\n'.join(added))
+
+
+class KeyboardFocusPatch(unittest.TestCase):
+    """The user (2026-12-05, on v0.3.4): "키보드 안뜸". The seventh patch had the display ask for the keyboard policy
+    alone, which cannot work: the input method takes a keyboard request only from the window that last reported to it
+    on the display that holds the top focus, and the display was built unable to hold it (STEAL_TOP_FOCUS_DISABLED),
+    while every finger touch on the app's own full-screen preview moves the top focus to the phone's screen. v0.3.5
+    makes the display able to hold the top focus when the keyboard is wanted, puts it back on top before every tap
+    the app forwards, and hands the keyboard to the game's window when the full-screen preview opens."""
+
+    def test_the_service_is_asked_to_note_the_app_window_s_focus_and_to_hand_the_keyboard_over(self):
+        added, removed = hunk(SEVENTH, 'app/src/main/aidl/com/aliothmoon/maafw/RemoteService.aidl')
+        text = '\n'.join(added)
+        self.assertIn('boolean setVirtualDisplayImePolicy(int policy) = 94;', text)
+        self.assertIn('oneway void noteHostWindowFocus() = 95;', text)
+        self.assertIn('oneway void prepareKeyboardHandOver() = 96;', text)
+        # transaction ids are only ever added: a privileged process from before an update may still be alive
+        self.assertEqual(removed, [])
+
+    def test_a_display_made_for_the_keyboard_can_hold_the_top_focus_and_one_made_before_is_made_anew(self):
+        added, _ = hunk(SEVENTH, A + 'remote/internal/VirtualDisplayManager.kt')
+        text = '\n'.join(added)
+        # with the keyboard wanted the display is built without the flag that keeps it from the top focus
+        self.assertIn('.let { if (keyboard) it else it + VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED }', text)
+        self.assertIn('takesFocus.set(flags and VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED == 0)', text)
+        self.assertIn('internal fun needsNewDisplayForKeyboard(displayUp: Boolean, takesFocus: Boolean, keyboardWanted: Boolean): Boolean =', text)
+        self.assertIn('displayUp && keyboardWanted && !takesFocus', text)
+        # asked for the keyboard on a display that cannot hold the top focus (Android 13 and below, the fallback tier):
+        # not reported as working
+        self.assertIn('return keyboardWorksOn(applyImePolicy(id), takesFocus.get(), imePolicyChoice.keyboardWanted())', text)
+        self.assertIn('internal fun keyboardWorksOn(accepted: Boolean, takesFocus: Boolean, keyboardWanted: Boolean): Boolean =', text)
+        self.assertIn('accepted && (takesFocus || !keyboardWanted)', text)
+        # while the keyboard is off a display that could take the top focus still does not take it from the app
+        self.assertIn('InputControlUtils.setFocusChangeAllowed(!quiet)', text)
+
+    def test_every_tap_the_app_forwards_puts_the_display_back_on_top_first(self):
+        added, _ = hunk(SEVENTH, A + 'remote/RemoteServiceImpl.kt')
+        text = '\n'.join(added)
+        before = text.index('VirtualDisplayManager.focusBeforeTouch(it)')
+        self.assertLess(before, text.index('InputControlUtils.down(x, y, contact, it)'))
+        self.assertIn('VirtualDisplayManager.focusBeforeTouch(it)', text)
+
+    def test_waiting_for_the_top_focus_is_polled_and_bounded_never_a_fixed_sleep(self):
+        added, _ = hunk(SEVENTH, A + 'remote/internal/ActivityUtils.kt')
+        text = '\n'.join(added)
+        self.assertIn('fun focusDisplay(displayId: Int): Boolean', text)
+        # only waited for while the flip the finger caused is still on its way; done at once when the display is top
+        self.assertIn('while (topFocusedDisplay() == displayId && SystemClock.uptimeMillis() < deadline) {', text)
+        self.assertIn('if (topFocusedDisplay() == displayId) return true', text)
+        self.assertIn('private const val TOP_FOCUS_FLIP_WAIT_MS = 60L', text)
+        self.assertIn('private const val TOP_FOCUS_FLIP_POLL_MS = 4L', text)
+        # the game is brought forward, never started over
+        self.assertIn('return startApp(packageName, displayId, forceStop = false)', text)
+        self.assertIn('fun handOverKeyboard(displayId: Int): Boolean', text)
+        self.assertIn('private const val HAND_OVER_TIMEOUT_MS = 2_000L', text)
+        self.assertNotIn('Thread.sleep', text)
+
+    def test_the_hand_over_screen_is_invisible_untouchable_and_leaves_at_once(self):
+        added, _ = hunk(SEVENTH, A + 'remote/internal/KeyboardHandoverActivity.kt')
+        text = '\n'.join(added)
+        self.assertIn('class KeyboardHandoverActivity : Activity() {', text)
+        self.assertIn('window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)', text)
+        self.assertIn('override fun onWindowFocusChanged(hasFocus: Boolean)', text)
+        self.assertIn('finish()', text)
+        # nothing is drawn: the game's screen stays what the user sees
+        self.assertNotIn('setContentView', text)
+        manifest, _ = hunk(SEVENTH, 'app/src/main/AndroidManifest.xml')
+        declared = '\n'.join(manifest)
+        self.assertIn('android:name=".remote.internal.KeyboardHandoverActivity"', declared)
+        self.assertIn('android:excludeFromRecents="true"', declared)
+        self.assertIn('android:noHistory="true"', declared)
+        self.assertIn('android:taskAffinity=""', declared)
+        self.assertIn('android:permission="android.permission.INTERNAL_SYSTEM_WINDOW"', declared)
+
+    def test_the_app_window_s_focus_is_noted_and_the_full_screen_preview_asks_for_the_hand_over(self):
+        activity, _ = hunk(SEVENTH, A + 'MainActivity.kt')
+        activity_text = '\n'.join(activity)
+        self.assertIn('override fun onWindowFocusChanged(hasFocus: Boolean)', activity_text)
+        self.assertIn('RemoteServiceManager.serviceOrNull()?.noteHostWindowFocus()', activity_text)
+        preview, _ = hunk(SEVENTH, A + 'ui/tasks/TasksPreviewSection.kt')
+        preview_text = '\n'.join(preview)
+        self.assertIn('RemoteServiceManager.serviceOrNull()?.prepareKeyboardHandOver()', preview_text)
+        self.assertIn('DisposableEffect(activity)', preview_text)
+
+    def test_the_choices_are_unit_tested_in_the_host_and_the_test_double_knows_the_calls(self):
+        added, _ = hunk(SEVENTH, 'app/src/test/java/com/aliothmoon/maafw/remote/internal/VirtualDisplayManagerTest.kt')
+        text = '\n'.join(added)
+        for name in ('a display made for the keyboard can hold the top focus',
+                     'a display made without the keyboard in mind still cannot steal the top focus',
+                     'the keyboard is wanted by every policy but hidden',
+                     'only a display up that cannot hold the top focus is made anew for the keyboard',
+                     'the keyboard is handed over only while the game does not have it',
+                     'the keyboard is not reported as working on a display that cannot hold the top focus'):
+            self.assertIn('fun `%s`()' % name, text)
+        double, _ = hunk(SEVENTH, 'app/src/test/java/com/aliothmoon/maafw/privileged/FakePrivilegedService.kt')
+        double_text = '\n'.join(double)
+        self.assertIn('override fun noteHostWindowFocus()', double_text)
+        self.assertIn('override fun prepareKeyboardHandOver()', double_text)
+
+    def test_the_build_takes_the_hand_over_screen_out_of_the_checkout_again(self):
+        script = (ROOT / 'scripts' / 'build_android.sh').read_text(encoding='utf-8')
+        restore = script[script.index('restore_host() {'):script.index('trap restore_host EXIT')]
+        self.assertIn('"$HOST/app/src/main/java/com/aliothmoon/maafw/remote/internal/KeyboardHandoverActivity.kt"', restore)
+
+
 @unittest.skipUnless((HOST / '.git').is_dir(), 'the pinned MaaFwApp checkout is not on this machine')
+class GearOptimizerTabPatch(unittest.TestCase):
+    """The user (2026-12-13, v0.3.10): "장비 옵티마이저 기능을 그냥 넣으려고해". The eighth patch gives the optimizer a
+    tab of its own, "장비", between 작업 and 설정; the page itself, its engine and its tests are overlay files, so the
+    patch only names them: the tab in the host's list of tabs and its page in the pager, and two Koin definitions
+    (the app's files the box is kept in, the view model). The page never touches the game."""
+
+    def test_the_tab_is_added_between_tasks_and_settings_and_nothing_is_taken_out(self):
+        added, removed = hunk(EIGHTH, A + 'ui/AppRoot.kt')
+        self.assertEqual(removed, [])
+        self.assertTrue(any('Gear(R.string.nav_gear, Icons.Outlined.Shield, Icons.Filled.Shield),' in line for line in added), added)
+        self.assertTrue(any('TopDestination.Gear -> GearOptimizerScreen(' in line for line in added), added)
+        text = EIGHTH.read_text(encoding='utf-8')
+        after_tasks = text.index('Tasks(R.string.nav_tasks')
+        self.assertLess(after_tasks, text.index('Gear(R.string.nav_gear'))
+        self.assertLess(text.index('Gear(R.string.nav_gear'), text.index('Settings(R.string.nav_settings'))
+        # its page comes before 설정's in what the patch shows (작업's page is above the hunk: that order is checked on
+        # the applied tree in PatchesApplyInOrder)
+        self.assertLess(text.index('TopDestination.Gear -> GearOptimizerScreen('), text.index('TopDestination.Settings -> SettingsScreen('))
+
+    def test_the_page_is_given_its_files_and_its_view_model_by_koin(self):
+        added, removed = hunk(EIGHTH, A + 'di/ViewModelModule.kt')
+        self.assertEqual(removed, [])
+        # keyed by the interface the view model asks for. Declared by the class that implements it, the definition is
+        # not found: the first build of v0.3.10 stopped the app when 작업 was opened (the pager makes the next page,
+        # 장비, as well). GearKoinWiringTest makes the view model through this module for the same reason
+        self.assertTrue(any('single<GearFiles> { AndroidGearFiles(context = androidContext()) }' in line for line in added), added)
+        self.assertFalse(any('single { AndroidGearFiles(' in line for line in added), added)
+        self.assertTrue(any('import com.aliothmoon.maafw.gearopt.GearFiles' in line for line in added), added)
+        self.assertTrue(any('viewModel { GearOptimizerViewModel(files = get()) }' in line for line in added), added)
+
+    def test_the_patch_names_the_helper_of_the_tab_that_was_taken_off_nowhere(self):
+        text = EIGHTH.read_text(encoding='utf-8')
+        for name in ('EpicCoach', 'epiccoach', 'AutoAwesome'):
+            self.assertNotIn(name, text, name)
+
+    def test_the_overlay_has_the_page_the_engine_and_their_tests(self):
+        overlay = ROOT / 'host-overlay' / 'app' / 'src'
+        package = Path('com') / 'aliothmoon' / 'maafw' / 'gearopt'
+        main = overlay / 'main' / 'java' / package
+        for name in ('GearOptimizerScreen.kt', 'GearOptimizerViewModel.kt', 'Optimizer.kt', 'StatCalculator.kt', 'FribbelsFormat.kt'):
+            self.assertTrue((main / name).is_file(), name)
+        self.assertGreaterEqual(len(list((overlay / 'test' / 'java' / package).glob('*Test.kt'))), 4)
+        strings = (overlay / 'main' / 'res' / 'values' / 'eab_gear_strings.xml').read_text(encoding='utf-8')
+        self.assertIn('<string name="nav_gear">장비</string>', strings)
+
+    def test_the_build_takes_the_overlay_out_of_the_checkout_again(self):
+        script = (ROOT / 'scripts' / 'build_android.sh').read_text(encoding='utf-8')
+        restore = script[script.index('restore_host() {'):script.index('trap restore_host EXIT')]
+        for path in ('"$HOST/app/src/main/res/values/eab_gear_strings.xml"', '"$HOST/app/src/main/java/com/aliothmoon/maafw/gearopt"',
+                     '"$HOST/app/src/test/java/com/aliothmoon/maafw/gearopt"'):
+            self.assertIn(path, restore, path)
+
+
 class PatchesApplyInOrder(unittest.TestCase):
     def test_both_patches_apply_to_a_copy_of_the_pinned_checkout_and_the_screens_lose_what_was_asked(self):
         with tempfile.TemporaryDirectory() as tmp:
             subprocess.run(['git', '-C', str(HOST), 'worktree', 'add', '--detach', tmp, 'HEAD'],
                            check=True, capture_output=True)
             try:
-                for patch in (FIRST, SECOND, THIRD, FOURTH, FIFTH, SIXTH):
+                for patch in sorted(PATCHES.glob('*.patch')):
                     subprocess.run(['git', '-C', tmp, 'apply', '--check', str(patch)], check=True, capture_output=True)
                     subprocess.run(['git', '-C', tmp, 'apply', str(patch)], check=True, capture_output=True)
                 root = Path(tmp)
                 app_root = (root / A / 'ui/AppRoot.kt').read_text(encoding='utf-8')
                 self.assertNotIn('Schedule(R.string.nav_schedule', app_root)
                 self.assertNotIn('TopDestination.Schedule', app_root)
-                self.assertIn('EpicCoach(R.string.nav_epiccoach', app_root)
-                self.assertIn('TopDestination.EpicCoach -> EpicCoachScreen(', app_root)
+                # the EpicCoach tab is gone (v0.3.10): no page, and the preview is the session's own again
+                self.assertNotIn('EpicCoach', app_root)
+                self.assertNotIn('epiccoach', app_root)
+                self.assertIn('previewContent = previewContent.takeUnless { previewFullscreen },', app_root)
+                # v0.3.10: the gear optimizer's tab, between 작업 and 설정, and nothing else of a tab
+                for first, second in (('Tasks(R.string.nav_tasks', 'Gear(R.string.nav_gear'), ('Gear(R.string.nav_gear', 'Settings(R.string.nav_settings'),
+                                      ('TopDestination.Tasks -> TasksScreen(', 'TopDestination.Gear -> GearOptimizerScreen('),
+                                      ('TopDestination.Gear -> GearOptimizerScreen(', 'TopDestination.Settings -> SettingsScreen(')):
+                    self.assertLess(app_root.index(first), app_root.index(second), (first, second))
+                # the three tabs and their pages, two scrolls (to 홈 and to 작업), and the list the pager pages through: nothing more
+                self.assertEqual(re.findall(r'TopDestination\.(\w+)', app_root), ['entries', 'entries', 'entries', 'Home', 'Tasks', 'Gear', 'Settings', 'Home', 'Tasks'])
+                self.assertEqual((root / A / 'di/ViewModelModule.kt').read_text(encoding='utf-8').count('GearOptimizerViewModel('), 1)
                 # a display that is up is resized where it stands; where the patch put that, setResolution is the only caller
                 display_manager = (root / A / 'remote/internal/VirtualDisplayManager.kt').read_text(encoding='utf-8')
                 set_resolution = display_manager[display_manager.index('    fun setResolution('):display_manager.index('    internal fun changeSizeInUse(')]
@@ -239,12 +454,24 @@ class PatchesApplyInOrder(unittest.TestCase):
                 self.assertIn('internal fun changeSizeInUse(resizeInPlace: () -> Boolean, recreate: () -> Unit)', display_manager)
                 self.assertIn('private fun resizeInPlace(newConfig: DisplayConfig): Boolean', display_manager)
                 self.assertEqual(display_manager.count('restart()'), 2, display_manager.count('restart()'))   # its definition, and the fallback that is now its only caller
-                # the run-start guard sits inside the view model's start(), between its first check and the launch
+                # the privileged service takes a keyboard policy for the virtual display, and hands it to the display
+                service = (root / A / 'remote/RemoteServiceImpl.kt').read_text(encoding='utf-8')
+                self.assertIn('override fun setVirtualDisplayImePolicy(policy: Int): Boolean = synchronized(DisplayLifecycle.lock) {',
+                              service)
+                self.assertIn('VirtualDisplayManager.setImePolicy(policy)', service)
+                self.assertIn('private fun applyImePolicy(vdId: Int): Boolean', display_manager)
+                # the keyboard hand-over screen is a file of its own, declared so that only the shell can start it
+                self.assertTrue((root / A / 'remote/internal/KeyboardHandoverActivity.kt').is_file())
+                self.assertIn('android:name=".remote.internal.KeyboardHandoverActivity"',
+                              (root / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8'))
+                # asked when the full-screen preview opens, before its own back handling
+                preview = (root / A / 'ui/tasks/TasksPreviewSection.kt').read_text(encoding='utf-8')
+                self.assertLess(preview.index('prepareKeyboardHandOver()'), preview.index('BackHandler(onBack = onExit)'))
+                self.assertIn('RemoteServiceManager.serviceOrNull()?.noteHostWindowFocus()', (root / (A + 'MainActivity.kt')).read_text(encoding='utf-8'))
+                # nothing of the helper is made: the view model's start() has no stop of it, Koin no singleton
                 session_vm = (root / A / 'session/SessionViewModel.kt').read_text(encoding='utf-8')
-                guard = session_vm.index('epicCoachController?.takeIf { it.isActive }')
-                self.assertLess(session_vm.index('private suspend fun start('), guard)
-                self.assertLess(guard, session_vm.index('runLauncher.launch(trigger, acknowledged'))
-                self.assertIn('helper.stopAndRestore720p()', session_vm[guard:session_vm.index('runLauncher.launch(trigger, acknowledged')])
+                self.assertNotIn('epicCoachController', session_vm)
+                self.assertNotIn('EpicCoach', (root / A / 'di/ViewModelModule.kt').read_text(encoding='utf-8'))
                 tasks = (root / A / 'ui/tasks/TasksContentComponents.kt').read_text(encoding='utf-8')
                 self.assertNotIn('tasks_add_task', tasks); self.assertIn('tasks_log', tasks)
                 row = (root / A / 'ui/tasks/TaskRow.kt').read_text(encoding='utf-8')
@@ -275,7 +502,9 @@ class ScriptLauncher(unittest.TestCase):
         exploration's 실행 creates or picks its configuration and opens the options sheet, whose "여기서부터 실행" starts
         the run; the row of such a script has no separate 옵션 button, and under its name it says where to press."""
         text=LAUNCHER.read_text(encoding='utf-8')
-        self.assertIn('SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration")',text)
+        self.assertIn('SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration", "ScriptEvent")',text)
+        # v0.3.10: the event's row says where to press, as the exploration's does
+        self.assertRegex(text,r'"ScriptEvent" to "[^"]*미니게임 메인 화면[^"]*"')
         self.assertRegex(text,r'SCRIPTS_OPTIONS_FIRST = setOf\("ScriptExploration"\)')
         self.assertRegex(text,r'"ScriptExploration" to "[^"]*탐사 시작[^"]*옵션 창[^"]*"')
         self.assertIn('SCRIPT_NOTES[template.name]',text)

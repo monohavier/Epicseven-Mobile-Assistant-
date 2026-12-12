@@ -28,7 +28,7 @@ class SchemaTests(unittest.TestCase):
         validate(json.loads((R/'interface.json').read_text(encoding='utf-8')),'interface.schema.json')
     def test_pipeline_files_follow_the_pipeline_schema(self):
         files=sorted((R/'resource'/'pipeline').glob('*.json'))
-        self.assertEqual([path.name for path in files],['exploration.json','penguin.json','probe.json','shop.json'])
+        self.assertEqual([path.name for path in files],['event.json','exploration.json','penguin.json','probe.json','shop.json'])
         for path in files:
             validate(json.loads(path.read_text(encoding='utf-8')),'pipeline.schema.json')
 

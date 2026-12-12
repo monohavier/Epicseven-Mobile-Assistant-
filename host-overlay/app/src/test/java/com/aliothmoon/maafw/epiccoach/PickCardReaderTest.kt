@@ -42,6 +42,8 @@ class PickCardReaderTest {
 
         // One vote per empty row that has the black gap above or below it
         assertEquals(5, reading.slotsSeen)
+        // Three ally cards and two enemy ones
+        assertEquals(5, reading.cardsSeen)
         // The columns are the slots between their edges
         val geometry = DraftGeometry(1280, 576, DraftGeometry.expectedAllyInnerLeft(1280, 576))
         assertEquals(geometry.innerLeft(ally).roundToInt(), reading.allyColumn?.left)
@@ -105,7 +107,7 @@ class PickCardReaderTest {
     }
 
     @Test
-    fun `a greyed card still counts while it keeps part of its colour, and a pale one is neither`() {
+    fun `a greyed card still counts while it keeps part of its colour, and a pale one while it stays light`() {
         val frame = draftFrame(
             1280, 576,
             ally = listOf(RowState.GREYED, RowState.PALE, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
@@ -117,9 +119,48 @@ class PickCardReaderTest {
         for (kind in listOf(ally, enemy)) {
             assertTrue(reading.filled(kind, 0))
             assertFalse(reading.empty(kind, 0))
-            assertFalse(reading.filled(kind, 1))
+            // A fifth of the colour and greys for a picture: mostly light, which an empty slot never is
+            assertTrue(reading.filled(kind, 1))
             assertFalse(reading.empty(kind, 1))
         }
+    }
+
+    @Test
+    fun `a hero drawn in white and silver is a card with next to none of the side's colour`() {
+        // As on 004: two of the ally's four cards keep 14 and 5 percent of the column blue, and are 76 and 74 light
+        val height = 576
+        val geometry = DraftGeometry(1280, height, DraftGeometry.expectedAllyInnerLeft(1280, height))
+        val frame = draftFrame(
+            1280, height,
+            ally = listOf(RowState.CARD, RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+            enemy = listOf(RowState.CARD, RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+        )
+        val silvers = intArrayOf(rgb(236, 236, 240), rgb(200, 200, 206), rgb(150, 150, 156), rgb(60, 60, 66))
+        for (kind in listOf(ally, enemy)) {
+            for (row in 0..1) {
+                val top = geometry.rowTop[row]
+                frame.pixels.paint(geometry.cardLeft(kind), top, geometry.cardRight(kind), top + geometry.cardHeight, height) { x, y ->
+                    silvers[(x / 6 + y / 6) % silvers.size]
+                }
+            }
+            // A dark violet block — not the slot's grey, not light, not the side's colour — is nothing to go by
+            frame.pixels.paint(geometry.innerLeft(kind), geometry.rowTop[2], geometry.innerRight(kind), geometry.rowTop[2] + geometry.cardHeight, height) { _, _ -> rgb(40, 20, 60) }
+        }
+
+        val reading = reads(frame)
+
+        for (kind in listOf(ally, enemy)) {
+            for (row in 0..1) {
+                assertTrue("${if (kind == ally) "ally" else "enemy"} row $row", reading.filled(kind, row))
+                assertFalse("row $row", reading.empty(kind, row))
+            }
+            assertFalse(reading.filled(kind, 2))
+            assertFalse(reading.empty(kind, 2))
+            for (row in 3..4) assertTrue("row $row", reading.empty(kind, row))
+        }
+        // The two slots vote; the cards and the dark block keep their gaps, so they are blocks
+        assertEquals(4, reading.slotsSeen)
+        assertEquals(10, reading.blocks)
     }
 
     @Test
@@ -141,20 +182,116 @@ class PickCardReaderTest {
     }
 
     @Test
-    fun `a column far from where the layout has it is not taken for one`() {
+    fun `a column far from where the layout has it is the draft's only beside the other side's`() {
         val height = 576
+        val allyLeft = DraftGeometry.expectedAllyInnerLeft(1280, height) + 0.3f * height
+        val ally = listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY)
+
+        // With the enemy column on the same frame, this far in is where the draft has it on this screen
+        val beside = reads(draftFrame(1280, height, ally, List(5) { RowState.EMPTY }, allyInnerLeft = allyLeft))
+        assertEquals(allyLeft.roundToInt(), beside.allyColumn?.left)
+        assertTrue(beside.filled(DraftSlotKind.ALLY_PICK, 0))
+        assertEquals(9, beside.slotsSeen)
+
+        // On its own it may as well be a panel of another screen: no rows are more than two verified, so it is not taken
+        val alone = reads(draftFrame(1280, height, ally, List(5) { RowState.CARD }, allyInnerLeft = allyLeft))
+        assertNull(alone.allyColumn)
+        assertFalse(alone.filled(DraftSlotKind.ALLY_PICK, 0))
+        assertEquals(0, alone.slotsSeen)
+    }
+
+    @Test
+    fun `with a list beside the game the enemy column is further in, and is found beside the ally column`() {
+        val width = 1280
+        val height = 576
+        // The game's window with a helper program's list to the right of it: the enemy column ends 0.425 heights from
+        // the right edge, where no phone has it
         val frame = draftFrame(
-            1280, height,
-            ally = listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
-            enemy = List(5) { RowState.EMPTY },
-            allyInnerLeft = DraftGeometry.expectedAllyInnerLeft(1280, height) + 0.3f * height,
+            width, height,
+            ally = listOf(RowState.CARD, RowState.CARD, RowState.CARD, RowState.EMPTY, RowState.EMPTY),
+            enemy = listOf(RowState.CARD, RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+            friendList = true,
+            enemyInnerRight = width - 0.425f * height,
         )
 
         val reading = reads(frame)
 
-        assertNull(reading.allyColumn)
-        assertFalse(reading.filled(ally, 0))
+        assertEquals((width - 0.425f * height - 0.29f * height).roundToInt(), reading.enemyColumn?.left)
+        assertEquals((width - 0.425f * height).roundToInt() - 1, reading.enemyColumn?.right)
+        for (row in 0..1) assertTrue("enemy row $row", reading.filled(enemy, row))
+        for (row in 2..4) assertTrue("enemy row $row", reading.empty(enemy, row))
         assertEquals(5, reading.slotsSeen)
+    }
+
+    @Test
+    fun `a panel with one slot where the layout has the enemy column does not hide the column found elsewhere`() {
+        val width = 1280
+        val height = 576
+        // The enemy column a third of the height further in than the layout looks, three of its slots empty
+        val furtherIn = width - 0.36f * height
+        val frame = draftFrame(
+            width, height,
+            ally = listOf(RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+            enemy = listOf(RowState.CARD, RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+            enemyInnerRight = furtherIn,
+        )
+        // A dark panel a slot wide where the layout has the column, in the first row only
+        val geometry = DraftGeometry(width, height, DraftGeometry.expectedAllyInnerLeft(width, height), enemyInnerRight = furtherIn)
+        val layoutRight = (width - PickCardReader.ENEMY_EDGE_FROM_RIGHT * height).roundToInt()
+        frame.pixels.paint(layoutRight - geometry.slotWidth, geometry.rowTop[0], layoutRight.toFloat(), geometry.rowTop[0] + geometry.cardHeight, height) { _, _ -> rgb(34, 34, 38) }
+
+        val reading = reads(frame)
+
+        // The place most rows show, not the one at the layout's place
+        assertEquals((furtherIn - geometry.slotWidth).roundToInt(), reading.enemyColumn?.left)
+        assertEquals(furtherIn.roundToInt() - 1, reading.enemyColumn?.right)
+        for (row in 0..1) assertTrue("enemy row $row", reading.filled(enemy, row))
+        for (row in 2..4) assertTrue("enemy row $row", reading.empty(enemy, row))
+    }
+
+    @Test
+    fun `one empty slot does not make a column away from the layout's place`() {
+        val width = 1280
+        val height = 576
+
+        // The enemy column a third of the height further in than the layout looks, with one row to show it. The ally
+        // column is known from an earlier frame
+        val frame = draftFrame(
+            width, height,
+            ally = listOf(RowState.CARD, RowState.CARD, RowState.EMPTY, RowState.EMPTY, RowState.EMPTY),
+            enemy = listOf(RowState.CARD, RowState.CARD, RowState.CARD, RowState.CARD, RowState.EMPTY),
+            enemyInnerRight = width - 0.36f * height,
+        )
+        val known = PickCardReader.Columns(ally = reader.locateColumns(frame.pixels, width, height).ally)
+
+        assertNull(reads(frame, known).enemyColumn)
+    }
+
+    @Test
+    fun `a column found for the first time counts only beside the other side's`() {
+        val ally = List(5) { RowState.CARD }
+        val oneEmpty = listOf(RowState.CARD, RowState.CARD, RowState.CARD, RowState.CARD, RowState.EMPTY)
+
+        // One empty slot left on the enemy side, and nothing to show a draft on the ally side: a list at the edge of
+        // the lobby's menus looks the same
+        assertNull(reads(draftFrame(1280, 576, ally, oneEmpty)).enemyColumn)
+        // Nor do several rows make a column of it on their own
+        val twoEmpty = listOf(RowState.CARD, RowState.CARD, RowState.CARD, RowState.EMPTY, RowState.EMPTY)
+        assertNull(reads(draftFrame(1280, 576, ally, twoEmpty)).enemyColumn)
+
+        // With an empty ally slot on the same frame it is the draft's
+        val beside = reads(
+            draftFrame(1280, 576, listOf(RowState.CARD, RowState.EMPTY, RowState.CARD, RowState.CARD, RowState.CARD), oneEmpty),
+        )
+        assertNotNull(beside.allyColumn)
+        assertNotNull(beside.enemyColumn)
+        assertTrue(beside.empty(enemy, 4))
+        assertTrue(beside.filled(enemy, 0))
+
+        // Once found, it is read by on later frames on its own too
+        val later = reads(draftFrame(1280, 576, ally, oneEmpty), known = beside.columns(PickCardReader.Columns.NONE))
+        assertNotNull(later.enemyColumn)
+        assertEquals(1, later.slotsSeen)
     }
 
     @Test
@@ -217,8 +354,12 @@ class PickCardReaderTest {
             centreArt = false,
         )
         for (row in 3..4) frame.coverGaps(geometry, DraftSlotKind.ALLY_PICK, row)
+        // The enemy column, known from before: a column found for the first time counts only beside the other side's
+        val allEmpty = draftFrame(1280, height, List(5) { RowState.EMPTY }, List(5) { RowState.EMPTY })
+        val enemyKnown = PickCardReader.Columns(enemy = reader.locateColumns(allEmpty.pixels, allEmpty.width, allEmpty.height).enemy)
+        assertNull(reads(frame).allyColumn)
 
-        val reading = reads(frame)
+        val reading = reads(frame, enemyKnown)
 
         // The verified third row places the column; the two covered rows join it and are read as the empty slots they are
         assertNotNull(reading.allyColumn)
@@ -236,7 +377,7 @@ class PickCardReaderTest {
             centreArt = false,
         )
         for (row in 3..4) pair.coverGaps(geometry, DraftSlotKind.ALLY_PICK, row)
-        assertNull(reads(pair).allyColumn)
+        assertNull(reads(pair, enemyKnown).allyColumn)
 
         // ...and read where the column was found before
         val before = reads(
@@ -246,6 +387,7 @@ class PickCardReaderTest {
                 enemy = List(5) { RowState.CARD },
                 centreArt = false,
             ),
+            enemyKnown,
         )
         val remembered = reads(pair, known = before.columns(PickCardReader.Columns.NONE))
         assertNull(remembered.allyColumn)
@@ -303,12 +445,13 @@ class PickCardReaderTest {
             enemyInnerRight = enemyRight,
         )
 
-        // By the layout's guess alone nothing is found
+        // Neither column is where the layout has it; as both show on the frame, the reader finds them there by itself
         val guessed = reads(frame)
-        assertNull(guessed.allyColumn)
-        assertNull(guessed.enemyColumn)
-        assertEquals(0, guessed.slotsSeen)
+        assertEquals(allyLeft.roundToInt(), guessed.allyColumn?.left)
+        assertEquals(enemyRight.roundToInt() - 1, guessed.enemyColumn?.right)
+        assertEquals(8, guessed.slotsSeen)
 
+        // As does a look that expects nothing, which is what registering the screen remembers
         val found = reader.locateColumns(frame.pixels, frame.width, frame.height)
         assertEquals(allyLeft.roundToInt(), found.ally?.left)
         assertEquals(enemyRight.roundToInt() - 1, found.enemy?.right)
@@ -477,9 +620,13 @@ class PickCardReaderTest {
 
     /** Paints the centre piece's art over a rectangle of the frame. */
     private fun IntArray.overwrite(x0: Float, y0: Float, x1: Float, y1: Float, height: Int) {
+        paint(x0, y0, x1, y1, height) { x, y -> ART_COLORS[(x / 6 + y / 6) % ART_COLORS.size] }
+    }
+
+    private fun IntArray.paint(x0: Float, y0: Float, x1: Float, y1: Float, height: Int, color: (x: Int, y: Int) -> Int) {
         val width = size / height
         for (y in y0.roundToInt() until y1.roundToInt()) {
-            for (x in x0.roundToInt() until x1.roundToInt()) this[y * width + x] = ART_COLORS[(x / 6 + y / 6) % ART_COLORS.size]
+            for (x in x0.roundToInt() until x1.roundToInt()) this[y * width + x] = color(x, y)
         }
     }
 

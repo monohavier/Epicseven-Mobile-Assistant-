@@ -34,7 +34,7 @@ import com.aliothmoon.maafw.theme.MaaDesignTokens
  * 설정이 있는 스크립트에는 옵션 버튼을 둔다. 누르면 그 스크립트의 구성을 활성화하고
  * [onOptions] 로 호스트의 옵션 편집 창을 요청한다. 순서는 "옵션을 정하고 실행"이다.
  */
-private val SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration")
+private val SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration", "ScriptEvent")
 /** v0.2.21 (user): these scripts start from their options — 실행 makes or picks the configuration and opens the
  *  options sheet, whose "여기서부터 실행" starts the run — so the heroes are chosen before anything is pressed in
  *  the game. The row of such a script has no 옵션 button of its own. */
@@ -43,6 +43,8 @@ private val SCRIPTS_OPTIONS_FIRST = setOf("ScriptExploration")
  *  the heroes chosen must be in the game's list). */
 private val SCRIPT_NOTES = mapOf(
     "ScriptExploration" to "'탐사 시작' 버튼이 보이는 화면에서 실행하세요. 실행을 누르면 옵션 창이 먼저 열립니다.",
+    // v0.3.10: the minigame event starts on its own main screen, as in EAB (nothing is pressed on the way in)
+    "ScriptEvent" to "미니게임 메인 화면에서 실행하세요. 옵션으로 확인 주기와 자동 사용을 정하세요.",
 )
 @Composable
 fun EabScriptLauncher(

@@ -139,6 +139,68 @@ class CardFaceMatcherTest {
     }
 
     @Test
+    fun `an art whose outer edge lies well past the card's outer edge is told all the same`() {
+        // Without the finer search, which would find the place from where the grid got: the grid itself must reach it
+        val matcher = CardFaceMatcher(refine = false)
+        for (i in 1..ARTS) matcher.indexArt("h%04d".format(Locale.ROOT, i), artWidth(i), 89, art(i))
+        // As on the enemy cards of a capture of a real draft: the art's outer edge 0.19 to 0.22 card heights past the
+        // edge the reader gives the slot, where the grid used to end at 0.156 (design §14)
+        for (edge in listOf(0.192f, 0.21f, 0.228f)) {
+            val zone = cutCard(art(17), artWidth(17), 89, ally = false, Framing(1f, edge, 0.036f))
+            val match = matcher.match(zone, emptySet())!!
+            assertEquals("another hero at edge $edge", "h0017", match.code)
+            assertTrue("not sure at edge $edge: $match", match.confident)
+        }
+        // The grid itself: out to where those arts lie, in steps of about two pixels of the zone
+        assertTrue("the grid ends at ${CardFaceMatcher.OUTER_EDGES.last()}", CardFaceMatcher.OUTER_EDGES.last() >= 0.228f)
+        val steps = CardFaceMatcher.OUTER_EDGES.asList().zipWithNext { a, b -> b - a }
+        assertTrue("steps of ${steps.joinToString()}", steps.all { it <= 0.04f })
+    }
+
+    @Test
+    fun `a card the grid's points miss is told by the finer search around where its art fitted best`() {
+        val quick = CardFaceMatcher(refine = false)
+        val fine = CardFaceMatcher()
+        for (i in 1..ARTS) {
+            quick.indexArt("h%04d".format(Locale.ROOT, i), artWidth(i), 89, art(i))
+            fine.indexArt("h%04d".format(Locale.ROOT, i), artWidth(i), 89, art(i))
+        }
+        // Between the grid's points, as a real card's art lies: a hundredth of the art's height more than a grid
+        // scale, a third of a step off a grid place — there the grid alone reads the art a tenth lower
+        val zone = cutCard(art(23), artWidth(23), 89, ally = false, Framing(1.01f, 0.03f, 0.09f))
+        val coarse = quick.match(zone, emptySet())!!
+        val refined = fine.match(zone, emptySet())!!
+        assertEquals("h0023", refined.code)
+        assertTrue(refined.confident)
+        assertTrue("the finer search found the art better: $coarse vs $refined", refined.score > coarse.score + 0.05f)
+        // With the art already on a grid point there is nothing to find: the same answer
+        val onGrid = cutCard(art(23), artWidth(23), 89, ally = false, Framing(1f, 0.048f, 0.036f))
+        assertEquals(quick.match(onGrid, emptySet())!!.code, fine.match(onGrid, emptySet())!!.code)
+        assertTrue(fine.match(onGrid, emptySet())!!.confident)
+    }
+
+    @Test
+    fun `a right art that stands alone is taken from a lower score, but only with a wide lead`() {
+        val zone = cutCard(art(17), artWidth(17), 89, ally = false, Framing(1f, 0f, 0f))
+        // The first rule shut for any card: what is taken is taken by the second alone
+        fun aloneRule(marginAlone: Float): CardFaceMatch {
+            val matcher = CardFaceMatcher(minScore = 3f, minScoreAlone = CardFaceMatcher.MIN_SCORE_ALONE, minMarginAlone = marginAlone)
+            for (i in 1..ARTS) matcher.indexArt("h%04d".format(Locale.ROOT, i), artWidth(i), 89, art(i))
+            return matcher.match(zone, emptySet())!!
+        }
+        val taken = aloneRule(CardFaceMatcher.MIN_MARGIN_ALONE)
+        assertEquals("h0017", taken.code)
+        assertTrue("the art stands alone: $taken", taken.score - taken.runnerUp >= CardFaceMatcher.MIN_MARGIN_ALONE)
+        assertTrue(taken.confident)
+        // A lead that rule does not accept: not taken by it, and the first rule is shut
+        assertFalse(aloneRule(taken.score - taken.runnerUp + 0.01f).confident)
+        // Nor from a score under the rule's floor
+        val floored = CardFaceMatcher(minScore = 3f, minScoreAlone = taken.score + 0.01f, minMarginAlone = CardFaceMatcher.MIN_MARGIN_ALONE)
+        for (i in 1..ARTS) floored.indexArt("h%04d".format(Locale.ROOT, i), artWidth(i), 89, art(i))
+        assertFalse(floored.match(zone, emptySet())!!.confident)
+    }
+
+    @Test
     fun `an ally card shows the art mirrored and is told the same way`() {
         val matcher = matcherWith(ARTS)
         for (ally in listOf(false, true)) {
@@ -157,6 +219,7 @@ class CardFaceMatcherTest {
         assertNotNull(match)
         assertFalse(match!!.confident)
         assertTrue(match.score < CardFaceMatcher.MIN_SCORE || match.score - match.runnerUp < CardFaceMatcher.MIN_MARGIN)
+        assertTrue(match.score < CardFaceMatcher.MIN_SCORE_ALONE || match.score - match.runnerUp < CardFaceMatcher.MIN_MARGIN_ALONE)
     }
 
     @Test
@@ -169,6 +232,7 @@ class CardFaceMatcherTest {
         // both fit, and a card that shows one of them does not tell them apart
         assertEquals(setOf("same-a", "same-b"), match.candidates.take(2).map { it.first }.toSet())
         assertTrue("two arts fit alike: $match", match.score - match.runnerUp < CardFaceMatcher.MIN_MARGIN)
+        assertTrue("not by the rule for an art that stands alone either", match.score - match.runnerUp < CardFaceMatcher.MIN_MARGIN_ALONE)
         assertFalse(match.confident)
     }
 

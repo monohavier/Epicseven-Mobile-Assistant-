@@ -18,6 +18,11 @@ data class EpicCoachSettings(
     /** Resize the virtual display where it stands when the helper starts and stops, instead of rebuilding it. */
     val resizeWithoutRestart: Boolean = true,
     /**
+     * While the helper runs, the game's input fields bring up the phone's keyboard: it shows over this app and what is
+     * typed goes to the game (design §11). Off, nothing comes up, as while the scripts run.
+     */
+    val gameKeyboard: Boolean = true,
+    /**
      * The site's own login outlived an explicit logout of the app: its stored token is to be removed before any is
      * read, the next time the site is opened. Kept until that has happened, so that it survives the app being killed.
      */
@@ -42,10 +47,16 @@ interface EpicCoachStorePort {
     fun writeIconBytes(code: String, bytes: ByteArray)
     fun iconFile(code: String): File
 
+    /** Forgets the icon kept for the hero, so that it is fetched again. */
+    fun dropIconBytes(code: String)
+
     /** The wide face art a draft card shows for the hero: `assets/face/<code>_l.png` of the collection the site takes its icons from. */
     fun readFaceBytes(code: String): ByteArray?
     fun writeFaceBytes(code: String, bytes: ByteArray)
     fun faceFile(code: String): File
+
+    /** Forgets the face art kept for the hero, so that it is fetched again. */
+    fun dropFaceBytes(code: String)
 
     fun readScreenTemplates(width: Int, height: Int): ByteArray?
     fun writeScreenTemplates(width: Int, height: Int, bytes: ByteArray)
@@ -87,6 +98,7 @@ class EpicCoachStore(
         recommendK = prefs.getInt(KEY_RECOMMEND_K, 5).coerceIn(3, 10),
         autoRecognizeEnabled = prefs.getBoolean(KEY_AUTO_RECOGNIZE, true),
         resizeWithoutRestart = prefs.getBoolean(KEY_RESIZE_WITHOUT_RESTART, true),
+        gameKeyboard = prefs.getBoolean(KEY_GAME_KEYBOARD, true),
         clearSiteTokenOnOpen = prefs.getBoolean(KEY_CLEAR_SITE_TOKEN, false),
     )
 
@@ -100,6 +112,7 @@ class EpicCoachStore(
             .putInt(KEY_RECOMMEND_K, settings.recommendK.coerceIn(3, 10))
             .putBoolean(KEY_AUTO_RECOGNIZE, settings.autoRecognizeEnabled)
             .putBoolean(KEY_RESIZE_WITHOUT_RESTART, settings.resizeWithoutRestart)
+            .putBoolean(KEY_GAME_KEYBOARD, settings.gameKeyboard)
             .putBoolean(KEY_CLEAR_SITE_TOKEN, settings.clearSiteTokenOnOpen)
             .apply()
     }
@@ -138,12 +151,21 @@ class EpicCoachStore(
 
     override fun readIconBytes(code: String): ByteArray? = readIfPresent(iconFile(code))
 
+    // Whether it is gone is not looked at: a file that cannot be dropped is left, and dropped at the next pass
+    override fun dropIconBytes(code: String) {
+        iconFile(code).delete()
+    }
+
     override fun writeIconBytes(code: String, bytes: ByteArray) {
         iconsDir.mkdirs()
         writeWhole(iconFile(code)) { it.writeBytes(bytes) }
     }
 
     override fun readFaceBytes(code: String): ByteArray? = readIfPresent(faceFile(code))
+
+    override fun dropFaceBytes(code: String) {
+        faceFile(code).delete()
+    }
 
     override fun writeFaceBytes(code: String, bytes: ByteArray) {
         facesDir.mkdirs()
@@ -211,6 +233,7 @@ class EpicCoachStore(
         private const val KEY_RECOMMEND_K = "recommend_k"
         private const val KEY_AUTO_RECOGNIZE = "auto_recognize"
         private const val KEY_RESIZE_WITHOUT_RESTART = "resize_without_restart"
+    private const val KEY_GAME_KEYBOARD = "game_keyboard"
         private const val KEY_CLEAR_SITE_TOKEN = "clear_site_token_on_open"
         private val SAFE_CODE_REGEX = Regex("[^A-Za-z0-9_-]")
     }

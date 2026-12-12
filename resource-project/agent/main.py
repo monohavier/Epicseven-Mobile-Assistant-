@@ -1,4 +1,4 @@
-"""MaaFramework Agent entry: lobby entry, smoke probe, secret-shop and penguin slices. Gameplay input only through the entry and the slices."""
+"""MaaFramework Agent entry: lobby entry, smoke probe, secret-shop, penguin, exploration and event slices. Gameplay input only through the entry and the slices."""
 import logging
 import sys
 from logging.handlers import RotatingFileHandler
@@ -29,7 +29,7 @@ def main():
     from maa.agent.agent_server import AgentServer
     from maa.custom_action import CustomAction
     from maa.toolkit import Toolkit
-    from eabmobile.maa.action import EnterLobby, ExplorationSlice, GamePrepare, PenguinSlice, SecretShopSlice, ShopNavigate
+    from eabmobile.maa.action import EnterLobby, EventSlice, ExplorationSlice, GamePrepare, PenguinSlice, SecretShopSlice, ShopNavigate
     @AgentServer.custom_action('EabPrototypeSmoke')
     class Smoke(CustomAction):
         def run(self, context, argv):
@@ -43,6 +43,7 @@ def main():
     AgentServer.register_custom_action('SecretShopSlice',SecretShopSlice())
     AgentServer.register_custom_action('PenguinSlice',PenguinSlice())
     AgentServer.register_custom_action('ExplorationSlice',ExplorationSlice())
+    AgentServer.register_custom_action('EventSlice',EventSlice())
     Toolkit.init_option('./')
     configure_logging()
     if AgentServer.start_up(sys.argv[-1]) is False: raise SystemExit('AgentServer failed')

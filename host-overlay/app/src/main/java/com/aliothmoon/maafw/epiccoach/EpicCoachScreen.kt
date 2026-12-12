@@ -57,6 +57,9 @@ import com.aliothmoon.maafw.ui.tasks.LivePreview
 import java.io.File
 import java.util.Locale
 
+/** How many of the site's recommendations the row has room for, whatever number was asked for. */
+private const val SHOWN_RECOMMENDATIONS = 5
+
 @Composable
 fun EpicCoachScreen(
     controller: EpicCoachController,
@@ -150,30 +153,7 @@ fun EpicCoachScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Status / Error banner (an error stays until it is read and closed, or until the next action)
-            state.errorMessage?.let { err ->
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 10.dp, end = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = err,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(vertical = 6.dp),
-                        )
-                        IconButton(onClick = { controller.clearError() }) {
-                            Icon(Icons.Outlined.Close, contentDescription = "오류 닫기", modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
-            }
+            state.errorMessage?.let { err -> ErrorBanner(err) { controller.clearError() } }
             state.statusMessage?.let { msg ->
                 Text(
                     text = msg,
@@ -186,7 +166,9 @@ fun EpicCoachScreen(
                 // where the draft has them; the share is what tells whether another phase of the draft still wants
                 // registering
                 val agreed = state.screenMatchRatio?.let { " (일치 ${Math.round(it * 100)}%)" }.orEmpty()
-                val slots = if (state.emptySlotsSeen > 0) " · 빈 칸 ${state.emptySlotsSeen}개" else ""
+                // How many pick rows hold a card, named or not: says whether the cards are seen when their heroes are not told
+                val slots = (if (state.emptySlotsSeen > 0) " · 빈 칸 ${state.emptySlotsSeen}개" else "") +
+                    (if (state.onDraftScreen && state.cardsSeen > 0) " · 카드 ${state.cardsSeen}장" else "")
                 val gateText = when {
                     !state.settings.autoRecognizeEnabled ->
                         "픽 칸 자동 인식 끔 — 칸을 탭해 직접 입력해 주세요"
@@ -201,14 +183,27 @@ fun EpicCoachScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // Whether the game's input fields bring up the phone's keyboard (design §12)
+                val keyboardText = when (state.gameKeyboard) {
+                    true -> "게임 입력칸을 탭하면 키보드가 게임 화면 안에 뜨고 입력은 게임으로 갑니다 — 전체 화면에서 게임을 건드린 뒤의 뒤로 가기는 게임으로 가니 전체 화면은 ✕로 나갑니다"
+                    false -> "게임 키보드를 켜지 못했습니다 — Android 14 이상에서, 최상위 포커스를 가질 수 있는 가상 화면이어야 합니다"
+                    null -> null
+                }
+                keyboardText?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 // Whether the cards can be read from their pictures (design §10)
                 if (state.settings.autoRecognizeEnabled && state.heroes.isNotEmpty()) {
                     val faces = state.indexedFaceCount
                     val cardText = when {
-                        !state.faceArtsReady -> "카드 그림 대조 준비 중${if (faces > 0) " ($faces/${state.heroes.size})" else ""} — 영웅 얼굴 그림을 내려받고 있습니다 (처음 한 번)"
-                        faces == 0 -> "카드 그림 대조를 쓸 수 없습니다 — 얼굴 그림을 내려받지 못했습니다. 칸을 탭해 선택해 주세요"
-                        faces < state.heroes.size -> "카드 그림 대조 $faces/${state.heroes.size} — 못 가져온 영웅은 칸을 탭해 선택해 주세요"
-                        else -> "픽 카드는 그림으로 자동 인식됩니다 · 확신이 없는 카드는 탭해서 선택"
+                        !state.faceArtsReady -> "카드 그림 대조 준비 중${if (faces > 0) " ($faces/${state.heroes.size})" else ""} — 영웅 얼굴 그림을 받는 동안에도 받은 것으로 우선 채웁니다(? 표시) · 추천은 그림을 다 받은 뒤에 물습니다"
+                        faces == 0 -> "카드 그림 대조를 쓸 수 없습니다 — 얼굴 그림을 내려받지 못했습니다. 실행 중에는 계속 다시 받습니다. 그동안 칸을 탭해 선택해 주세요"
+                        faces < state.heroes.size -> "카드 그림 대조 $faces/${state.heroes.size} — 나머지는 실행 중에는 계속 다시 받습니다. 받지 못한 영웅의 카드는 다른 영웅으로 놓일 수 있으니 확인해 주세요(받는 동안에는 ? 표시)"
+                        else -> "픽 카드는 그림으로 자동 인식됩니다 · 확신이 없는 카드도 가장 비슷한 영웅으로 우선 채웁니다(그림 위의 ? 표시) · 틀리면 탭해서 고르세요"
                     }
                     Text(
                         text = cardText,
@@ -253,7 +248,8 @@ fun EpicCoachScreen(
                         )
                     }
                 }
-                IconButton(onClick = { controller.requestRecommendationNow() }) {
+                // No use asking again while the answer to the last asking is waited for
+                IconButton(onClick = { controller.requestRecommendationNow() }, enabled = !state.loadingRecommend) {
                     Icon(Icons.Outlined.Refresh, contentDescription = "추천 다시 요청")
                 }
             }
@@ -318,6 +314,7 @@ fun EpicCoachScreen(
                         iconFileProvider = controller::heroIconFile,
                         iconVersion = state.indexedHeroCount,
                         autoFilled = state.autoFilledSlots,
+                        guessed = state.guessedSlots,
                         onSlotClick = { editingSlot = it },
                     )
 
@@ -332,6 +329,7 @@ fun EpicCoachScreen(
                         iconFileProvider = controller::heroIconFile,
                         iconVersion = state.indexedHeroCount,
                         autoFilled = state.autoFilledSlots,
+                        guessed = state.guessedSlots,
                         onSlotClick = { editingSlot = it },
                     )
 
@@ -430,10 +428,12 @@ fun EpicCoachScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
+                            // The number asked of the site, or as many as the row has room for: the heading is not to
+                            // promise what is not shown
                             text = if (stepInfo.phase == DraftPhase.FINAL_BAN) {
-                                "에픽코치 밴 추천 Top ${state.settings.recommendK}"
+                                "에픽코치 밴 추천 Top ${minOf(state.settings.recommendK, SHOWN_RECOMMENDATIONS)}"
                             } else {
-                                "에픽코치 픽 추천 Top ${state.settings.recommendK}"
+                                "에픽코치 픽 추천 Top ${minOf(state.settings.recommendK, SHOWN_RECOMMENDATIONS)}"
                             },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
@@ -445,7 +445,7 @@ fun EpicCoachScreen(
 
                     if (state.recommendations.isEmpty()) {
                         Text(
-                            text = "시작을 누르거나 위 슬롯을 탭해 영웅을 고르면 에픽코치 추천이 표시됩니다.",
+                            text = "시작을 누르면 픽 카드에서 영웅을 읽어 에픽코치 추천이 표시됩니다. 위 슬롯을 탭해 직접 고를 수도 있습니다.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -454,7 +454,7 @@ fun EpicCoachScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            state.recommendations.take(5).forEachIndexed { idx, rec ->
+                            state.recommendations.take(SHOWN_RECOMMENDATIONS).forEachIndexed { idx, rec ->
                                 val hero = state.heroByCode[rec.code.lowercase()]
                                 val name = rec.nameKo.ifBlank { hero?.displayName ?: rec.name.ifBlank { rec.code } }
                                 Column(
@@ -547,6 +547,36 @@ fun EpicCoachScreen(
     }
 }
 
+/**
+ * The error line: it stays until it is read and closed, or until the next action. On the page, and in the options
+ * too — an error made while they are open (a login that did not go through) would be behind them otherwise.
+ */
+@Composable
+internal fun ErrorBanner(message: String, onClose: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 10.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 6.dp),
+            )
+            IconButton(onClick = onClose) {
+                Icon(Icons.Outlined.Close, contentDescription = "오류 닫기", modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
 @Composable
 private fun SlotRow(
     label: String,
@@ -558,6 +588,7 @@ private fun SlotRow(
     iconFileProvider: (String) -> File,
     iconVersion: Int,
     autoFilled: Set<SlotRef>,
+    guessed: Set<SlotRef>,
     onSlotClick: (SlotRef) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -588,11 +619,17 @@ private fun SlotRow(
                         sizeDp = 44,
                         iconVersion = iconVersion,
                         onClick = { onSlotClick(ref) },
+                        // A hero the matcher guessed at is marked on the picture too: a long name cuts the mark below off
+                        guessed = ref in guessed,
                     )
                     Text(
                         // A hero the matcher read off the card itself is marked as such, for the user to look twice
                         text = if (name.isNotEmpty()) {
-                            if (ref in autoFilled) "$name · 자동" else name
+                            when {
+                                ref in guessed -> "$name · 추정"
+                                ref in autoFilled -> "$name · 자동"
+                                else -> name
+                            }
                         } else if (unknown) {
                             "픽됨 · 탭해서 선택"
                         } else {
@@ -624,6 +661,8 @@ private fun SlotChip(
     onClick: () -> Unit,
     unknown: Boolean = false,
     iconVersion: Int = 0,
+    // Filled with the matcher's best guess, not a hero it is sure of: marked with a question sign
+    guessed: Boolean = false,
 ) {
     val name = code?.let { heroByCode[it.lowercase()]?.displayName ?: it }.orEmpty()
     Box(
@@ -647,6 +686,22 @@ private fun SlotChip(
             size = sizeDp.dp,
             iconVersion = iconVersion,
         )
+        if (guessed) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(16.dp)
+                    .background(MaterialTheme.colorScheme.tertiary, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "?",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onTertiary,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
         if (locked) {
             Icon(
                 imageVector = Icons.Outlined.Lock,
