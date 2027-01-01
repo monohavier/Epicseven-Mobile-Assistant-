@@ -12,6 +12,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** v0.3.14. What the decode server said of a request it refused, in EAB's own words: `limit`, `server`, `setup`,
  *  `register_limit`. */
@@ -22,14 +23,23 @@ interface GearHttp {
     class Reply(val status: Int, val headers: Map<String, String>, val body: ByteArray)
 
     /** [IOException] when the server cannot be reached or answers with more than [limit] bytes. The header names of the
-     *  reply are in lower case. */
-    fun request(method: String, url: String, headers: Map<String, String>, body: ByteArray?, timeoutMillis: Int, limit: Int): Reply
+     *  reply are in lower case. [abandoned], when given, is asked while the answer is waited for; true ends the wait at
+     *  once (v0.3.16: a course cancelled while its request was out). */
+    fun request(method: String, url: String, headers: Map<String, String>, body: ByteArray?, timeoutMillis: Int, limit: Int,
+                abandoned: (() -> Boolean)? = null): Reply
 }
 
 class UrlConnectionGearHttp : GearHttp {
-    override fun request(method: String, url: String, headers: Map<String, String>, body: ByteArray?, timeoutMillis: Int, limit: Int): GearHttp.Reply {
+    override fun request(method: String, url: String, headers: Map<String, String>, body: ByteArray?, timeoutMillis: Int, limit: Int,
+                         abandoned: (() -> Boolean)?): GearHttp.Reply {
         val connection = URL(url).openConnection() as HttpURLConnection
+        // v0.3.16: a request whose course was cancelled is dropped from beside. HttpURLConnection's blocked read knows
+        // no interrupt — only disconnect() from another thread; both sides' disconnect() take the same turn
+        val turn = Any()
+        fun drop() = synchronized(turn) { connection.disconnect() }
+        var watcher: RequestWatcher? = null
         try {
+            watcher = abandoned?.let { RequestWatcher(it) { drop() } }
             connection.requestMethod = method
             connection.instanceFollowRedirects = false                       // a redirect is an answer, not a way to go
             connection.connectTimeout = timeoutMillis
@@ -48,7 +58,8 @@ class UrlConnectionGearHttp : GearHttp {
             if (raw.size > limit) throw IOException("response too large")
             return GearHttp.Reply(status, replyHeaders, raw)
         } finally {
-            connection.disconnect()
+            watcher?.stop()
+            drop()
         }
     }
 
@@ -65,6 +76,37 @@ class UrlConnectionGearHttp : GearHttp {
         return out.toByteArray()
     }
 }
+
+/** v0.3.16. Asks [abandoned] every [WATCH_MILLIS] while the request waits and [giveUp]s the request each time it says so
+ *  — not once: taken before the connection exists, a drop is for nothing. A daemon thread that lives exactly as long
+ *  as the request: [stop]ped by the request's own end. Nothing it does may throw: an exception of a daemon thread
+ *  would end the app. */
+internal class RequestWatcher(private val abandoned: () -> Boolean, private val giveUp: () -> Unit) {
+    private val stopped = AtomicBoolean()
+    private val thread = Thread({
+        try {
+            while (!stopped.get()) {
+                Thread.sleep(WATCH_MILLIS)
+                if (runCatching { abandoned() }.getOrDefault(false)) runCatching { giveUp() }
+            }
+        } catch (over: InterruptedException) {
+            // stopped while it slept
+        }
+    }, "gear-http-abandon").apply {
+        isDaemon = true
+        start()
+    }
+
+    fun stop() {
+        stopped.set(true)
+        thread.interrupt()
+    }
+
+    private companion object {
+        const val WATCH_MILLIS = 100L
+    }
+}
+
 
 /** What `GET /v1/catalog` came back with: the status, the ETag it named, and the body when there was one. */
 class CatalogFetch(val status: Int, val etag: String?, val raw: ByteArray?)
@@ -122,8 +164,8 @@ class GearApi(baseUrl: String = DEFAULT_BASE_URL, private val http: GearHttp = U
 
     /** `GET /v1/challenge`. A network failure, a body that is not JSON or lacks a field, or any status but 200 is
      *  `server`; 429 is `limit`. */
-    fun challenge(): Challenge {
-        val reply = ask { http.request("GET", "$base/v1/challenge", emptyMap(), null, CHALLENGE_TIMEOUT, CHALLENGE_LIMIT) }
+    fun challenge(abandoned: (() -> Boolean)? = null): Challenge {
+        val reply = ask { http.request("GET", "$base/v1/challenge", emptyMap(), null, CHALLENGE_TIMEOUT, CHALLENGE_LIMIT, abandoned) }
         if (reply.status == 429) throw GearApiException("limit")
         if (reply.status != 200) throw GearApiException("server")
         val doc = reply.objectBody() ?: throw GearApiException("server")
@@ -132,17 +174,17 @@ class GearApi(baseUrl: String = DEFAULT_BASE_URL, private val http: GearHttp = U
     }
 
     /** `POST /v1/register` with EAB's JSON. The status is the caller's to read. */
-    fun register(body: ByteArray): GearHttp.Reply =
-        ask { http.request("POST", "$base/v1/register", mapOf("Content-Type" to "application/json"), body, REGISTER_TIMEOUT, REGISTER_LIMIT) }
+    fun register(body: ByteArray, abandoned: (() -> Boolean)? = null): GearHttp.Reply =
+        ask { http.request("POST", "$base/v1/register", mapOf("Content-Type" to "application/json"), body, REGISTER_TIMEOUT, REGISTER_LIMIT, abandoned) }
 
     /** `POST /v1/gear` with the signed headers and the EAB1 body. The status is the caller's to read. */
-    fun postGear(headers: Map<String, String>, body: ByteArray): GearHttp.Reply =
-        ask { http.request("POST", "$base/v1/gear", headers, body, GEAR_TIMEOUT, GEAR_LIMIT) }
+    fun postGear(headers: Map<String, String>, body: ByteArray, abandoned: (() -> Boolean)? = null): GearHttp.Reply =
+        ask { http.request("POST", "$base/v1/gear", headers, body, GEAR_TIMEOUT, GEAR_LIMIT, abandoned) }
 
     /** `GET /v1/catalog`, with the ETag of what is kept. A 304 has no body. */
-    fun fetchCatalog(etag: String?): CatalogFetch {
+    fun fetchCatalog(etag: String?, abandoned: (() -> Boolean)? = null): CatalogFetch {
         val headers = if (etag == null) emptyMap() else mapOf("If-None-Match" to etag)
-        val reply = ask { http.request("GET", "$base/v1/catalog", headers, null, CATALOG_TIMEOUT, CATALOG_LIMIT) }
+        val reply = ask { http.request("GET", "$base/v1/catalog", headers, null, CATALOG_TIMEOUT, CATALOG_LIMIT, abandoned) }
         return if (reply.status == 304) CatalogFetch(304, reply.headers["etag"] ?: etag, null)
         else CatalogFetch(reply.status, reply.headers["etag"], reply.body)
     }

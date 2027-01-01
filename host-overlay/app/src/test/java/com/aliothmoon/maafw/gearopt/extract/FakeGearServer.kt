@@ -17,6 +17,7 @@ import java.security.spec.ECGenParameterSpec
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
 import java.util.concurrent.CountDownLatch
 
 /** The decode server as the tests have it. It checks what EAB's server is asked to check — the proof of work, the proof
@@ -48,11 +49,18 @@ internal class FakeGearServer : AutoCloseable {
         "difficulty" to JsonPrimitive(6), "expires" to JsonPrimitive(9999999999L)))
     var challengeStatus = 200
     var challengeBody: String? = null
-    /** v0.3.15: when set, the challenge's answer waits on it — so that a test can cancel the course while its
-     *  question is out, the way a user's 취소 lands in the middle of a registration. */
+    /** v0.3.15: when set, the first challenge's answer waits on it — so that a test can cancel the course while its
+     *  question is out, the way a user's 취소 lands in the middle of a registration. Taken by that first request alone
+     *  (v0.3.16): a course begun behind a cancelled one asks its own question and is answered. */
     @Volatile
     var holdChallenge: CountDownLatch? = null
-    /** The same for the gear request's answer: a test ends the course while the server is still thinking. */
+    /** v0.3.16: the same for the catalog's answer, and for the registration's. */
+    @Volatile
+    var holdCatalog: CountDownLatch? = null
+    @Volatile
+    var holdRegister: CountDownLatch? = null
+    /** The same for the gear request's answer (the first request alone, v0.3.16): a test ends the course while the
+     *  server is still thinking. */
     @Volatile
     var holdGear: CountDownLatch? = null
     var registerStatus = 200
@@ -69,11 +77,16 @@ internal class FakeGearServer : AutoCloseable {
     init {
         server.createContext("/v1/challenge") { exchange ->
             record(exchange)
-            holdChallenge?.await()
+            val hold = holdChallenge
+            holdChallenge = null
+            hold?.await()
             reply(exchange, challengeStatus, "application/json", (challengeBody ?: Json.encodeToString(JsonObject.serializer(), challenge)).toByteArray())
         }
         server.createContext("/v1/register") { exchange ->
             val seen = record(exchange)
+            val hold = holdRegister
+            holdRegister = null
+            hold?.await()
             if (registerStatus != 200) return@createContext reply(exchange, registerStatus, "application/json", (registerBody ?: "{}").toByteArray())
             val doc = Json.parseToJsonElement(seen.body.decodeToString()) as JsonObject
             fun text(key: String) = (doc.getValue(key) as JsonPrimitive).jsonPrimitive.content
@@ -90,7 +103,9 @@ internal class FakeGearServer : AutoCloseable {
         }
         server.createContext("/v1/gear") { exchange ->
             val seen = record(exchange)
-            holdGear?.await()
+            val hold = holdGear
+            holdGear = null
+            hold?.await()
             if (gearStatus != 200) return@createContext reply(exchange, gearStatus, "application/json", (gearBody ?: "{}").toByteArray(), gearHeaders)
             check(Rfc9421.verifies(seen.headers, "POST", "/v1/gear", seen.body, registeredKeys.last())) { "the request's signature does not verify" }
             check(seen.headers["x-eab-device"] == device) { "the device header is not the registered device" }
@@ -99,12 +114,18 @@ internal class FakeGearServer : AutoCloseable {
         }
         server.createContext("/v1/catalog") { exchange ->
             record(exchange)
+            val hold = holdCatalog
+            holdCatalog = null
+            hold?.await()
             val etag = catalogEtag
             if (catalog == null || exchange.requestHeaders.getFirst("If-None-Match") == etag) {
                 return@createContext reply(exchange, 304, "application/json", ByteArray(0), if (etag == null) emptyMap() else mapOf("ETag" to etag))
             }
             reply(exchange, 200, "application/json", catalog!!.toByteArray(), if (etag == null) emptyMap() else mapOf("ETag" to etag))
         }
+        // several requests at once (v0.3.16): a handler held on a latch must not keep the next request waiting —
+        // the JDK server's default runs one exchange at a time, on the thread start() made
+        server.executor = Executors.newCachedThreadPool { task -> Thread(task, "fake-gear-server").apply { isDaemon = true } }
         server.start()
     }
 

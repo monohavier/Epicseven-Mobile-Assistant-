@@ -104,6 +104,8 @@ class GearExtract(private val device: GearDevice, private val api: GearApi) {
         } catch (cancelledNow: CancellationException) {
             throw cancelledNow                         // it is an IllegalStateException too: never taken for a refusal
         } catch (e: GearApiException) {
+            // v0.3.16: a request dropped because the course was cancelled comes back as the server's failure
+            if (cancelled()) throw CancellationException("cancelled")
             throw Failed(e.code)
         } catch (e: IllegalStateException) {
             throw Failed("setup")
@@ -111,7 +113,8 @@ class GearExtract(private val device: GearDevice, private val api: GearApi) {
         // v0.3.15: a 취소 that landed while the registration's own answer was waited for is obeyed here, before the
         // catalog, the capture and the game's restart — none of which is a cancelled course's to touch
         if (cancelled()) throw CancellationException("cancelled")
-        GearCatalog.refresh({ api.fetchCatalog(it) }, files.catalogCache())                  // the best effort; it never raises
+        GearCatalog.refresh({ api.fetchCatalog(it, cancelled) }, files.catalogCache())                  // the best effort; it never raises
+        if (cancelled()) throw CancellationException("cancelled")                                     // v0.3.16: the same after the catalog's wait
         val ended = CompletableDeferred<String>()
         val how: String
         // the capture is stopped on every way out from the moment it is asked for (v0.3.15): a course cancelled while
@@ -123,6 +126,7 @@ class GearExtract(private val device: GearDevice, private val api: GearApi) {
                 throw Failed(refused.code)
             }
             val waitUntil = now() + ResponseRecorder.WAIT_MILLIS
+            if (cancelled()) throw CancellationException("cancelled")             // v0.3.16: no game restart for a course cancelled as the capture came up
             if (restartGame() == false) throw Failed("restart")
             var shown: Step? = null
             var recordingUntil: Long? = null            // fixed the moment the recording is first seen, in the course's clock
@@ -159,6 +163,7 @@ class GearExtract(private val device: GearDevice, private val api: GearApi) {
         val reply = try {
             device.postGear(packed.body, cancelled)
         } catch (e: GearApiException) {
+            if (cancelled()) throw CancellationException("cancelled")                                 // v0.3.16: dropped, not refused
             throw Failed(e.code)
         }
         val decoded = try {

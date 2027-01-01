@@ -19,6 +19,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.CancellationException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 
 /** v0.3.14: the decode server's protocol as EAB's client speaks it — a challenge and a proof of work, a device registered
  *  with a signed proof, every gear request signed under the registered key. The server here is the tests' own, and it
@@ -253,6 +255,52 @@ class GearApiTest {
         assertThrows(CancellationException::class.java) { rig.device.postGear("EAB1".toByteArray()) { true } }
         assertEquals(2, server.requests.size)
     }
+
+    /** v0.3.16. A request whose course was cancelled while the server thinks is not waited for: the blocked read is
+     *  ended at once from beside and said as the server's failure — and the one who ended it does not stay behind. */
+    @Test
+    fun aRequestWhoseCourseWasGivenUpIsEndedAtOnce() {
+        val gate = CountDownLatch(1)
+        server.holdChallenge = gate
+        try {
+            val began = System.nanoTime()
+            val failed = assertThrows(GearApiException::class.java) { GearApi(server.baseUrl).challenge { System.nanoTime() - began > 300_000_000L } }
+            assertEquals("server", failed.code)
+            assertTrue("the request lasted ${(System.nanoTime() - began) / 1_000_000} ms", System.nanoTime() - began < 4_000_000_000L)
+            Thread.sleep(300)
+            assertEquals("a watcher stayed behind", 0, watchers())
+        } finally {
+            gate.countDown()
+        }
+    }
+
+    /** v0.3.16. A request whose course goes on is answered as before, and its watcher leaves with it. */
+    @Test
+    fun aRequestWhoseCourseGoesOnIsAnsweredAndItsWatcherLeaves() {
+        assertEquals(304, GearApi(server.baseUrl).fetchCatalog(null) { false }.status)
+        Thread.sleep(300)
+        assertEquals("a watcher stayed behind", 0, watchers())
+    }
+
+    /** v0.3.16 (검토 I1). The drop is not one call: taken before the connection exists it is for nothing, so the watcher
+     *  keeps dropping while the course stays given up — and stops for good once it is stopped. */
+    @Test
+    fun aWatcherKeepsDroppingWhileTheCourseIsGivenUp() {
+        val drops = AtomicInteger()
+        val watcher = RequestWatcher({ true }) { drops.incrementAndGet() }
+        try {
+            Thread.sleep(450)
+            assertTrue("dropped ${drops.get()} times", drops.get() >= 3)
+        } finally {
+            watcher.stop()
+        }
+        Thread.sleep(300)
+        val after = drops.get()
+        Thread.sleep(250)
+        assertEquals("it dropped again after being stopped", after, drops.get())
+    }
+
+    private fun watchers() = Thread.getAllStackTraces().keys.count { it.name == "gear-http-abandon" }
 
     @Test
     fun onlyHttpsOrTheLoopbackIsSpokenTo() {

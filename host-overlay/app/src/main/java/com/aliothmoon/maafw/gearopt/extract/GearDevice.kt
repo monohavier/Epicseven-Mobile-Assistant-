@@ -45,14 +45,15 @@ class GearDevice(
     }
 
     /** The registration, made when there is none. [CancellationException] when [cancelled] says so before anything is
-     *  asked; a [GearApiException] in EAB's words for every refusal. A key made for a registration that failed is
-     *  deleted again. */
+     *  asked, or while the question was out (v0.3.16: the question is dropped at once; the registration's own request
+     *  is waited for and kept); a [GearApiException] in EAB's words for every refusal. A key made for a registration
+     *  that failed is deleted again. */
     @Synchronized
     fun ensureRegistered(cancelled: () -> Boolean = { false }): Ready {
         registered()?.let { return it }
         if (cancelled()) throw CancellationException("cancelled")
         onStatus("registering")
-        val challenge = api.challenge()
+        val challenge = api.challenge(cancelled)
         val nonce = try {
             GearProofOfWork.solve(challenge.seed ?: throw IllegalArgumentException("invalid pow seed"), challenge.difficulty ?: 0, cancelled)
         } catch (e: CancellationException) {
@@ -75,6 +76,8 @@ class GearDevice(
                 put("token", token)
             })
             val proof = GearRequestSigning.base64(signer.signDer(payload))
+            // v0.3.16: this one request is not dropped when the course is cancelled — the server may have made the
+            // device by then, and a device forgotten here would be registered again next time (the registration limit)
             val reply = api.register(encode(buildJsonObject {
                 put("nonce", nonce)
                 put("proof", proof)
@@ -118,7 +121,7 @@ class GearDevice(
         }
         headers["X-EAB-Device"] = ready.registration.device
         if (cancelled()) throw CancellationException("cancelled")
-        return api.postGear(headers, body)
+        return api.postGear(headers, body, cancelled)
     }
 
     /** "기기 초기화": the key and the registration are removed, and the next extraction registers anew. Whether

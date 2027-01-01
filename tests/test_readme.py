@@ -112,7 +112,7 @@ class Readme(unittest.TestCase):
                      '만든이의 허락', '한 글자도 바꾸지 않고', '라이선스 파일이 없어', '`docs/UPSTREAM.md`', '`NOTICE.md`', '가져오지 않았습니다'):
             self.assertIn(word, judged[0], word)
         self.assertNotIn('e7gear에도 라이선스가 없어 코드와 자료는 가져오지 않았습니다', README)
-        self.assertIn('현재 버전 v0.3.15.', README)
+        self.assertIn('현재 버전 v0.3.16.', README)
         # v0.3.13: what is said when the tab opens on a judgment that ended while it was closed, and of a results file torn inside a letter
         for word in ('다시 열면 멈춘 곳과 그 이유를 말해 줍니다(v0.3.13)', '글자 가운데 끊긴 채 남아도', '이어서 판별합니다'):
             self.assertIn(word, judged[0], word)

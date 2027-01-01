@@ -3,6 +3,7 @@ package com.aliothmoon.maafw.gearopt.extract
 import com.aliothmoon.maafw.gearopt.FribbelsFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -25,6 +26,8 @@ import java.io.IOException
 import java.nio.file.Files
 import java.security.KeyStoreException
 import java.security.SecureRandom
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -119,7 +122,8 @@ class GearExtractTest {
     /** One whole course that goes well: the device is registered from then on. */
     private fun once() = runBlocking { course(ScriptedCapture().apply { endsWith = "timeout" }) }
 
-    /** Waits for the course, which runs beside on the same thread: so by yielding, never by blocking. */
+    /** Waits for the course, which runs beside on the same thread: so by yielding, never by blocking. A course that
+     *  blocks in a request of the server runs on IO (v0.3.16), and is watched the same way. */
     private suspend fun awaitUntil(what: String, condition: () -> Boolean) {
         try {
             withTimeout(10_000) { while (!condition()) delay(10) }
@@ -400,8 +404,9 @@ class GearExtractTest {
     fun aCourseCancelledWhileItsRegistrationIsAnsweredStopsBeforeTheCatalogTheCaptureAndTheGame() {
         var cancelledNow = false
         val lateDevice = GearDevice(GearApi(server.baseUrl, object : GearHttp {
-            override fun request(method: String, url: String, headers: Map<String, String>, body: ByteArray?, timeoutMillis: Int, limit: Int): GearHttp.Reply =
-                UrlConnectionGearHttp().request(method, url, headers, body, timeoutMillis, limit)
+            override fun request(method: String, url: String, headers: Map<String, String>, body: ByteArray?, timeoutMillis: Int, limit: Int,
+                                 abandoned: (() -> Boolean)?): GearHttp.Reply =
+                UrlConnectionGearHttp().request(method, url, headers, body, timeoutMillis, limit, abandoned)
                     .also { if (url.endsWith("/v1/register")) cancelledNow = true }        // the 취소 lands as the answer comes
         }), store, signers, random = { ByteArray(16) { (it + 1).toByte() } })
         val capture = ScriptedCapture()
@@ -415,6 +420,120 @@ class GearExtractTest {
         assertEquals(listOf("/v1/challenge", "/v1/register"), paths)
         assertTrue(store.saved != null)                                    // kept, as EAB keeps a registration it was given
         assertFalse(capture.started)
+        assertEquals(0, restarts)
+    }
+
+    /** v0.3.16. A 취소 that lands while a request of the course is out is not sat out to its read timeout: the
+     *  request is given up at once and the course ends by cancellation, never by the server's failure. */
+    @Test
+    fun aCourseCancelledWhileItsQuestionIsOutIsNotWaitedFor() = runBlocking {
+        val gate = CountDownLatch(1)
+        server.holdChallenge = gate
+        try {
+            val cancel = AtomicBoolean()
+            val result = CompletableDeferred<Result<GearExtract.Outcome?>>()
+            val job = launch(Dispatchers.IO) { result.complete(runCatching { course(ScriptedCapture(), cancelled = { cancel.get() }) }) }
+            awaitUntil("the question to be asked") { paths.contains("/v1/challenge") }
+            val began = System.nanoTime()
+            cancel.set(true)
+            val outcome = awaited("the course to end once cancelled", result)
+            job.join()
+            assertTrue(outcome.exceptionOrNull() is CancellationException)
+            assertTrue("the course waited ${(System.nanoTime() - began) / 1_000_000} ms for a question it was not to use", System.nanoTime() - began < 4_000_000_000L)
+            assertEquals(listOf("/v1/challenge"), paths)
+        } finally {
+            gate.countDown()
+        }
+    }
+
+    /** v0.3.16. The same while the catalog is waited for — and no capture is started, the game not restarted after it. */
+    @Test
+    fun aCourseCancelledWhileTheCatalogIsWaitedForEndsBeforeTheCaptureAndTheGame() = runBlocking {
+        val gate = CountDownLatch(1)
+        server.holdCatalog = gate
+        try {
+            val cancel = AtomicBoolean()
+            val capture = ScriptedCapture()
+            var restarts = 0
+            val result = CompletableDeferred<Result<GearExtract.Outcome?>>()
+            val job = launch(Dispatchers.IO) { result.complete(runCatching { course(capture, restart = { restarts++; true }, cancelled = { cancel.get() }) }) }
+            awaitUntil("the catalog to be asked for") { paths.contains("/v1/catalog") }
+            val began = System.nanoTime()
+            cancel.set(true)
+            val outcome = awaited("the course to end once cancelled", result)
+            job.join()
+            assertTrue(outcome.exceptionOrNull() is CancellationException)
+            assertTrue("the course waited ${(System.nanoTime() - began) / 1_000_000} ms", System.nanoTime() - began < 4_000_000_000L)
+            assertFalse(capture.started)
+            assertEquals(0, restarts)
+            assertTrue(paths.none { it == "/v1/gear" })
+        } finally {
+            gate.countDown()
+        }
+    }
+
+    /** v0.3.16. And the same while the answer to what was sent is waited for: thirty seconds are not sat out, no file. */
+    @Test
+    fun aCourseCancelledWhileTheAnswerIsWaitedForIsNotWaitedFor() = runBlocking {
+        answer()
+        val gate = CountDownLatch(1)
+        server.holdGear = gate
+        try {
+            val cancel = AtomicBoolean()
+            val files = MemoryExtractFiles()
+            val result = CompletableDeferred<Result<GearExtract.Outcome?>>()
+            val job = launch(Dispatchers.IO) { result.complete(runCatching { course(ScriptedCapture().apply { endsWith = "timeout" }, files, cancelled = { cancel.get() }) }) }
+            awaitUntil("the gear request") { paths.contains("/v1/gear") }
+            val began = System.nanoTime()
+            cancel.set(true)
+            val outcome = awaited("the course to end once cancelled", result)
+            job.join()
+            assertTrue(outcome.exceptionOrNull() is CancellationException)
+            assertTrue("the course waited ${(System.nanoTime() - began) / 1_000_000} ms", System.nanoTime() - began < 4_000_000_000L)
+            assertTrue(files.files.isEmpty())
+        } finally {
+            gate.countDown()
+        }
+    }
+
+    /** v0.3.16. The registration's own request is the one not dropped: the server may have made the device already,
+     *  and a device forgotten here is registered again next time (the server's registration limit). Its answer is
+     *  waited for and kept — and the course still ends by its cancellation, before the capture. */
+    @Test
+    fun aCourseCancelledWhileItsRegistrationIsAnsweredKeepsWhatTheServerGave() = runBlocking {
+        val gate = CountDownLatch(1)
+        server.holdRegister = gate
+        try {
+            val cancel = AtomicBoolean()
+            val capture = ScriptedCapture()
+            val result = CompletableDeferred<Result<GearExtract.Outcome?>>()
+            val job = launch(Dispatchers.IO) { result.complete(runCatching { course(capture, cancelled = { cancel.get() }) }) }
+            awaitUntil("the registration to be asked") { paths.contains("/v1/register") }
+            cancel.set(true)
+            delay(300)                                                     // the answer comes after the 취소, as a slow one would
+            gate.countDown()
+            val outcome = awaited("the course to end once cancelled", result)
+            job.join()
+            assertTrue(outcome.exceptionOrNull() is CancellationException)
+            assertTrue(store.saved != null)                                // kept: the device is registered for the next time
+            assertEquals(1, signers.keys.size)
+            assertFalse(capture.started)
+            assertEquals(listOf("/v1/challenge", "/v1/register"), paths)
+        } finally {
+            gate.countDown()
+        }
+    }
+
+    /** v0.3.16. A 취소 that lands as the capture starts is obeyed before the game is restarted: the capture is stopped
+     *  again, the game left alone. */
+    @Test
+    fun aCourseCancelledAsTheCaptureStartsLeavesTheGameAlone() {
+        var restarts = 0
+        val capture = ScriptedCapture()
+        val result = runBlocking { runCatching { course(capture, restart = { restarts++; true }, cancelled = { capture.started }) } }
+        assertTrue(result.exceptionOrNull() is CancellationException)
+        assertTrue(capture.started)
+        assertTrue(capture.stopped)
         assertEquals(0, restarts)
     }
 

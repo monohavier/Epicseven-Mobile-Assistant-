@@ -508,6 +508,39 @@ class GearExtractViewModelTest {
         }
     }
 
+    /** v0.3.16. The old one's answer does not come: its question is given up the moment it is cancelled, so the new
+     *  course's registration is not kept waiting behind the device's lock (v0.3.15: twelve seconds — the question's
+     *  read timeout — on the emulator and here). */
+    @Test
+    fun aCourseBegunWhileACancelledOneStillWaitsForItsAnswerDoesNotWaitForIt() {
+        answer()
+        val gate = CountDownLatch(1)
+        server.holdChallenge = gate
+        val model = GearOptimizerViewModel(files, io = Dispatchers.IO, compute = scheduler, judge = null, extract = doors)
+        try {
+            awaitReal("the box to be read") { model.state().loaded }
+            begin(model)
+            awaitReal("the first challenge to be asked") { server.requests.count { it.path == "/v1/challenge" } == 1 }
+            model.stopExtraction()
+            val began = System.nanoTime()
+            begin(model)                                               // at once again, the old question still out
+            awaitReal("the new course's capture") { doors.capture.started }
+            val waited = (System.nanoTime() - began) / 1_000_000
+            assertTrue("the new course waited $waited ms behind a course that was cancelled", waited < 5_000)
+            assertEquals(2, server.requests.count { it.path == "/v1/challenge" })          // it asked a question of its own
+            doors.capture.left = 300_000
+            awaitReal("the new course's recording") { model.state().extractRun is ExtractRun.Recording }
+            model.stopExtraction()
+            awaitReal("the new course's file") { model.state().pendingImport != null }
+            assertNull(model.state().extractRun)
+            assertTrue(model.state().extractNotice ?: "", model.state().extractNotice!!.startsWith("장비 파일을 만들었습니다: "))
+            assertNull(server.failure)
+        } finally {
+            gate.countDown()
+            settle()                                                    // whatever a course still holds ends while Main is this test's
+        }
+    }
+
     /** v0.3.15. No extraction before the box is read: the state that reading leaves behind takes the whole state's
      *  place, and a course begun before it would run on with nothing on the tab to end it. The tab's button waits
      *  for that, and so does the model, whoever calls it (found while the 취소 tests were written). */
