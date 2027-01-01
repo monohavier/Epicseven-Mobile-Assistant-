@@ -266,6 +266,20 @@ v1.9.2를 읽으며 장비에만 집중하다 검증 중에 찾았다. 커밋 30
 - [x] **Step 8:** 전체(JVM 1813·실패 2 기존·건너뜀 3, 파이썬 910), 빌드 둘(07:51Z·07:52Z — 그날 첫 빌드는 ⑧~⑩ 전의 것이라 다시), 에뮬레이터에서 ⑧⑨ 다시 봄, 문서(설계 §11의 표·남은 한계, TEST_REPORT v0.3.15 절과 v0.3.14 정정, BUILD 빌드 결과·시험 수, README·명세, UPSTREAM).
 - [x] **Step 9 (커밋 직전):** v0.3.11~v0.3.15를 처음 커밋하려다 git이 가져온 e7gear 엔진 파일 열여섯의 CRLF를 LF로 바꿔 담는 것을 봄(`.gitattributes`의 `* text=auto`; 일하는 사본은 그대로라 시험에 안 보임). 시험 둘(저장소의 파일 == 출처 기록, git이 그대로 두는지) → 빨강 → `-text` 규칙과 다시 담기 → 초록, 커밋 트리의 38개 파일을 출처 기록과 대조.
 
+### Task 18: v0.3.16 — 취소를 요청까지: 기다리던 요청을 끊는 것, 카탈로그·캡처 뒤의 취소; 등록은 끊지 않기 (설계 §12)
+
+사용자: "계속해서 고쳐놔". §11의 남은 한계 (1) — 취소한 코스의 요청이 기기의 잠금을 쥔 채 응답 제한까지 살아 있어, 취소 뒤 곧 다시 시작한 코스가 "기기 등록 중…"에서 기다리는 것 — 부터. 시험 먼저.
+
+**Files:**
+- Modify: `host-overlay/app/src/main/java/com/aliothmoon/maafw/gearopt/extract/GearApi.kt` (`GearHttp.request(…, abandoned)`, `RequestWatcher`), `extract/GearDevice.kt` (질문·해석에 `cancelled`를 넘기고 등록에는 넘기지 않는다), `extract/GearExtract.kt` (끊긴 요청은 취소 예외로, 카탈로그 뒤·게임 재시작 전의 취소 검사)
+- Modify (시험): `gearopt/extract/GearApiTest.kt` (+3), `extract/GearExtractTest.kt` (+5 — 요청으로 막힌 코스는 IO 디스패처로, 취소 깃발은 원자적), `extract/FakeGearServer.kt` (`holdCatalog`·`holdRegister`, 동시 실행기, 네 hold 모두 첫 요청만), `gearopt/GearExtractViewModelTest.kt` (+1)
+- Modify (판·문서): `resource-project/interface.json`(v0.3.16), `tests/test_readme.py`, README, `docs/SPECIFICATION.md`, 설계 §12, `docs/TEST_REPORT.md`, `docs/BUILD.md`, 이 문서
+
+- [x] **Step 1 (⑪⑬요청 끊기):** 시험 — 질문·해석·카탈로그를 기다리던 중 취소 → 코스가 4초 안에 취소로 끝남(응답 제한 12·30·8초를 앉아 기다리지 않음)·카탈로그 뒤에는 캡처·재시작 없음, 감시 스레드가 남지 않음, 취소 직후 다시 시작한 코스가 5초 안에 캡처에 도달 → 단계 A(취소 신호를 연결만 한 상태)로 빨강(12·30·8초 기다림, 새 코스는 10초에 시간 초과) → 감시 스레드와 뒤의 검사 → 초록. 첫 빨강은 코스 시험이 `runBlocking` 한 스레드에서 막힌 요청 때문에 관찰을 못 했고, 둘째는 가짜 서버가 한 번에 요청 하나만 받아 새 코스의 질문이 못 받아졌다 — 둘 다 시험 쪽을 고쳤다(설계 §12).
+- [x] **Step 2 (⑫등록은 끊지 않음·⑭재시작 전):** 돌려막기 셋째 돌림에서 "등록도 끊기" 변형이 살아남아 마련을 다시 보았다 — 등록은 서버에 상태를 남기는 요청이라 끊지 않고 응답을 저장한다. 시험 둘(등록 응답을 기다리던 중 취소 → 응답을 받아 저장하고 취소로 끝남; 캡처 시작 직후 취소 → 재시작 0) → 빨강(등록 지워짐 / 재시작 1회) → 초록.
+- [x] **Step 3:** 돌려막기 — 셋째 돌림 10건 중 9건 잡힘(살아남은 하나는 ⑫로 마련이 바뀌었고, 바뀐 마련 둘의 변형을 다시 돌려 잡힘). 전체, 빌드, 에뮬레이터, 문서.
+- [x] **Step 4 (검토):** 읽기 전용 검토 하나 — 치명적 없음, 중요 하나(⑮ 감시 스레드가 한 번만 끊고 떠나 접속 전의 취소를 놓침)를 시험부터(`RequestWatcher`를 `internal`로 꺼내 "참인 동안 여러 번 끊는가" → 빨강 "dropped 1 times") 고침, 변형으로 다시 잡힘. 사소한 셋 반영(`holdGear` 통일, 시험의 `cancel` 원자화, 감시자 만들기 `try` 안). 전체 12건 모두 잡힘.
+
 ---
 ## 코드
 
