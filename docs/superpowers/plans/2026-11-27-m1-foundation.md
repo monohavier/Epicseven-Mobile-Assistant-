@@ -215,6 +215,8 @@ __pycache__/
 upstream/
 agent-dist/
 dist/
+# 디렉터리든 심볼릭 링크든(가상 환경은 iCloud 동기화 폴더 밖 ~/.cache/eab-mobile/venv에 두고 여기는 링크 — BUILD.md)
+.venv
 .venv/
 .backup/
 .DS_Store
@@ -403,6 +405,7 @@ restore_host() {
          "$HOST/app/src/main/java/com/aliothmoon/maafw/epiccoach" \
          "$HOST/app/src/test/java/com/aliothmoon/maafw/epiccoach" \
          "$HOST/app/src/main/res/values/eab_gear_strings.xml" \
+         "$HOST/app/src/main/res/xml/eab_gear_network_security.xml" \
          "$HOST/app/src/main/java/com/aliothmoon/maafw/gearopt" \
          "$HOST/app/src/test/java/com/aliothmoon/maafw/gearopt"
 }
@@ -776,6 +779,13 @@ class Timings:
     close_popup_delay: float = 0.3
     scroll_retries: int = 4
     refresh_recovery_wait: float = 2.0
+    # EAB v1.8.11 (_refresh_shop): the refresh button is looked for this many times, this far apart, each on a new
+    # frame — for a popup's or an animation's frames; and a screen gone dark under a server's loading (every
+    # button darkened with it) is waited for this long, a look this often, before the button is looked for once more
+    refresh_button_attempts: int = 3
+    refresh_button_retry_interval: float = 0.4
+    loading_wait: float = 15.0
+    loading_poll_interval: float = 1.0
     capture_retries: int = 3
     capture_retry_interval: float = 0.3
     balance_attempts: int = 5   # not EAB: it has no balance reading. Looks at the header until both counters are read
@@ -793,6 +803,9 @@ SCROLL_CHECK_ROI = (int(WIDTH * 0.4), int(HEIGHT * 0.2), int(WIDTH * 0.98) - int
 SCROLL_CHANGED_MEAN = 4.0
 # Below this mean difference over the same area two frames count as the same, still list.
 SETTLED_MEAN = 1.5
+# Below this mean brightness of the whole frame a screen counts as gone dark under a server's loading (EAB v1.8.11
+# _is_dimmed_or_loading_screen): its buttons are darkened with it and cannot be found until it clears.
+DIMMED_MEAN = 26.0
 # The lowest score of a missed item that is worth another look (the half-size search) and a log line. An item a
 # resized capture blurred to just under the threshold scores 0.95+ at full size; one that is not on the screen
 # scores 0.27-0.58 (measured on the scripted shop and on the user's real screen of 2026-11-28).
@@ -903,7 +916,22 @@ class EventStats:
     unknown: int = 0
 
 
-STATS = {'shop': Stats, 'penguin': PenguinStats, 'exploration': ExplorationStats, 'event': EventStats}
+@dataclass
+class GearJudgeStats:
+    """장비 일괄 판별 (e7gear): 85레벨 이상 장비 가운데 판별이 끝난 수와 사이트의 세 탭(보관·점수 미달·처분)의 수.
+    judged 는 엔진이 답한 장비의 수다(답하지 않은 것은 어느 탭에도 없다 — 사이트와 같다)."""
+    total: int = 0
+    keep: int = 0
+    below_score: int = 0
+    dispose: int = 0
+
+    @property
+    def judged(self) -> int:
+        return self.keep + self.below_score + self.dispose
+
+
+STATS = {'shop': Stats, 'penguin': PenguinStats, 'exploration': ExplorationStats, 'event': EventStats,
+         'gearjudge': GearJudgeStats}
 
 
 @dataclass
@@ -942,6 +970,9 @@ class RunStatus:
                     f'피버 {s.fever_activations} · 업그레이드 {s.upgrades_completed} · 도전 {s.challenges_started}'
                     f'(실패 {s.challenges_failed}) · 미션 {s.mission_claims} · 입력 {s.clicks}회'
                     + (f' · {self.detail}' if self.detail else ''))
+        if self.kind == 'gearjudge':
+            return (f'{self.state.value} {reason} · 판별 {s.judged}/{s.total} · 보관 {s.keep} · 점수 미달 {s.below_score} · '
+                    f'처분 {s.dispose}' + (f' · {self.detail}' if self.detail else ''))
         return (f'{self.state.value} {reason} · 회차 {s.cycles} · 갱신 {s.refreshes} · 하늘석 {s.skystones} · '
                 f'골드 {s.gold:,} · 신비의 메달 {s.mystic} · 성약의 책갈피 {s.covenant} · 우정 포인트 {s.friendship} · '
                 f'건너뜀 {s.skipped} · 미확인 {s.uncertain}')
@@ -1255,6 +1286,8 @@ class ShopPerception(Protocol):
     def region_changed(self, before: Frame, after: Frame) -> bool: ...
 
     def settled(self, before: Frame, after: Frame) -> bool: ...
+
+    def dimmed(self, frame: Frame) -> bool: ...
 ```
 
 ### Task 5: 비밀상점 러너
@@ -1271,7 +1304,7 @@ class ShopPerception(Protocol):
 
 <!-- file: tests/test_runner.py -->
 ```python
-import re, sys, tempfile, unittest
+import re, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'resource-project'/'agent'))
@@ -1343,6 +1376,7 @@ class World:
         self.confirm_close_delay=0; self.confirm_gone_at=None   # the confirmation stays on show this long after its tap
         # after a swipe the list is still moving for this many captures; every scan is recorded
         self.motion=0; self.scans=[]
+        self.dark=False; self.dark_until=None; self.dimmed_calls=[]   # the screen gone dark under a server's loading (EAB v1.8.11), until this second; the frames it was judged on
         device.world=self
         self.clock=FakeClock()
         self.journal=Journal(Path(tempfile.mkdtemp())/'journal.jsonl')
@@ -1435,6 +1469,7 @@ class World:
     def purchase_outcome(self,frame,baseline):
         return {'sold':'sold','available':'available'}.get(self.state(baseline.item),'unknown')
     def region_changed(self,before,after): return before.image!=after.image
+    def dimmed(self,frame): self.dimmed_calls.append(frame.seq); return self.dark and (self.dark_until is None or self.clock.now()<self.dark_until)
     def balances(self,frame):
         if isinstance(self.balance,list): return self.balance.pop(0) if self.balance else None
         return self.balance
@@ -1443,6 +1478,182 @@ def run_to_end(world,max_slices=60):
     for _ in range(max_slices):
         if not world.runner.advance(): break
     return world.runner.status
+
+
+class RefreshFinding(unittest.TestCase):
+    """EAB v1.8.11 (`_refresh_shop`): the refresh button is looked for again — a popup's or an animation's frames —,
+    a screen gone dark under a loading is waited for, and a confirmation that showed late from a tap before is
+    confirmed. Nothing is spent while waiting, and the button there at once costs nothing."""
+
+    @staticmethod
+    def recording(world,find):
+        def find_button(frame,name,roi=None):
+            if name=='refresh': world.refresh_looks.append(world.clock.now()); world.refresh_seqs.append(frame.seq)
+            return find(frame,name,roi)
+        return find_button
+
+    def world(self,refresh_count=2):
+        device=FakeDevice(); world=World(device,{1:{},2:{}},settings=ShopSettings(refresh_count=refresh_count))
+        world.refresh_looks=[]; world.refresh_seqs=[]; world.plain_find=World.find_button.__get__(world)
+        world.find_button=self.recording(world,world.plain_find)
+        return device,world
+
+    def swipes_before(self,device,point):
+        """Swipes made before the first tap on `point` (a cycle has one, down to page 2; a recovery adds one up)."""
+        inputs=device.inputs
+        first=next(i for i,entry in enumerate(inputs) if entry[0]=='tap' and (entry[1],entry[2])==point)
+        return sum(1 for entry in inputs[:first] if entry[0]=='swipe')
+
+    def test_the_button_there_at_once_is_looked_for_once(self):
+        device,world=self.world()
+        status=run_to_end(world)
+        self.assertEqual((status.reason,world.refreshes),(Reason.TARGET_REACHED,1))
+        self.assertEqual(len(world.refresh_looks),2)   # the one at the start (is this the shop?), then the one before the tap
+
+    def test_the_button_is_looked_for_three_times_eab_s_four_tenths_apart_before_any_recovery(self):
+        # an animation hides it on two frames; the third has it: no scroll back, and the run goes on
+        device,world=self.world()
+        plain,missing=world.plain_find,[2]
+        def find_button(frame,name,roi=None):
+            if name=='refresh' and world.scans and world.refreshes==0 and missing[0]>0: missing[0]-=1; return None
+            return plain(frame,name,roi)
+        world.find_button=self.recording(world,find_button)
+        status=run_to_end(world)
+        self.assertEqual((status.reason,world.refreshes),(Reason.TARGET_REACHED,1))
+        self.assertEqual(self.swipes_before(device,center(World.REFRESH)),1)
+        self.assertEqual([round(b-a,3) for a,b in zip(world.refresh_looks,world.refresh_looks[1:])][1:],[0.4,0.4])
+        self.assertEqual(len(set(world.refresh_seqs)),4)   # each look on a frame of its own
+
+    def test_the_button_missing_for_good_ends_in_the_recovery_and_failure_as_before(self):
+        # three looks change nothing for a button that is not there at all: the run fails as it did (EAB)
+        device,world=self.world()
+        plain=world.plain_find
+        world.find_button=self.recording(world,lambda frame,name,roi=None: None if name=='refresh' and world.scans and world.refreshes==0 else plain(frame,name,roi))
+        with self.assertLogs('eabmobile.shop',level='WARNING'): status=run_to_end(world)
+        self.assertEqual((status.state,status.reason,status.detail),(RunState.FAILED,Reason.ERR_UNKNOWN_SCREEN,'상점 갱신 복구 실패.'))
+        self.assertEqual(len(world.refresh_looks),7)   # the one at the start, three before the scroll back, three after it
+
+    def test_a_screen_gone_dark_is_waited_for_and_the_button_looked_for_once_more(self):
+        # a server's loading darkens everything: nothing is found on it. It is waited for (a look a second, 15 s at
+        # the most); when it clears 2.2 s later the refresh button is looked for once more, and found
+        device,world=self.world()
+        plain=world.plain_find
+        def find_button(frame,name,roi=None):
+            if name=='refresh' and world.scans and not world.dark and world.refreshes==0:
+                world.dark,world.dark_until=True,world.clock.now()+2.2
+            return None if name=='refresh' and world.dimmed(frame) else plain(frame,name,roi)
+        world.find_button=self.recording(world,find_button)
+        with self.assertLogs('eabmobile.shop',level='INFO') as logged: status=run_to_end(world)
+        self.assertEqual((status.reason,world.refreshes),(Reason.TARGET_REACHED,1))
+        self.assertEqual(self.swipes_before(device,center(World.REFRESH)),1)
+        self.assertTrue(any('로딩' in line and '대기합니다' in line for line in logged.output),logged.output)
+        self.assertTrue(any('해제되어 상점 갱신을 다시 시도' in line for line in logged.output),logged.output)
+        self.assertNotIn('⚠️ 로딩 대기 시간','\n'.join(logged.output))
+        # looks at 0, 0.4, 0.8 (dark from the first), then the dark is looked at at 1.8 and 2.8 (2.8: light); one more look
+        self.assertEqual([round(t-world.refresh_looks[1],3) for t in world.refresh_looks[1:]],[0.0,0.4,0.8,2.8])
+        # the look after the wait is on a frame taken for it (the frame after the last one judged dark), not on the
+        # dark one the wait began with
+        self.assertEqual(world.refresh_seqs[-1],world.dimmed_calls[-2]+1)
+        first=next(i for i,entry in enumerate(device.inputs) if entry[0]=='tap' and (entry[1],entry[2])==center(World.REFRESH))
+        self.assertEqual([entry for entry in device.inputs[:first] if entry[0]=='tap'],[])   # nothing is pressed while it is dark
+        self.assertEqual(world.journal.count(status.session,'refresh',TxStatus.CONFIRMED),1)
+
+    def test_a_screen_that_stays_dark_is_given_up_after_eab_s_fifteen_seconds(self):
+        device,world=self.world()
+        plain=world.plain_find
+        def find_button(frame,name,roi=None):
+            if name=='refresh' and world.scans and world.refreshes==0: world.dark=True
+            return None if world.dimmed(frame) else plain(frame,name,roi)
+        world.find_button=self.recording(world,find_button)
+        with self.assertLogs('eabmobile.shop',level='WARNING') as logged: status=run_to_end(world)
+        self.assertEqual((status.state,status.reason,status.detail),(RunState.FAILED,Reason.ERR_UNKNOWN_SCREEN,'상점 갱신 복구 실패.'))
+        # said after the three looks, and once more after the scroll back: two waits of fifteen seconds
+        self.assertEqual(sum('⚠️ 로딩 대기 시간(15초)' in line for line in logged.output),2)
+        self.assertEqual(len(world.refresh_looks),7)
+        self.assertGreaterEqual(world.refresh_looks[4]-world.refresh_looks[1],15.0+0.8)
+        self.assertEqual(sum(1 for entry in device.inputs if entry[0]=='swipe'),2)   # the cycle's, then the recovery's
+
+    def test_a_confirmation_that_showed_late_from_a_tap_before_is_confirmed_with_a_record(self):
+        # the refresh button is nowhere because the confirmation of a tap before is on show: it is confirmed — the
+        # record is written before the tap, as for any other refresh — and nothing is scrolled
+        device,world=self.world()
+        plain,late=world.plain_find,[False]
+        def find_button(frame,name,roi=None):
+            if name=='refresh' and world.scans and not late[0]:
+                late[0]=True; world.dialog='refresh_confirm'; return None
+            return plain(frame,name,roi)
+        world.find_button=self.recording(world,find_button)
+        with self.assertLogs('eabmobile.shop',level='INFO') as logged: status=run_to_end(world)
+        self.assertEqual((status.reason,world.refreshes),(Reason.TARGET_REACHED,1))
+        self.assertEqual(device.taps(),[center(World.CONFIRM)])
+        self.assertEqual(self.swipes_before(device,center(World.CONFIRM)),1)
+        self.assertEqual(world.journal.count(status.session,'refresh',TxStatus.CONFIRMED),1)
+        self.assertTrue(any('늦게 뜬 갱신 확인창' in line for line in logged.output),logged.output)
+
+    def test_a_confirmation_that_showed_after_the_last_look_is_confirmed_before_the_scroll_back(self):
+        # EAB _refresh_shop_with_recovery looks once more, on a frame taken for it, for the confirmation of a tap
+        # before it resets the scroll: one that showed after the last look for the button is confirmed where it stands —
+        # not swiped over first (v0.3.15; the scroll back is not made and not spoken of)
+        device,world=self.world()
+        plain,shown,confirm_seqs=world.plain_find,[False],[]
+        def find_button(frame,name,roi=None):
+            if name=='confirm' and world.scans and world.refreshes==0: confirm_seqs.append(frame.seq)
+            if name=='refresh' and world.scans and world.refreshes==0: return None
+            answer=plain(frame,name,roi)
+            if name=='confirm' and world.scans and world.refreshes==0 and not shown[0]:
+                shown[0]=True; world.dialog='refresh_confirm'      # it shows right after that look missed it
+            return answer
+        world.find_button=self.recording(world,find_button)
+        with self.assertLogs('eabmobile.shop',level='INFO') as logged: status=run_to_end(world)
+        self.assertEqual((status.reason,world.refreshes),(Reason.TARGET_REACHED,1))
+        self.assertEqual(device.taps(),[center(World.CONFIRM)])
+        self.assertEqual(self.swipes_before(device,center(World.CONFIRM)),1)   # the cycle's own, down to page 2; none back up
+        self.assertEqual(world.journal.count(status.session,'refresh',TxStatus.CONFIRMED),1)
+        self.assertEqual(sum('늦게 뜬 갱신 확인창' in line for line in logged.output),1,logged.output)
+        self.assertEqual([line for line in logged.output if '스크롤 위치를 되돌리고' in line],[],logged.output)
+        # looked for on a frame taken for it — newer than the one the button was last missed on, where the first
+        # look for it was made
+        self.assertEqual(confirm_seqs[-2],world.refresh_seqs[-1])
+        self.assertGreater(confirm_seqs[-1],world.refresh_seqs[-1])
+
+    def test_a_stop_right_after_the_late_confirmation_s_tap_leaves_the_refresh_uncertain_not_unrecorded(self):
+        # the record of a late confirmation is written before its tap, as for any refresh: stopped right after the
+        # tap, the refresh stands as uncertain — never as nothing at all
+        device,world=self.world()
+        plain,late=world.plain_find,[False]
+        def find_button(frame,name,roi=None):
+            if name=='refresh' and world.scans and not late[0]:
+                late[0]=True; world.dialog='refresh_confirm'; return None      # the confirmation of a tap before, on show
+            return plain(frame,name,roi)
+        world.find_button=self.recording(world,find_button)
+        device.stop_after=2                                                  # the scroll to page 2, then the confirmation's tap
+        status=run_to_end(world)
+        self.assertEqual((status.state,status.reason),(RunState.CANCELLED,Reason.USER_STOP))
+        self.assertEqual(device.taps(),[center(World.CONFIRM)])
+        self.assertEqual(status.stats.uncertain,1)
+        self.assertEqual(world.journal.count(status.session,'refresh',TxStatus.UNCERTAIN),1)
+
+    def test_the_time_left_is_said_at_the_fifth_refresh_done_and_then_every_ten_minutes(self):
+        # EAB v1.8.11 _update_eta: from the average of the cycles done; said at the fifth, then every 600 s
+        device,world=self.world(refresh_count=12)
+        said_at=[]   # asked for when the line is composed: the run's clock at that moment
+        world.runner._wall=lambda:(said_at.append(world.clock.now()) or 1_700_000_000.0)
+        with self.assertLogs('eabmobile.shop',level='INFO') as logged: status=run_to_end(world)
+        self.assertEqual((status.reason,world.refreshes),(Reason.TARGET_REACHED,11))
+        said=[line for line in logged.output if '예상 남은 시간' in line]
+        self.assertEqual(len(said),1)
+        self.assertIn('진행 5/12회',said[0]); self.assertIn('남은 하늘석 약 21개',said[0])
+        # the average of the five cycles done (the run began at the clock's first second), for the seven left
+        average=(said_at[0]-1000.0)/5; self.assertIn('약 '+runner_module._duration(round(average*7))+' (',said[0])
+        self.assertRegex(said[0],r'약 (\d+초|\d+분)( \d+초)? \(예상 완료: \d\d:\d\d,')
+        self.assertEqual(re.findall(r'예상 완료: (\d\d:\d\d)',said[0]),[time.strftime('%H:%M',time.localtime(1_700_000_000.0+int(re.search(r'약 (\d+)초',said[0]).group(1))))])
+        # a long run: said again every ETA_LOG_INTERVAL (ten seconds here)
+        device,world=self.world(refresh_count=40)
+        with patch.object(runner_module,'ETA_LOG_INTERVAL',10.0), self.assertLogs('eabmobile.shop',level='INFO') as logged:
+            status=run_to_end(world)
+        said=[int(re.search(r'진행 (\d+)/',line).group(1)) for line in logged.output if '예상 남은 시간' in line]
+        self.assertEqual(said[0],5); self.assertEqual(len(said),len(set(said))); self.assertEqual(said,sorted(said))
+        self.assertGreaterEqual(len(said),2)
 
 class RunnerTests(unittest.TestCase):
     def test_page_two_is_scanned_only_once_the_list_has_stopped(self):
@@ -1933,11 +2144,17 @@ screen is looked at as soon as it can have changed (`_poll`) and the wait ends w
 the time EAB's fixed waits took at the most; every reading of the screen is the one EAB makes. The one reading
 that may not be taken early is "the listing is still for sale" after the buy tap: it counts only once
 `verify_settle` has passed, and a purchase that shows as sold at first sight is not waited for.
+
+Refresh (v0.3.14, EAB v1.8.11 `_refresh_shop`). The refresh button is looked for three times, 0.4 s apart — for a
+popup's or an animation's frames —; when the screen has gone dark under a server's loading it is waited for (15 s
+at the most) and the button is looked for once more; a confirmation that showed late from a tap before is
+confirmed. The time left is said from the average of the cycles done.
 """
 import logging
+import time
 import uuid
 from dataclasses import replace
-from typing import Optional
+from typing import Callable, Optional
 
 from ..errors import EabError, Reason
 from ..journal import Journal, TxStatus
@@ -1953,6 +2170,7 @@ logger = logging.getLogger('eabmobile.shop')
 PAID_SLICE_SECONDS = 240.0
 FREE_WAIT_SECONDS = 60.0
 FREE_CYCLE_SECONDS = 15 * 60.0
+ETA_LOG_INTERVAL = 600.0   # EAB _eta_log_interval: the time left is said at the fifth refresh done, then this often
 
 
 def _contains(box, point) -> bool:
@@ -1960,14 +2178,28 @@ def _contains(box, point) -> bool:
     return x <= point[0] < x + w and y <= point[1] < y + h
 
 
+def _duration(seconds: int) -> str:
+    """EAB _format_duration_ko: a length of time in words, to the unit it fits."""
+    seconds = max(0, int(seconds))
+    hours, rest = divmod(seconds, 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f'{hours}시간 {minutes}분' if minutes else f'{hours}시간'
+    return f'{minutes}분' if minutes else f'{secs}초'
+
+
 class SecretShopRunner(SessionRunner):
-    """One session. advance() runs a bounded slice and returns True when another slice should follow."""
+    """One session. advance() runs a bounded slice and returns True when another slice should follow. `wall` is the
+    clock of the day, for the hour the run is estimated to end (EAB time.time); the waits use `clock`."""
 
     def __init__(self, settings: ShopSettings, device: Device, perception: ShopPerception,
-                 journal: Journal, clock: Clock, status: RunStatus = None):
+                 journal: Journal, clock: Clock, status: RunStatus = None, wall: Callable[[], float] = time.time):
         self.settings = settings
         super().__init__(device, perception, journal, clock, status or RunStatus(session=uuid.uuid4().hex[:12]),
                          Timings())
+        self._wall = wall
+        self._started_at = None                  # the run's first cycle began: what the time left is counted from
+        self._eta_said_at = None                 # when the time left was last said
         self._refresh_tapped = False
         self._next_free_scan_at = None
         self._free_cycle_started_at = 0.0
@@ -1991,6 +2223,7 @@ class SecretShopRunner(SessionRunner):
 
     def _begin(self) -> None:
         self.status.state = RunState.CHECKING
+        self._started_at = self.clock.now()
         frame = self._capture()
         if self.perception.find_button(frame, 'refresh') is None:
             raise EabError(Reason.ERR_UNKNOWN_SCREEN, '상점 화면(갱신 버튼)을 찾지 못했습니다. 비밀상점 화면을 열어 두세요.')
@@ -2148,7 +2381,9 @@ class SecretShopRunner(SessionRunner):
         if self.status.stats.refreshes >= self.settings.paid_refresh_budget:
             self.status.finish(Reason.SKYSTONE_LIMIT)
             return None
-        return self._refresh()
+        frame = self._refresh()
+        self._say_time_left()
+        return frame
 
     def _scan(self, frame: Frame) -> dict:
         """Every wanted item on this frame. The frame is one the list was seen still on: nothing is waited for here."""
@@ -2298,6 +2533,12 @@ class SecretShopRunner(SessionRunner):
         if self._refresh_tapped:
             # The dialog state is unknown: a second tap could land anywhere.
             raise EabError(Reason.ERR_UNKNOWN_SCREEN, '갱신 확인 버튼을 찾지 못했습니다. 갱신 대화상자 상태를 확인하세요.')
+        # EAB _refresh_shop_with_recovery: before the scroll is reset, the confirmation of a tap before is looked for
+        # once more, on a frame taken for it — one that showed after the last look for the button is confirmed where it
+        # stands, not swiped over first (v0.3.15).
+        delayed = self._delayed_confirmation()
+        if delayed is not None:
+            return self._confirm_refresh(*delayed)
         logger.warning('갱신 버튼을 찾지 못해 스크롤 위치를 되돌리고 다시 시도합니다.')
         self._swipe(self._last, *SCROLL_UP, 0.0)
         self._wait_list(self.timings.refresh_recovery_wait)
@@ -2307,18 +2548,40 @@ class SecretShopRunner(SessionRunner):
         return frame
 
     def _refresh_once(self) -> Optional[Frame]:
-        """EAB _refresh_shop: the refresh button, the confirmation, then the new list (None when a button is missing)."""
-        timing, stats = self.timings, self.status.stats
-        frame = self._capture()
-        refresh = self.perception.find_button(frame, 'refresh')
+        """EAB _refresh_shop (v1.8.11): the refresh button — looked for again, and once more when a screen gone dark
+        under a loading has cleared —, the confirmation (also one that showed late from a tap before), then the new
+        list. None when no button is to be found."""
+        timing = self.timings
+        frame, refresh = self._find_refresh_button()
         if refresh is None:
-            return None
+            # the button is nowhere: perhaps the confirmation of a tap before is what is on show (EAB
+            # _confirm_delayed_refresh_dialog). It is confirmed as any refresh is, its record written first.
+            confirm = self.perception.find_button(frame, 'confirm')
+            if confirm is None:
+                return None
+            logger.info('늦게 뜬 갱신 확인창을 확인해 상점을 갱신합니다.')
+            return self._confirm_refresh(frame, confirm)
         tapped_at = self.clock.now()
         self._tap(frame, refresh.center, timing.dialog_settle)
         self._refresh_tapped = True
         frame, confirm = self._await_button('갱신 확인 버튼', lambda f: self.perception.find_button(f, 'confirm'), tapped_at)
         if confirm is None:
             return None
+        return self._confirm_refresh(frame, confirm)
+
+    def _delayed_confirmation(self):
+        """EAB _confirm_delayed_refresh_dialog: the confirmation of a tap before, looked for on a frame taken now.
+        The frame and the button, or None when none is on show."""
+        frame = self._capture()
+        confirm = self.perception.find_button(frame, 'confirm')
+        if confirm is None:
+            return None
+        logger.info('늦게 뜬 갱신 확인창을 확인해 상점을 갱신합니다.')
+        return frame, confirm
+
+    def _confirm_refresh(self, frame: Frame, confirm: Match) -> Frame:
+        """The confirmation's tap — its record written first —, then the new list: EAB _refresh_shop's second half."""
+        timing, stats = self.timings, self.status.stats
         tx = self.journal.open_transaction(self.status.session, 'refresh', None, frame.seq, 0, SKYSTONES_PER_REFRESH)
         self._pending = tx
         self._tap(frame, confirm.center, timing.dialog_settle)
@@ -2336,6 +2599,67 @@ class SecretShopRunner(SessionRunner):
             logger.info('상점 갱신 %d회 (하늘석 %d) — 목록은 %.1f초에 준비됨', stats.refreshes, stats.skystones,
                         timing.dialog_settle + self.list_ready_at)
         return frame
+
+    def _find_refresh_button(self):
+        """The refresh button on the frame it is found on. Looked for up to `refresh_button_attempts` times,
+        `refresh_button_retry_interval` apart and each on a new frame (EAB v1.8.11: "팝업 전환/애니메이션 프레임
+        대비 재시도" — a popup's closing or an animation can hide it for a frame or two); and when it was not, once
+        more if the screen had gone dark under a loading and has cleared. The last frame and None when it never is."""
+        timing = self.timings
+        frame, refresh = self._capture(), None
+        for attempt in range(max(1, timing.refresh_button_attempts)):
+            refresh = self.perception.find_button(frame, 'refresh')
+            if refresh is not None:
+                return frame, refresh
+            if attempt < timing.refresh_button_attempts - 1:
+                self._sleep(timing.refresh_button_retry_interval)
+                frame = self._capture()
+        if self._wait_for_loading_to_clear(frame):
+            frame = self._capture()
+            refresh = self.perception.find_button(frame, 'refresh')
+        return frame, refresh
+
+    def _wait_for_loading_to_clear(self, frame: Frame) -> bool:
+        """EAB v1.8.11 _wait_for_loading_screen_to_clear: a screen gone dark under a server's loading (its buttons
+        darkened with it) is waited for, a look every `loading_poll_interval` and `loading_wait` at the most. True
+        once the screen is light again. Nothing is pressed while it is dark."""
+        if not self.perception.dimmed(frame):
+            return False
+        logger.info('⏳ 게임 서버 로딩 또는 어두운 화면이 감지되어 해제를 대기합니다...')
+        deadline = self.clock.now() + max(0.0, self.timings.loading_wait)
+        while True:
+            left = deadline - self.clock.now()
+            if left <= 0:
+                break
+            self._sleep(min(max(0.2, self.timings.loading_poll_interval), left))
+            frame = self._capture()
+            if not self.perception.dimmed(frame):
+                logger.info('✅ 로딩 화면이 해제되어 상점 갱신을 다시 시도합니다.')
+                return True
+        logger.warning('⚠️ 로딩 대기 시간(%d초)이 지나도 어두운 화면이 유지됩니다.', int(self.timings.loading_wait))
+        return False
+
+    def _say_time_left(self) -> None:
+        """EAB v1.8.11 _update_eta: the time to the count asked for, from the average of the cycles done — said
+        once five are done, then every ETA_LOG_INTERVAL. (EAB leaves out the time it was paused; there is no pause
+        here.) Only said: the host's status has no room for it."""
+        done, wanted = self.status.stats.cycles, self.settings.refresh_count
+        left = max(0, wanted - done)
+        if left == 0 or self._started_at is None:          # (EAB also keeps its figures from three on: no log before five)
+            return
+        average = (self.clock.now() - self._started_at) / done
+        if average <= 0:
+            return
+        seconds = int(round(average * left))
+        now = self.clock.now()
+        first = self._eta_said_at is None and done >= 5
+        again = self._eta_said_at is not None and now - self._eta_said_at >= ETA_LOG_INTERVAL
+        if not (first or again):
+            return
+        self._eta_said_at = now
+        logger.info('⏱️ 예상 남은 시간: 약 %s (예상 완료: %s, 진행 %d/%d회, 남은 하늘석 약 %s개)', _duration(seconds),
+                    time.strftime('%H:%M', time.localtime(self._wall() + seconds)), done, wanted,
+                    f'{left * SKYSTONES_PER_REFRESH:,}')
 
     def _swipe(self, frame: Frame, start, end, delay: float) -> None:
         self._guard()
@@ -3319,7 +3643,7 @@ from maa.pipeline import JRecognitionType, JTemplateMatch
 
 from ..errors import EabError, Reason
 from ..ports import Box, Frame
-from ..settings import (BALANCE_ROI, BUTTON_MARGIN, BUTTON_STRIP, HALF_SHIFTS, HEIGHT, ITEMS, NEAR_MISS,
+from ..settings import (BALANCE_ROI, BUTTON_MARGIN, BUTTON_STRIP, DIMMED_MEAN, HALF_SHIFTS, HEIGHT, ITEMS, NEAR_MISS,
                         RELOCATE_RADIUS, ROW_Y_TOLERANCE, SCROLL_CHANGED_MEAN, SCROLL_CHECK_ROI, SETTLED_MEAN,
                         THRESHOLDS, WIDTH)
 from ..shop.perception import Baseline, Listing, Match
@@ -3659,6 +3983,11 @@ class MaaShopPerception:
     def settled(self, before: Frame, after: Frame) -> bool:
         """두 프레임의 상품 영역이 같은 화면인지 (아직 스크롤 중이 아닌지)."""
         return self._difference(before, after) < SETTLED_MEAN
+
+    def dimmed(self, frame: Frame) -> bool:
+        """EAB v1.8.11 _is_dimmed_or_loading_screen: 화면 전체의 평균 밝기 — 서버 로딩이 화면을 어둡게 덮으면 단추도
+        함께 어두워져 보이지 않는다."""
+        return float(frame.image.mean()) < DIMMED_MEAN
 ```
 
 ### Task 10: 글리프·인식 테스트 (실제 엔진)
@@ -3755,6 +4084,12 @@ class PerceptionTests(unittest.TestCase):
             self.assertEqual((hit.box,hit.score>=0.92),(box,True),name)
             self.assertIsNone(self.perception.find_button(frame_of(background()),name),name)
             self.assertIsNone(self.perception.find_button(frame,name,roi=(0,0,10,10)),name)
+    def test_a_screen_gone_dark_is_known_by_its_mean_brightness(self):
+        """EAB v1.8.11 _is_dimmed_or_loading_screen: under 26.0 on average — a server's loading dims the whole
+        screen, the buttons with it. The shop screen is far above it."""
+        self.assertTrue(self.perception.dimmed(frame_of(np.full((720,1280,3),25,np.uint8))))
+        self.assertFalse(self.perception.dimmed(frame_of(np.full((720,1280,3),26,np.uint8))))
+        self.assertFalse(self.perception.dimmed(frame_of(background())))
     def test_a_button_is_looked_for_where_it_was_last_seen_and_everywhere_when_it_is_not_there(self):
         """A button of this screen does not move: after the first look (EAB's, over the whole frame) it is looked for
         in a small window around where it was, which costs a fraction of the search, and over the whole frame again
@@ -4051,10 +4386,10 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
   "interface_version": 2,
   "name": "EABMobilePrototype",
   "label": "에픽세븐 어시스턴트",
-  "version": "v0.3.10",
+  "version": "v0.3.15",
   "license": "LICENSE",
   "welcome": [
-    "에픽세븐 어시스턴트 v0.3.10 — 게임 실행·비밀상점·펭귄런·차원탐사 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
+    "에픽세븐 어시스턴트 v0.3.15 — 게임 실행·비밀상점·펭귄런·차원탐사 모두 실기기에서 테스트했습니다. 자동화는 계정 제재의 사유가 될 수 있으니 주의하세요.",
     "[사용 방법]",
     "1. 홈 화면에서 Shizuku 권한을 허용합니다. 실행 모드는 백그라운드로 둡니다(백그라운드 모드 해상도는 720P로 고정돼 있습니다).",
     "2. 작업 탭의 스크립트 목록에서 \"게임 실행\"의 실행을 누릅니다. 미리보기에 게임이 뜨고, 타이틀 화면의 Tap 문구를 기다렸다가 눌러 로비까지 들어갑니다. 구성 만들기나 작업 추가는 필요 없습니다.",
@@ -4062,6 +4397,8 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
     "4. 차원탐사는 시작하기 전에 게임의 차원탐사 시작 화면(탐사 시작 버튼이 보이는 화면)을 미리보기에 직접 열어 두세요. 앱은 로비에서 들어가는 길을 누르지 않습니다. 탐사 시작 화면이 아니면 약 90초를 기다린 뒤 아무것도 누르지 않고 실패로 끝납니다. 실행을 누르면 옵션 창이 먼저 열리니, 모집할 영웅을 골라 '여기서부터 실행'을 누르세요. 고른 영웅이 게임의 모집 목록에 있어야 시작합니다(없으면 실패로 끝납니다). 영웅 4명을 영입하고(이미 영입했으면 건너뜀) 목표 완주 횟수만큼 탐사를 반복합니다. 난이도는 게임에 지금 설정된 것입니다.",
     "5. 이벤트(아르티나 키우기)는 기간 한정 미니게임입니다. 게임에서 미니게임 메인 화면을 직접 열어 둔 뒤 작업 탭의 \"이벤트 (아르티나 키우기)\"를 실행하세요. 앱은 들어가는 길을 누르지 않고, 미니게임 안의 장비와 골드만으로 정한 주기마다 일괄 판매하고 피버·업그레이드·도전하기를 합니다. 이 스크립트는 실기기에서 아직 확인하지 못했습니다.",
     "6. 실행할 스크립트의 옵션을 정한 뒤 실행을 누릅니다(차원탐사는 실행을 누르면 옵션 창이 먼저 열립니다). 멈추려면 중지를 누릅니다.",
+    "7. 장비 탭에서 보관함을 가져온 뒤 '일괄 판별 시작'을 누르면 e7gear 사이트와 같은 엔진으로 85레벨 이상 장비를 보관·점수 미달·처분으로 나눕니다. Shizuku(또는 루트) 연결과 백그라운드 실행 모드가 필요하지만 게임은 건드리지 않습니다. 실제 강화와 판매는 게임에서 직접 정하세요.",
+    "8. 장비 탭의 장비 추출 시작(v0.3.14)은 게임 서버의 응답을 읽기만 해 장비 파일을 만듭니다. 동의 창과 VPN 연결 요청을 거치고, 읽은 응답은 EAB의 해석 서버(gear.dpadpa.com)로 보내집니다. 진짜 게임과 진짜 서버로는 아직 확인하지 못했습니다.",
     "비밀상점 자동 구매는 하늘석과 골드를, 펭귄런은 스티그마를, 차원탐사는 상점에서 파편을 실제로 소비합니다. 먼저 옵션에서 구매 대상과 횟수를 정하세요."
   ],
   "controller": [
@@ -4143,13 +4480,19 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
       "name": "Event",
       "label": "이벤트 (아르티나 키우기)",
       "entry": "EventPrepare",
-      "description": "시작하기 전에 미리보기의 게임을 이벤트 미니게임 \"아르티나 키우기\" 메인 화면까지 직접 열어 두세요. 앱은 들어가는 길을 누르지 않습니다. 정한 주기마다 보관함을 열어 일괄 판매하고(가방이 가득 차면 바로), 피버·업그레이드·도전하기를 옵션대로 합니다. 미니게임 안의 장비와 골드만 쓰고 다른 것을 소비하지 않습니다. 미니게임 화면이 아니면 아무것도 누르지 않고 실패로 끝납니다. 이 스크립트는 실기기에서 아직 확인하지 못했습니다(화면 인식은 원본 EAB의 실제 화면으로 검증했습니다).",
+      "description": "시작하기 전에 미리보기의 게임을 이벤트 미니게임 \"아르티나 키우기\" 메인 화면까지 직접 열어 두세요. 앱은 들어가는 길을 누르지 않습니다. 정한 주기마다 보관함을 열어 일괄 판매하고(가방이 가득 차면 바로), 피버·업그레이드·도전하기를 옵션대로 합니다. 미니게임 안의 장비와 골드만 쓰고 다른 것을 소비하지 않습니다. 미니게임 화면이 아니면 아무것도 누르지 않고 실패로 끝납니다. 실행 중에 화면을 알 수 없게 되면(재접속 안내 따위) 아무것도 누르지 않고 3분까지 기다렸다가, 화면이 돌아오면 이어서 합니다. 이 스크립트는 실기기에서 아직 확인하지 못했습니다(화면 인식은 원본 EAB의 실제 화면으로 검증했습니다).",
       "option": [
         "EventNumbers",
         "EventAutoFever",
         "EventAutoUpgrade",
         "EventAutoChallenge"
       ]
+    },
+    {
+      "name": "GearJudge",
+      "label": "장비 일괄 판별",
+      "entry": "GearJudgeSlice",
+      "description": "장비 탭의 보관함(85레벨 이상 장비)을 e7gear 사이트의 판별 엔진으로 보관·점수 미달·처분으로 나눕니다. 장비 탭의 '일괄 판별 시작'에서만 시작합니다. Shizuku(또는 루트) 연결과 백그라운드 실행 모드가 필요하지만 게임은 없어도 됩니다(게임을 건드리지 않습니다). 실제 강화·판매는 게임에서 직접 결정하세요."
     }
   ],
   "preset": [
@@ -4204,6 +4547,17 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
       "task": [
         {
           "name": "Event",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "name": "ScriptGearJudge",
+      "label": "장비 일괄 판별",
+      "description": "장비 탭의 보관함(85레벨 이상 장비)을 e7gear 사이트의 판별 엔진으로 보관·점수 미달·처분으로 나눕니다. 장비 탭의 '일괄 판별 시작'에서만 시작합니다. Shizuku(또는 루트) 연결과 백그라운드 실행 모드가 필요하지만 게임은 없어도 됩니다(게임을 건드리지 않습니다). 실제 강화·판매는 게임에서 직접 결정하세요.",
+      "task": [
+        {
+          "name": "GearJudge",
           "enabled": true
         }
       ]
@@ -4973,7 +5327,7 @@ Expected: `OK` (글리프 7개 + 인식 7개 추가). 기본 `python3`에서는 
 
 <!-- file: resource-project/agent/main.py -->
 ```python
-"""MaaFramework Agent entry: lobby entry, smoke probe, secret-shop, penguin, exploration and event slices. Gameplay input only through the entry and the slices."""
+"""MaaFramework Agent entry: lobby entry, smoke probe, secret-shop, penguin, exploration and event slices, and e7gear's judgment of the gear box. Gameplay input only through the entry and the slices."""
 import logging
 import sys
 from logging.handlers import RotatingFileHandler
@@ -5004,7 +5358,7 @@ def main():
     from maa.agent.agent_server import AgentServer
     from maa.custom_action import CustomAction
     from maa.toolkit import Toolkit
-    from eabmobile.maa.action import EnterLobby, EventSlice, ExplorationSlice, GamePrepare, PenguinSlice, SecretShopSlice, ShopNavigate
+    from eabmobile.maa.action import EnterLobby, EventSlice, ExplorationSlice, GamePrepare, GearJudgeSlice, PenguinSlice, SecretShopSlice, ShopNavigate
     @AgentServer.custom_action('EabPrototypeSmoke')
     class Smoke(CustomAction):
         def run(self, context, argv):
@@ -5019,6 +5373,7 @@ def main():
     AgentServer.register_custom_action('PenguinSlice',PenguinSlice())
     AgentServer.register_custom_action('ExplorationSlice',ExplorationSlice())
     AgentServer.register_custom_action('EventSlice',EventSlice())
+    AgentServer.register_custom_action('GearJudgeSlice',GearJudgeSlice())
     Toolkit.init_option('./')
     configure_logging()
     if AgentServer.start_up(sys.argv[-1]) is False: raise SystemExit('AgentServer failed')
@@ -5103,7 +5458,7 @@ class SchemaTests(unittest.TestCase):
         validate(json.loads((R/'interface.json').read_text(encoding='utf-8')),'interface.schema.json')
     def test_pipeline_files_follow_the_pipeline_schema(self):
         files=sorted((R/'resource'/'pipeline').glob('*.json'))
-        self.assertEqual([path.name for path in files],['event.json','exploration.json','penguin.json','probe.json','shop.json'])
+        self.assertEqual([path.name for path in files],['event.json','exploration.json','gearjudge.json','penguin.json','probe.json','shop.json'])
         for path in files:
             validate(json.loads(path.read_text(encoding='utf-8')),'pipeline.schema.json')
 
@@ -5369,11 +5724,13 @@ def _installed_packages() -> str:
 <!-- file: resource-project/agent/eabmobile/maa/action.py -->
 ```python
 """CustomAction entry: each call runs one bounded slice of a script's session: the secret shop, the penguin nest, the
-exploration (recruitment and nodes as one session) and the minigame event. The two that read their way into the game
+exploration (recruitment and nodes as one session), the minigame event and e7gear's judgment of the gear box. The two
+that read their way into the game
 and the shop (maa/entry.py) are exported here as well: this is where the agent registers its actions from."""
 import json
 import logging
 import os
+import time
 from pathlib import Path
 
 from maa.custom_action import CustomAction
@@ -5385,6 +5742,7 @@ from ..machine import RunState
 from ..report import failure
 from ..penguin.runner import PenguinRunner
 from ..penguin.settings import PenguinSettings
+from ..e7gear.runner import JudgeRunner, default_engine, read_request
 from ..event.settings import EventSettings
 from ..event.runner import EventRunner
 from ..exploration.settings import ExplorationSettings
@@ -5402,6 +5760,12 @@ from .node_perception import NodePerception
 from .recruitment_perception import RecruitmentPerception
 
 logger = logging.getLogger('eabmobile')
+
+# The host calls again the moment a slice returns (a slice's node leads into itself). A session not called for this
+# long was left by a task that ended between two slices — a stop landing in the moment after one returned — and the
+# next task is another one: it begins a new session of its own (the judgment: of the request on disk) rather than
+# going on with what it never asked for.
+IDLE_SECONDS = 60.0
 
 # A switch or checkbox case writes to a node of its own (`attach` is free-form): patches for one node replace a top-level key whole.
 OPTION_NODES = {
@@ -5519,7 +5883,9 @@ class GamePrepare(CustomAction):
 class ScriptSlice(CustomAction):
     """True: call again. COMPLETED/CANCELLED: stop the task cleanly. FAILED: return False, the task fails.
 
-    A script is one such action and keeps its session across the host's calls. Every call arrives with a new
+    A script is one such action and keeps its session across the host's calls — for as long as the task that runs it
+    goes on: the host calls again the moment a slice returns, and a session not called for [IDLE_SECONDS] was left by
+    a task that ended between two slices, so the next task begins a session of its own. Every call arrives with a new
     context, so the device and the recognizer the runner holds are re-bound on each one.
     """
 
@@ -5532,6 +5898,7 @@ class ScriptSlice(CustomAction):
         self._perception = None
         self._data_dir = Path(data_dir) if data_dir else None
         self._log_path = Path(log_path) if log_path else None
+        self._called_at = None   # when the last call left the session going
 
     def run(self, context, argv):
         try:
@@ -5540,8 +5907,13 @@ class ScriptSlice(CustomAction):
             failure(f'{self.script} 조각 실행 실패', exc)
             return False
 
+    def _left_behind(self) -> bool:
+        """Whether the session going on was not called for [IDLE_SECONDS]: the task that ran it ended between two
+        slices, and whoever calls now is another task."""
+        return self._called_at is not None and time.monotonic() - self._called_at > IDLE_SECONDS
+
     def _slice(self, context, argv):
-        if self._runner is not None and self._runner.terminal:
+        if self._runner is not None and (self._runner.terminal or self._left_behind()):
             self._runner = None  # the task was started again: begin a new session
         if self._runner is None:
             self._start(context, argv)
@@ -5550,7 +5922,9 @@ class ScriptSlice(CustomAction):
         self._perception.bind(
             lambda param, image: context.run_recognition_direct(JRecognitionType.TemplateMatch, param, image),
             lambda kind, param, image: context.run_recognition_direct(kind, param, image))
-        if self._runner.advance():
+        going = self._runner.advance()
+        self._called_at = time.monotonic() if going else None
+        if going:
             return True
         result = self._runner.status
         line = f'[EAB] {result.summary()}'
@@ -5570,13 +5944,17 @@ class ScriptSlice(CustomAction):
 
     def _log(self, line: str) -> None:
         """결과 한 줄을 debug/eabmobile.log 에 남긴다 (호스트 로그 내보내기에 포함)."""
-        path = self._log_path or Path('debug') / 'eabmobile.log'
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open('a', encoding='utf-8') as handle:
-                handle.write(f'{line}\n')
-        except OSError:
-            logger.warning('결과 로그를 쓰지 못했습니다: %s', path)
+        append_line(self._log_path or Path('debug') / 'eabmobile.log', line)
+
+
+def append_line(path: Path, line: str) -> None:
+    """결과 한 줄을 그 파일의 끝에 덧붙인다. 쓰지 못하면 경고만 남긴다(결과를 기록하는 일이 실행을 막지는 않는다)."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open('a', encoding='utf-8') as handle:
+            handle.write(f'{line}\n')
+    except OSError:
+        logger.warning('결과 로그를 쓰지 못했습니다: %s', path)
 
 
 class SecretShopSlice(ScriptSlice):
@@ -5639,6 +6017,58 @@ class PenguinSlice(ScriptSlice):
         self._device = MaaDevice(context.tasker.controller, lambda: context.tasker.stopping)
         self._perception = MaaPenguinPerception()
         self._runner = PenguinRunner(settings, self._device, self._perception, self._journal(), RealClock())
+
+
+class GearJudgeSlice(CustomAction):
+    """e7gear 의 "보유 장비 일괄 판별" 한 조각(e7gear/runner.py): 조각마다 최대 200초씩 판별하고 진행을 파일에 적은 뒤
+    돌아온다. True: 또 부른다. 끝나면(COMPLETED·CANCELLED) StopTask 로 작업을 끝낸다. FAILED: False, 작업은 실패한다.
+    장비 탭이 요청을 PI 루트의 e7gear/request.json 에 두고, 진행과 결과를 같은 폴더의 progress.json·results.jsonl 에
+    남긴다. 화면도 입력도 없다: 게임을 건드리지 않는다."""
+
+    def __init__(self, data_dir=None, log_path=None, engine=None, clock=None):
+        super().__init__()
+        self._runner = None
+        self._data_dir = Path(data_dir) if data_dir else None
+        self._log_path = Path(log_path) if log_path else None
+        self._engine, self._clock = engine, clock
+        self._called_at = None   # when the last call left the judgment going
+
+    def run(self, context, argv):
+        try:
+            return self._slice(context)
+        except Exception as exc:  # noqa: BLE001 - an exception escaping run() leaves the task running as if it succeeded
+            failure('장비 판별 조각 실행 실패', exc)
+            return False
+
+    def _left_behind(self) -> bool:
+        """Whether the judgment going on was not called for [IDLE_SECONDS]: the task that ran it ended between two
+        slices, and whoever calls now is another task."""
+        return self._called_at is not None and (self._clock or time.monotonic)() - self._called_at > IDLE_SECONDS
+
+    def _slice(self, context):
+        if self._runner is not None and (self._runner.terminal or self._left_behind()):
+            self._runner = None  # the task was started again: begin a new judgment
+        if self._runner is None:
+            self._start()
+        self._runner.stopping = lambda: context.tasker.stopping
+        going = self._runner.advance()
+        self._called_at = (self._clock or time.monotonic)() if going else None
+        if going:
+            return True
+        result = self._runner.status
+        line = f'[EAB] {result.summary()}'
+        logger.info(line)
+        append_line(self._log_path or Path('debug') / 'eabmobile.log', line)
+        if result.state is RunState.FAILED:
+            return False
+        context.run_action_direct(JActionType.StopTask, JDoNothing())
+        return True
+
+    def _start(self) -> None:
+        data_dir = self._data_dir or Path(os.environ.get('PI_USER_DATA_DIR') or Path.cwd())
+        folder = data_dir / 'e7gear'
+        request = read_request((folder / 'request.json').read_text(encoding='utf-8'))
+        self._runner = JudgeRunner(request, folder, engine=self._engine or default_engine(), clock=self._clock or time.monotonic)
 ```
 
 - [x] **Step 4: 실행**
@@ -5794,7 +6224,23 @@ class Resources(unittest.TestCase):
         names=sorted({node['custom_action'] for node in pipeline_nodes().values() if node.get('action')=='Custom'})
         source=(R/'agent'/'main.py').read_text(encoding='utf-8')
         for name in names: self.assertIn(f"'{name}'",source)
-        self.assertEqual(names,['EabPrototypeSmoke','EnterLobby','EventSlice','ExplorationSlice','GamePrepare','PenguinSlice','SecretShopSlice','ShopNavigate'])
+        self.assertEqual(names,['EabPrototypeSmoke','EnterLobby','EventSlice','ExplorationSlice','GamePrepare','GearJudgeSlice','PenguinSlice','SecretShopSlice','ShopNavigate'])
+    def test_the_gear_judgment_is_one_task_that_loops_into_itself_and_touches_nothing(self):
+        """v0.3.12: e7gear's batch judgment of the gear box, a PI task like the probe (a custom action the host calls
+        again until it stops the task itself). No screen is read and nothing is pressed: the one node hits directly,
+        waits for nothing, and the task names no app. The gear tab starts it; it has no option."""
+        nodes=pipeline_nodes(); pi=load(R/'interface.json')
+        node=nodes['GearJudgeSlice']
+        self.assertEqual((node['recognition'],node['action'],node['custom_action'],node['next'],node['timeout']),('DirectHit','Custom','GearJudgeSlice',['GearJudgeSlice'],-1))
+        self.assertEqual((node['pre_delay'],node['post_delay'],node['rate_limit']),(0,0,0))
+        self.assertFalse([key for key in node if key in ('package','target_offset','custom_action_param')])
+        task={task['name']:task for task in pi['task']}['GearJudge']
+        self.assertEqual((task['entry'],task['label']),('GearJudgeSlice','장비 일괄 판별'))
+        self.assertNotIn('option',task)
+        self.assertIn('게임을 건드리지 않습니다',task['description'])
+        preset={preset['name']:preset for preset in pi['preset']}['ScriptGearJudge']
+        self.assertEqual(([t['name'] for t in preset['task']],preset['label']),(['GearJudge'],'장비 일괄 판별'))
+        self.assertEqual(load(R/'resource'/'pipeline'/'gearjudge.json'),{'GearJudgeSlice':node})   # the file holds that node and nothing else
     def test_tasks_read_as_steps_in_korean(self):
         pi=load(R/'interface.json'); by_name={task['name']:task for task in pi['task']}
         self.assertEqual(by_name['LaunchProbe']['entry'],'GameLaunchPrepare'); self.assertEqual(by_name['SecretShop']['entry'],'SecretShopPrepare')
@@ -5825,7 +6271,7 @@ class Resources(unittest.TestCase):
     def test_one_preset_per_script(self):
         pi=load(R/'interface.json'); tasks={task['name']:task for task in pi['task']}
         presets={preset['name']:preset for preset in pi['preset']}
-        self.assertEqual(sorted(presets),['ScriptEvent','ScriptExploration','ScriptGameLaunch','ScriptPenguin','ScriptSecretShop'])
+        self.assertEqual(sorted(presets),['ScriptEvent','ScriptExploration','ScriptGameLaunch','ScriptGearJudge','ScriptPenguin','ScriptSecretShop'])
         self.assertEqual(([t['name'] for t in presets['ScriptEvent']['task']],presets['ScriptEvent']['label']),(['Event'],'이벤트 (아르티나 키우기)'))
         self.assertEqual(([t['name'] for t in presets['ScriptExploration']['task']],presets['ScriptExploration']['label']),(['Exploration'],'차원탐사'))
         self.assertEqual([t['name'] for t in presets['ScriptGameLaunch']['task']],['LaunchProbe'])
@@ -5947,7 +6393,10 @@ class Resources(unittest.TestCase):
         by design); no script is left as "준비 중"."""
         pi=load(R/'interface.json'); launcher=(ROOT/'host-overlay/app/src/main/java/com/aliothmoon/maafw/ui/tasks/EabScriptLauncher.kt').read_text(encoding='utf-8')
         with_options=set(re.findall(r'SCRIPTS_WITH_OPTIONS\s*=\s*setOf\(([^)]*)\)',launcher)[0].replace(' ','').strip().split(','))
-        self.assertEqual({name.strip('"') for name in with_options},{preset['name'] for preset in pi['preset']}-{'ScriptGameLaunch'})
+        # v0.3.12: the gear judgment (started from the gear tab, no settings of its own) gets neither a row nor an options button
+        self.assertEqual({name.strip('"') for name in with_options},{preset['name'] for preset in pi['preset']}-{'ScriptGameLaunch','ScriptGearJudge'})
+        hidden=set(re.findall(r'HIDDEN\s*=\s*setOf\(([^)]*)\)',launcher)[0].replace(' ','').strip().split(','))
+        self.assertEqual({name.strip('"') for name in hidden},{'ScriptGearJudge'})
         self.assertNotIn('준비 중',launcher)
         self.assertNotIn('차원탐사 준비',launcher)
     def test_profile_paths(self):
@@ -6194,6 +6643,9 @@ import com.aliothmoon.maafw.theme.MaaDesignTokens
  * [onOptions] 로 호스트의 옵션 편집 창을 요청한다. 순서는 "옵션을 정하고 실행"이다.
  */
 private val SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration", "ScriptEvent")
+/** v0.3.12: a preset that is no script of this list. The gear judgment has a preset because a configuration is made
+ *  from one, but it is started from the gear tab alone (it judges what is in the box there), so it gets no row. */
+private val HIDDEN = setOf("ScriptGearJudge")
 /** v0.2.21 (user): these scripts start from their options — 실행 makes or picks the configuration and opens the
  *  options sheet, whose "여기서부터 실행" starts the run — so the heroes are chosen before anything is pressed in
  *  the game. The row of such a script has no 옵션 button of its own. */
@@ -6227,7 +6679,7 @@ fun EabScriptLauncher(
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
         )
-        state.templates.forEach { item ->
+        state.templates.filter { it.template.name !in HIDDEN }.forEach { item ->
             val template = item.template
             val configuration = state.configurationList.firstOrNull { it.name == template.label }
             val mine = configuration != null && configuration.id == runningId
@@ -18762,8 +19214,10 @@ switch no longer sends the game back to its title screen. The seventh (v0.3.4) l
 the virtual display's keyboard policy, so that the phone's keyboard can type into the game (rewritten in v0.3.5: the
 keyboard comes up only for the window on the top-focused display, so the display is made able to hold the top focus,
 put back on top before every tap and handed the keyboard when the full-screen preview opens). The eighth (v0.3.10)
-adds the "장비" tab (the gear optimizer's page, its Koin view model) between Tasks and Settings. Pure text checks, and
-when the host checkout is present the patches are applied to a copy of it in order, as the build does."""
+adds the "장비" tab (the gear optimizer's page, its Koin view model) between Tasks and Settings. The ninth (v0.3.14)
+declares in the manifest the VPN service through which EAB's gear extraction reads what the game's server answers,
+and gives the tab the extraction's door by Koin. Pure text checks, and when the host checkout is present the patches
+are applied to a copy of it in order, as the build does."""
 import os, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
@@ -18776,6 +19230,7 @@ FOURTH = PATCHES / '0004-eab-ui-no-reinstall.patch'
 SIXTH = PATCHES / '0006-eab-vd-resize-in-place.patch'
 SEVENTH = PATCHES / '0007-eab-vd-ime-policy.patch'
 EIGHTH = PATCHES / '0008-eab-gear-optimizer.patch'
+NINTH = PATCHES / '0009-eab-gear-extract.patch'
 LAUNCHER = ROOT / 'host-overlay' / 'app' / 'src' / 'main' / 'java' / 'com' / 'aliothmoon' / 'maafw' / 'ui' / 'tasks' / 'EabScriptLauncher.kt'
 HOST = Path(os.environ.get('EAB_HOST_CHECKOUT', Path.home() / '.cache' / 'eab-mobile' / 'MaaFwApp'))
 A = 'app/src/main/java/com/aliothmoon/maafw/'
@@ -18807,7 +19262,8 @@ class SimplificationPatch(unittest.TestCase):
         self.assertEqual([path.name for path in sorted(PATCHES.glob('*.patch'))],
                          ['0001-eab-ui.patch', '0002-eab-ui-simplify.patch', '0003-eab-ui-simplify-more.patch',
                           '0004-eab-ui-no-reinstall.patch', '0006-eab-vd-resize-in-place.patch',
-                          '0007-eab-vd-ime-policy.patch', '0008-eab-gear-optimizer.patch'])
+                          '0007-eab-vd-ime-policy.patch', '0008-eab-gear-optimizer.patch',
+                          '0009-eab-gear-extract.patch'])
 
     def test_no_schedule_tab(self):
         added, removed = hunk(SECOND, A + 'ui/AppRoot.kt')
@@ -19124,8 +19580,9 @@ class KeyboardFocusPatch(unittest.TestCase):
 class GearOptimizerTabPatch(unittest.TestCase):
     """The user (2026-12-13, v0.3.10): "장비 옵티마이저 기능을 그냥 넣으려고해". The eighth patch gives the optimizer a
     tab of its own, "장비", between 작업 and 설정; the page itself, its engine and its tests are overlay files, so the
-    patch only names them: the tab in the host's list of tabs and its page in the pager, and two Koin definitions
-    (the app's files the box is kept in, the view model). The page never touches the game."""
+    patch only names them: the tab in the host's list of tabs and its page in the pager, and the Koin definitions
+    (the app's files the box is kept in, the view model, and — v0.3.12 — the door of e7gear's judgment). The page
+    never touches the game."""
 
     def test_the_tab_is_added_between_tasks_and_settings_and_nothing_is_taken_out(self):
         added, removed = hunk(EIGHTH, A + 'ui/AppRoot.kt')
@@ -19149,7 +19606,13 @@ class GearOptimizerTabPatch(unittest.TestCase):
         self.assertTrue(any('single<GearFiles> { AndroidGearFiles(context = androidContext()) }' in line for line in added), added)
         self.assertFalse(any('single { AndroidGearFiles(' in line for line in added), added)
         self.assertTrue(any('import com.aliothmoon.maafw.gearopt.GearFiles' in line for line in added), added)
-        self.assertTrue(any('viewModel { GearOptimizerViewModel(files = get()) }' in line for line in added), added)
+        self.assertTrue(any('viewModel { GearOptimizerViewModel(files = get(), judge = get<GearJudgeDoors>()::open) }' in line for line in added), added)
+        # v0.3.12: the judgment's door — the agent's folder and the run session — is made the first time the tab asks
+        # for it, not as the tab opens: the run session is not made for the opening of the 장비 tab, and a test of the
+        # tab makes the view model through this module without any of the session's (GearKoinWiringTest)
+        self.assertTrue(any('single { GearJudgeDoors(koin = getKoin(), context = androidContext(), files = get()) }' in line for line in added), added)
+        self.assertTrue(any('import com.aliothmoon.maafw.gearopt.GearJudgeDoors' in line for line in added), added)
+        self.assertFalse(any('viewModel { GearOptimizerViewModel(files = get()) }' in line for line in added), added)   # the view model is defined once
 
     def test_the_patch_names_the_helper_of_the_tab_that_was_taken_off_nowhere(self):
         text = EIGHTH.read_text(encoding='utf-8')
@@ -19160,7 +19623,9 @@ class GearOptimizerTabPatch(unittest.TestCase):
         overlay = ROOT / 'host-overlay' / 'app' / 'src'
         package = Path('com') / 'aliothmoon' / 'maafw' / 'gearopt'
         main = overlay / 'main' / 'java' / package
-        for name in ('GearOptimizerScreen.kt', 'GearOptimizerViewModel.kt', 'Optimizer.kt', 'StatCalculator.kt', 'FribbelsFormat.kt'):
+        for name in ('GearOptimizerScreen.kt', 'GearOptimizerViewModel.kt', 'Optimizer.kt', 'StatCalculator.kt', 'FribbelsFormat.kt',
+                     # v0.3.12: the judgment of e7gear's engine — the request and the results, the list, the door and its making
+                     'GearJudge.kt', 'GearJudgeList.kt', 'GearJudgeDoor.kt', 'GearJudgeHost.kt', 'GearJudgeScreen.kt'):
             self.assertTrue((main / name).is_file(), name)
         self.assertGreaterEqual(len(list((overlay / 'test' / 'java' / package).glob('*Test.kt'))), 4)
         strings = (overlay / 'main' / 'res' / 'values' / 'eab_gear_strings.xml').read_text(encoding='utf-8')
@@ -19172,6 +19637,86 @@ class GearOptimizerTabPatch(unittest.TestCase):
         for path in ('"$HOST/app/src/main/res/values/eab_gear_strings.xml"', '"$HOST/app/src/main/java/com/aliothmoon/maafw/gearopt"',
                      '"$HOST/app/src/test/java/com/aliothmoon/maafw/gearopt"'):
             self.assertIn(path, restore, path)
+
+
+@unittest.skipUnless((HOST / '.git').is_dir(), 'the pinned MaaFwApp checkout is not on this machine')
+class GearExtractPatch(unittest.TestCase):
+    """The user (2026-12-30, v0.3.14): EAB's gear extraction ported whole, and of its two ways "아냐 패킷방식을 원해" — the
+    packets'. The ninth patch declares the service that holds the connection (only the game goes through it; the system
+    alone may bind it; up only while a capture lasts) and gives the tab the extraction's door by Koin. The capture, the
+    relay, the course and their tests are overlay files, so the patch only names them."""
+
+    def test_the_capture_s_service_is_declared_for_the_system_alone_to_bind(self):
+        added, removed = hunk(NINTH, 'app/src/main/AndroidManifest.xml')
+        self.assertEqual(removed, [])
+        joined = '\n'.join(added)
+        self.assertIn('android:name=".gearopt.extract.GearCaptureService"', joined)
+        self.assertIn('android:permission="android.permission.BIND_VPN_SERVICE"', joined)          # only the system binds a VPN service
+        self.assertIn('<action android:name="android.net.VpnService" />', joined)
+        self.assertIn('android:exported="false"', joined)
+        # a foreground service of the 34+ kind needs its type in the manifest and a word of what it is for
+        self.assertIn('android:foregroundServiceType="specialUse"', joined)
+        self.assertIn('android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"', joined)
+        # no permission is asked of the user beyond what the host has: the connection's leave is the system's dialog
+        self.assertFalse(any(line.strip().startswith('<uses-permission') for line in added), added)
+
+    def test_plain_http_is_allowed_to_the_loopback_alone(self):
+        """The platform blocks plain HTTP for an app of this target; EAB's server is HTTPS anyway, and the loopback is
+        where a debug build's test plays it (the rule GearApi keeps on its side of the wire). Nothing else opens."""
+        added, _ = hunk(NINTH, 'app/src/main/AndroidManifest.xml')
+        self.assertTrue(any('android:networkSecurityConfig="@xml/eab_gear_network_security"' in line for line in added), added)
+        self.assertFalse(any('usesCleartextTraffic' in line for line in added), added)
+        config = (ROOT / 'host-overlay' / 'app' / 'src' / 'main' / 'res' / 'xml' / 'eab_gear_network_security.xml').read_text(encoding='utf-8')
+        body = re.sub(r'<!--.*?-->', '', config, flags=re.S)
+        self.assertEqual(re.findall(r'<domain [^>]*>([^<]+)</domain>', body), ['127.0.0.1', 'localhost'])
+        self.assertNotIn('base-config', body)
+        self.assertEqual(body.count('cleartextTrafficPermitted="true"'), 1)
+        script = (ROOT / 'scripts' / 'build_android.sh').read_text(encoding='utf-8')
+        restore = script[script.index('restore_host() {'):script.index('trap restore_host EXIT')]
+        self.assertIn('"$HOST/app/src/main/res/xml/eab_gear_network_security.xml"', restore)
+
+    def test_the_tab_is_given_the_extraction_s_door_by_koin(self):
+        added, removed = hunk(NINTH, A + 'di/ViewModelModule.kt')
+        self.assertEqual(removed, ['    viewModel { GearOptimizerViewModel(files = get(), judge = get<GearJudgeDoors>()::open) }'])
+        self.assertTrue(any('single<GearExtractDoors> { AndroidExtractDoors(context = androidContext(), filesDir = androidContext().filesDir) }' in line for line in added), added)
+        self.assertFalse(any('single { AndroidExtractDoors(' in line for line in added), added)          # keyed by the interface, as above
+        self.assertTrue(any('import com.aliothmoon.maafw.gearopt.GearExtractDoors' in line for line in added), added)
+        self.assertTrue(any('import com.aliothmoon.maafw.gearopt.extract.AndroidExtractDoors' in line for line in added), added)
+        views = [line for line in added if 'viewModel { GearOptimizerViewModel(' in line]
+        self.assertEqual(views, ['    viewModel { GearOptimizerViewModel(files = get(), judge = get<GearJudgeDoors>()::open, extract = get()) }'])
+        # the definition comes before its use
+        text = NINTH.read_text(encoding='utf-8')
+        self.assertLess(text.index('single<GearExtractDoors>'), text.index('extract = get()) }'))
+
+    def test_the_overlay_has_the_capture_the_course_and_their_tests(self):
+        package = Path('com') / 'aliothmoon' / 'maafw' / 'gearopt'
+        extract = ROOT / 'host-overlay' / 'app' / 'src' / 'main' / 'java' / package / 'extract'
+        for name in ('GearCaptureService.kt', 'GearAndroid.kt', 'GearExtract.kt', 'TunRelay.kt', 'TcpConnection.kt', 'ResponseRecorder.kt',
+                     'Ip4.kt', 'Upstream.kt', 'GearDevice.kt', 'GearApi.kt', 'GearSigning.kt', 'GearProofOfWork.kt', 'GearBlocks.kt',
+                     'GearCatalog.kt', 'GearExportFormat.kt'):
+            self.assertTrue((extract / name).is_file(), name)
+        tests = ROOT / 'host-overlay' / 'app' / 'src' / 'test' / 'java' / package / 'extract'
+        for name in ('GearExtractTest.kt', 'TunRelayTest.kt', 'TcpConnectionTest.kt', 'ResponseRecorderTest.kt', 'GearGameRestartTest.kt',
+                     'GearApiTest.kt', 'GearSigningTest.kt', 'GearProofOfWorkTest.kt', 'GearBlocksTest.kt', 'GearCatalogTest.kt',
+                     'GearExportFormatTest.kt', 'Ip4Test.kt', 'FakeGearServer.kt'):
+            self.assertTrue((tests / name).is_file(), name)
+        self.assertTrue((ROOT / 'host-overlay' / 'app' / 'src' / 'test' / 'java' / package / 'GearExtractViewModelTest.kt').is_file())
+
+    def test_nothing_of_the_extraction_speaks_to_the_real_server_in_a_test(self):
+        """The decode server's operator has not been asked yet: every test plays the server, and the only place its
+        address is written is the door's default."""
+        package = Path('com') / 'aliothmoon' / 'maafw' / 'gearopt'
+        tests = ROOT / 'host-overlay' / 'app' / 'src' / 'test' / 'java' / package / 'extract'
+        # a GearApi is made in a test only over the fake server's address: never with the real one spelled out, nor
+        # with no address (which is the real one by default)
+        lines = [line.strip() for path in tests.glob('*.kt') for line in path.read_text(encoding='utf-8').splitlines()]
+        made = [line for line in lines if re.search(r'\bGearApi\(', line)]
+        self.assertTrue(made)
+        for line in made:
+            self.assertNotIn('dpadpa', line, line[:90])
+            self.assertNotRegex(line, r'GearApi\(\s*\)', line[:90])
+        for path in (ROOT / 'host-overlay' / 'app' / 'src' / 'test' / 'java' / package).glob('*.kt'):
+            self.assertNotIn('gear.dpadpa.com', path.read_text(encoding='utf-8'), path.name)
 
 
 class PatchesApplyInOrder(unittest.TestCase):
@@ -19964,6 +20509,12 @@ class Readme(unittest.TestCase):
         self.assertTrue(any(line.startswith('- ') and '**이벤트**' in line and '실패로 끝나' in line for line in self.lines()))
         self.assertIn('이벤트(아르티나 키우기)만 아직 실기기에서 확인하지 못했습니다', README)
 
+    def test_the_event_says_that_a_screen_it_cannot_name_is_waited_for_once_the_minigame_was_seen(self):
+        """v0.3.11 (user: "절대 멈추지 않게 작업하고"). EAB ends the run at the sixth look at a screen it cannot name; here,
+        once the minigame has been seen, nothing is pressed and the run waits up to three minutes for it to come back."""
+        self.assertTrue(any(line.startswith('- ') and '**이벤트**' in line and '3분까지 기다렸다' in line and '아무것도 누르지 않고' in line
+                            for line in self.lines()))
+
     def test_the_tabs_are_home_tasks_gear_and_settings_and_the_gear_tab_is_described(self):
         """v0.3.10 (user: "에픽코치 탭을 일단 없애고 … 장비 옵티마이저 기능을 그냥 넣으려고해"). The EpicCoach tab is
         out, the gear optimizer's is in: how a box comes in, what comes out, and that Fribbels gave the file format
@@ -19977,6 +20528,45 @@ class Readme(unittest.TestCase):
         for word in ('Fribbels', 'gear.txt', '직접 입력', '딜러·브루저·탱커·서포터·속도', '10·25·50개', '필수 4세트', '다른 영웅이 착용 중인 장비', '패킷도 읽지 않습니다', '라이선스가 없어'):
             self.assertIn(word, gear[0], word)
         self.assertTrue(any(line.startswith('- ') and '**장비 탭**' in line and '**최적화**' in line for line in self.lines()))
+
+    def test_the_gear_tab_says_its_file_goes_into_the_e7gear_sites_batch_judgment_and_that_it_only_judges(self):
+        """v0.3.11 (user: "… 이게 자동으로 장비 처분하는 깃허브거든? 이 코드도 추가하자"). Its site's "옵티마이저 파일로 일괄
+        판별" takes what 내보내기 writes, and the README says so, that the site judges and does not sell in the game, and
+        that a gear typed in takes the main option its slot gives."""
+        gear = [line for line in self.lines() if line.startswith('**장비 탭 (v0.3.10).**')][0]
+        for word in ('e7gear', '옵티마이저 파일로 일괄 판별', '게임에서 파는 것은 아니다', '주 옵션만 고를 수 있습니다'):
+            self.assertIn(word, gear, word)
+
+    def test_the_gear_tab_says_the_box_is_judged_in_the_app_by_e7gears_engine_with_its_makers_permission(self):
+        """v0.3.12 (user: "이 코드도 추가하자"; of the permission, when asked: "만든이가 포팅해달라고 부탁해서 하고있는건데"). The
+        engine is in the app by its maker's permission, changed in no letter. The README says what is judged and how it is
+        split, that a lock or a wearer keeps a gear out of disposal, what was compared with the site, that the game is
+        neither looked at nor touched, that the day's answer is given back and a stopped judgment goes on, and where the
+        permission and the missing license file are written. What was said until v0.3.11 — that none of it is here — is gone."""
+        judged = [line for line in self.lines() if line.startswith('**일괄 판별 (v0.3.12).**')]
+        self.assertEqual(1, len(judged))
+        for word in ('보유 장비 일괄 판별', '85레벨 이상', '20,000개', '일괄 판별 시작', '보관할 장비·점수 미달 장비·처분할 장비',
+                     '잠금했거나 착용 중인 장비는 처분 목록에 들지 않습니다', '455·24·121', '이어서 판별', '게임 화면을 보지도 건드리지도 않습니다',
+                     '만든이의 허락', '한 글자도 바꾸지 않고', '라이선스 파일이 없어', '`docs/UPSTREAM.md`', '`NOTICE.md`', '가져오지 않았습니다'):
+            self.assertIn(word, judged[0], word)
+        self.assertNotIn('e7gear에도 라이선스가 없어 코드와 자료는 가져오지 않았습니다', README)
+        self.assertIn('현재 버전 v0.3.15.', README)
+        # v0.3.13: what is said when the tab opens on a judgment that ended while it was closed, and of a results file torn inside a letter
+        for word in ('다시 열면 멈춘 곳과 그 이유를 말해 줍니다(v0.3.13)', '글자 가운데 끊긴 채 남아도', '이어서 판별합니다'):
+            self.assertIn(word, judged[0], word)
+        self.assertTrue(any(line.startswith('- ') and '**장비 탭**' in line and '**일괄 판별 시작**' in line for line in self.lines()))
+
+    def test_the_extraction_says_what_it_reads_sends_and_needs_and_that_the_real_server_is_untested(self):
+        """v0.3.14: EAB's gear extraction, on the owner's word ("아냐 패킷방식을 원해"). Reading alone, the consent, the
+        connection only the game goes through, EAB's server and that its maker has not been asked yet."""
+        extracted = [line for line in self.lines() if line.startswith('**장비 추출 (v0.3.14).**')]
+        self.assertEqual(1, len(extracted))
+        for word in ('장비 추출 시작', '읽기만', '바꾸지 않고 조작하지도 않습니다', '동의 창', 'VPN 연결 요청', '게임 앱만 지나갑니다', '2분까지 기다리', '5분을 기록',
+                     '끝내기', 'https://gear.dpadpa.com', '보관함에 합치기', '기기 초기화', 'GPL-3.0', '만든이의 허락은 아직 없습니다', '가짜 서버로만',
+                     '진짜 게임·진짜 서버로는 아직 확인하지 못했습니다'):
+            self.assertIn(word, extracted[0], word)
+        upstream = (ROOT / 'docs' / 'UPSTREAM.md').read_text(encoding='utf-8')
+        self.assertIn('EAB v1.9.2', upstream)  # the tables are taken from that revision, as data
 
 
 class License(unittest.TestCase):
@@ -19996,6 +20586,13 @@ class License(unittest.TestCase):
         self.assertNotIn('GNU GENERAL PUBLIC LICENSE\n', root)   # not the plain GPL any more
         eab = (ROOT / 'resource-project' / 'LICENSE').read_text(encoding='utf-8')
         self.assertTrue(eab.lstrip().startswith('GNU GENERAL PUBLIC LICENSE'), eab[:60])
+
+    def test_the_e7gear_engine_is_said_to_be_its_makers_and_to_be_in_by_permission(self):
+        """v0.3.12: the engine has no license file of its own, so the README says whose it is, that this project's license
+        does not reach it, that it is in by its maker's permission, and where that is written down."""
+        section = README[README.index('## 라이선스'):]
+        for word in ('e7gear 판별 엔진', '저작권이 만든이 Jaeones에게 있다', '라이선스 파일이 없고', '적용되지 않는다', '만든이의 허락으로 넣었고', '`NOTICE.md`'):
+            self.assertIn(word, section, word)
 
 
 if __name__ == '__main__':
