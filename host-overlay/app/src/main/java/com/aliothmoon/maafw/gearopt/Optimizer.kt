@@ -60,6 +60,8 @@ data class Result(
 object Optimizer {
     const val DEFAULT_TIME_BUDGET_NANOS = 20_000_000_000L
 
+    private fun weightsAreFinite(weights: Weights): Boolean = StatType.entries.all { weights[it].isFinite() }
+
     fun search(
         request: Request,
         cancelled: () -> Boolean = { false },
@@ -67,6 +69,9 @@ object Optimizer {
     ): Result {
         // a flat is a percent of the hero's own stat: with a base of zero the units are not numbers
         require(StatCalculator.canScore(request.hero)) { "영웅의 기본 공격력·생명력·방어력은 0보다 커야 합니다." }
+        // and a value that is not a finite number makes every comparison with it false: nothing would be found but noise
+        require(StatCalculator.isFinite(request.hero)) { "영웅의 능력치에 숫자가 아닌 값이 있어 순위를 매길 수 없습니다. 목록에서 지우고 다시 추가해 주세요." }
+        require(weightsAreFinite(request.weights)) { "가중치에 숫자가 아닌 값이 있어 순위를 매길 수 없습니다. 목표를 다시 골라 주세요." }
         val started = System.nanoTime()
         return Search(request, started + request.timeBudgetNanos, cancelled, started).run(onProgress)
     }
@@ -164,7 +169,12 @@ object Optimizer {
         private fun collect() {
             val kept = Array(Slot.entries.size) { ArrayList<Gear>() }
             for (gear in request.gears) {
-                if (constraints.isUsable(gear, hero.id)) kept[gear.slot.ordinal].add(gear)
+                if (constraints.isUsable(gear, hero.id)) {
+                    require(StatCalculator.isFinite(gear)) {
+                        "장비 '${gear.id}'의 능력치에 숫자가 아닌 값이 있어 순위를 매길 수 없습니다. 목록에서 지우고 다시 추가해 주세요."
+                    }
+                    kept[gear.slot.ordinal].add(gear)
+                }
             }
             for (slot in Slot.entries) {
                 for (gear in undominated(kept[slot.ordinal])) {
@@ -400,8 +410,12 @@ object Optimizer {
 
         private fun undominated(list: List<Gear>): List<Gear> {
             val out = ArrayList<Gear>(list.size)
+            var lookedAt = 0
             for (group in list.groupBy { it.set }.values) {
                 for (gear in group) {
+                    // a box far larger than any account's is compared pair by pair before the first pattern is looked
+                    // at: a stop is looked for as it goes, or the 20 seconds and the 중지 button would not hold here
+                    if (++lookedAt % 256 == 0 && checkStop()) return out
                     if (group.none { other -> other !== gear && dominates(other, gear) }) out.add(gear)
                 }
             }

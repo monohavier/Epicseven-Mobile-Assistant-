@@ -10,8 +10,10 @@ switch no longer sends the game back to its title screen. The seventh (v0.3.4) l
 the virtual display's keyboard policy, so that the phone's keyboard can type into the game (rewritten in v0.3.5: the
 keyboard comes up only for the window on the top-focused display, so the display is made able to hold the top focus,
 put back on top before every tap and handed the keyboard when the full-screen preview opens). The eighth (v0.3.10)
-adds the "장비" tab (the gear optimizer's page, its Koin view model) between Tasks and Settings. Pure text checks, and
-when the host checkout is present the patches are applied to a copy of it in order, as the build does."""
+adds the "장비" tab (the gear optimizer's page, its Koin view model) between Tasks and Settings. The ninth (v0.3.14)
+declares in the manifest the VPN service through which EAB's gear extraction reads what the game's server answers,
+and gives the tab the extraction's door by Koin. Pure text checks, and when the host checkout is present the patches
+are applied to a copy of it in order, as the build does."""
 import os, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
@@ -24,6 +26,7 @@ FOURTH = PATCHES / '0004-eab-ui-no-reinstall.patch'
 SIXTH = PATCHES / '0006-eab-vd-resize-in-place.patch'
 SEVENTH = PATCHES / '0007-eab-vd-ime-policy.patch'
 EIGHTH = PATCHES / '0008-eab-gear-optimizer.patch'
+NINTH = PATCHES / '0009-eab-gear-extract.patch'
 LAUNCHER = ROOT / 'host-overlay' / 'app' / 'src' / 'main' / 'java' / 'com' / 'aliothmoon' / 'maafw' / 'ui' / 'tasks' / 'EabScriptLauncher.kt'
 HOST = Path(os.environ.get('EAB_HOST_CHECKOUT', Path.home() / '.cache' / 'eab-mobile' / 'MaaFwApp'))
 A = 'app/src/main/java/com/aliothmoon/maafw/'
@@ -55,7 +58,8 @@ class SimplificationPatch(unittest.TestCase):
         self.assertEqual([path.name for path in sorted(PATCHES.glob('*.patch'))],
                          ['0001-eab-ui.patch', '0002-eab-ui-simplify.patch', '0003-eab-ui-simplify-more.patch',
                           '0004-eab-ui-no-reinstall.patch', '0006-eab-vd-resize-in-place.patch',
-                          '0007-eab-vd-ime-policy.patch', '0008-eab-gear-optimizer.patch'])
+                          '0007-eab-vd-ime-policy.patch', '0008-eab-gear-optimizer.patch',
+                          '0009-eab-gear-extract.patch'])
 
     def test_no_schedule_tab(self):
         added, removed = hunk(SECOND, A + 'ui/AppRoot.kt')
@@ -372,8 +376,9 @@ class KeyboardFocusPatch(unittest.TestCase):
 class GearOptimizerTabPatch(unittest.TestCase):
     """The user (2026-12-13, v0.3.10): "장비 옵티마이저 기능을 그냥 넣으려고해". The eighth patch gives the optimizer a
     tab of its own, "장비", between 작업 and 설정; the page itself, its engine and its tests are overlay files, so the
-    patch only names them: the tab in the host's list of tabs and its page in the pager, and two Koin definitions
-    (the app's files the box is kept in, the view model). The page never touches the game."""
+    patch only names them: the tab in the host's list of tabs and its page in the pager, and the Koin definitions
+    (the app's files the box is kept in, the view model, and — v0.3.12 — the door of e7gear's judgment). The page
+    never touches the game."""
 
     def test_the_tab_is_added_between_tasks_and_settings_and_nothing_is_taken_out(self):
         added, removed = hunk(EIGHTH, A + 'ui/AppRoot.kt')
@@ -397,7 +402,13 @@ class GearOptimizerTabPatch(unittest.TestCase):
         self.assertTrue(any('single<GearFiles> { AndroidGearFiles(context = androidContext()) }' in line for line in added), added)
         self.assertFalse(any('single { AndroidGearFiles(' in line for line in added), added)
         self.assertTrue(any('import com.aliothmoon.maafw.gearopt.GearFiles' in line for line in added), added)
-        self.assertTrue(any('viewModel { GearOptimizerViewModel(files = get()) }' in line for line in added), added)
+        self.assertTrue(any('viewModel { GearOptimizerViewModel(files = get(), judge = get<GearJudgeDoors>()::open) }' in line for line in added), added)
+        # v0.3.12: the judgment's door — the agent's folder and the run session — is made the first time the tab asks
+        # for it, not as the tab opens: the run session is not made for the opening of the 장비 tab, and a test of the
+        # tab makes the view model through this module without any of the session's (GearKoinWiringTest)
+        self.assertTrue(any('single { GearJudgeDoors(koin = getKoin(), context = androidContext(), files = get()) }' in line for line in added), added)
+        self.assertTrue(any('import com.aliothmoon.maafw.gearopt.GearJudgeDoors' in line for line in added), added)
+        self.assertFalse(any('viewModel { GearOptimizerViewModel(files = get()) }' in line for line in added), added)   # the view model is defined once
 
     def test_the_patch_names_the_helper_of_the_tab_that_was_taken_off_nowhere(self):
         text = EIGHTH.read_text(encoding='utf-8')
@@ -408,7 +419,9 @@ class GearOptimizerTabPatch(unittest.TestCase):
         overlay = ROOT / 'host-overlay' / 'app' / 'src'
         package = Path('com') / 'aliothmoon' / 'maafw' / 'gearopt'
         main = overlay / 'main' / 'java' / package
-        for name in ('GearOptimizerScreen.kt', 'GearOptimizerViewModel.kt', 'Optimizer.kt', 'StatCalculator.kt', 'FribbelsFormat.kt'):
+        for name in ('GearOptimizerScreen.kt', 'GearOptimizerViewModel.kt', 'Optimizer.kt', 'StatCalculator.kt', 'FribbelsFormat.kt',
+                     # v0.3.12: the judgment of e7gear's engine — the request and the results, the list, the door and its making
+                     'GearJudge.kt', 'GearJudgeList.kt', 'GearJudgeDoor.kt', 'GearJudgeHost.kt', 'GearJudgeScreen.kt'):
             self.assertTrue((main / name).is_file(), name)
         self.assertGreaterEqual(len(list((overlay / 'test' / 'java' / package).glob('*Test.kt'))), 4)
         strings = (overlay / 'main' / 'res' / 'values' / 'eab_gear_strings.xml').read_text(encoding='utf-8')
@@ -420,6 +433,86 @@ class GearOptimizerTabPatch(unittest.TestCase):
         for path in ('"$HOST/app/src/main/res/values/eab_gear_strings.xml"', '"$HOST/app/src/main/java/com/aliothmoon/maafw/gearopt"',
                      '"$HOST/app/src/test/java/com/aliothmoon/maafw/gearopt"'):
             self.assertIn(path, restore, path)
+
+
+@unittest.skipUnless((HOST / '.git').is_dir(), 'the pinned MaaFwApp checkout is not on this machine')
+class GearExtractPatch(unittest.TestCase):
+    """The user (2026-12-30, v0.3.14): EAB's gear extraction ported whole, and of its two ways "아냐 패킷방식을 원해" — the
+    packets'. The ninth patch declares the service that holds the connection (only the game goes through it; the system
+    alone may bind it; up only while a capture lasts) and gives the tab the extraction's door by Koin. The capture, the
+    relay, the course and their tests are overlay files, so the patch only names them."""
+
+    def test_the_capture_s_service_is_declared_for_the_system_alone_to_bind(self):
+        added, removed = hunk(NINTH, 'app/src/main/AndroidManifest.xml')
+        self.assertEqual(removed, [])
+        joined = '\n'.join(added)
+        self.assertIn('android:name=".gearopt.extract.GearCaptureService"', joined)
+        self.assertIn('android:permission="android.permission.BIND_VPN_SERVICE"', joined)          # only the system binds a VPN service
+        self.assertIn('<action android:name="android.net.VpnService" />', joined)
+        self.assertIn('android:exported="false"', joined)
+        # a foreground service of the 34+ kind needs its type in the manifest and a word of what it is for
+        self.assertIn('android:foregroundServiceType="specialUse"', joined)
+        self.assertIn('android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"', joined)
+        # no permission is asked of the user beyond what the host has: the connection's leave is the system's dialog
+        self.assertFalse(any(line.strip().startswith('<uses-permission') for line in added), added)
+
+    def test_plain_http_is_allowed_to_the_loopback_alone(self):
+        """The platform blocks plain HTTP for an app of this target; EAB's server is HTTPS anyway, and the loopback is
+        where a debug build's test plays it (the rule GearApi keeps on its side of the wire). Nothing else opens."""
+        added, _ = hunk(NINTH, 'app/src/main/AndroidManifest.xml')
+        self.assertTrue(any('android:networkSecurityConfig="@xml/eab_gear_network_security"' in line for line in added), added)
+        self.assertFalse(any('usesCleartextTraffic' in line for line in added), added)
+        config = (ROOT / 'host-overlay' / 'app' / 'src' / 'main' / 'res' / 'xml' / 'eab_gear_network_security.xml').read_text(encoding='utf-8')
+        body = re.sub(r'<!--.*?-->', '', config, flags=re.S)
+        self.assertEqual(re.findall(r'<domain [^>]*>([^<]+)</domain>', body), ['127.0.0.1', 'localhost'])
+        self.assertNotIn('base-config', body)
+        self.assertEqual(body.count('cleartextTrafficPermitted="true"'), 1)
+        script = (ROOT / 'scripts' / 'build_android.sh').read_text(encoding='utf-8')
+        restore = script[script.index('restore_host() {'):script.index('trap restore_host EXIT')]
+        self.assertIn('"$HOST/app/src/main/res/xml/eab_gear_network_security.xml"', restore)
+
+    def test_the_tab_is_given_the_extraction_s_door_by_koin(self):
+        added, removed = hunk(NINTH, A + 'di/ViewModelModule.kt')
+        self.assertEqual(removed, ['    viewModel { GearOptimizerViewModel(files = get(), judge = get<GearJudgeDoors>()::open) }'])
+        self.assertTrue(any('single<GearExtractDoors> { AndroidExtractDoors(context = androidContext(), filesDir = androidContext().filesDir) }' in line for line in added), added)
+        self.assertFalse(any('single { AndroidExtractDoors(' in line for line in added), added)          # keyed by the interface, as above
+        self.assertTrue(any('import com.aliothmoon.maafw.gearopt.GearExtractDoors' in line for line in added), added)
+        self.assertTrue(any('import com.aliothmoon.maafw.gearopt.extract.AndroidExtractDoors' in line for line in added), added)
+        views = [line for line in added if 'viewModel { GearOptimizerViewModel(' in line]
+        self.assertEqual(views, ['    viewModel { GearOptimizerViewModel(files = get(), judge = get<GearJudgeDoors>()::open, extract = get()) }'])
+        # the definition comes before its use
+        text = NINTH.read_text(encoding='utf-8')
+        self.assertLess(text.index('single<GearExtractDoors>'), text.index('extract = get()) }'))
+
+    def test_the_overlay_has_the_capture_the_course_and_their_tests(self):
+        package = Path('com') / 'aliothmoon' / 'maafw' / 'gearopt'
+        extract = ROOT / 'host-overlay' / 'app' / 'src' / 'main' / 'java' / package / 'extract'
+        for name in ('GearCaptureService.kt', 'GearAndroid.kt', 'GearExtract.kt', 'TunRelay.kt', 'TcpConnection.kt', 'ResponseRecorder.kt',
+                     'Ip4.kt', 'Upstream.kt', 'GearDevice.kt', 'GearApi.kt', 'GearSigning.kt', 'GearProofOfWork.kt', 'GearBlocks.kt',
+                     'GearCatalog.kt', 'GearExportFormat.kt'):
+            self.assertTrue((extract / name).is_file(), name)
+        tests = ROOT / 'host-overlay' / 'app' / 'src' / 'test' / 'java' / package / 'extract'
+        for name in ('GearExtractTest.kt', 'TunRelayTest.kt', 'TcpConnectionTest.kt', 'ResponseRecorderTest.kt', 'GearGameRestartTest.kt',
+                     'GearApiTest.kt', 'GearSigningTest.kt', 'GearProofOfWorkTest.kt', 'GearBlocksTest.kt', 'GearCatalogTest.kt',
+                     'GearExportFormatTest.kt', 'Ip4Test.kt', 'FakeGearServer.kt'):
+            self.assertTrue((tests / name).is_file(), name)
+        self.assertTrue((ROOT / 'host-overlay' / 'app' / 'src' / 'test' / 'java' / package / 'GearExtractViewModelTest.kt').is_file())
+
+    def test_nothing_of_the_extraction_speaks_to_the_real_server_in_a_test(self):
+        """The decode server's operator has not been asked yet: every test plays the server, and the only place its
+        address is written is the door's default."""
+        package = Path('com') / 'aliothmoon' / 'maafw' / 'gearopt'
+        tests = ROOT / 'host-overlay' / 'app' / 'src' / 'test' / 'java' / package / 'extract'
+        # a GearApi is made in a test only over the fake server's address: never with the real one spelled out, nor
+        # with no address (which is the real one by default)
+        lines = [line.strip() for path in tests.glob('*.kt') for line in path.read_text(encoding='utf-8').splitlines()]
+        made = [line for line in lines if re.search(r'\bGearApi\(', line)]
+        self.assertTrue(made)
+        for line in made:
+            self.assertNotIn('dpadpa', line, line[:90])
+            self.assertNotRegex(line, r'GearApi\(\s*\)', line[:90])
+        for path in (ROOT / 'host-overlay' / 'app' / 'src' / 'test' / 'java' / package).glob('*.kt'):
+            self.assertNotIn('gear.dpadpa.com', path.read_text(encoding='utf-8'), path.name)
 
 
 class PatchesApplyInOrder(unittest.TestCase):

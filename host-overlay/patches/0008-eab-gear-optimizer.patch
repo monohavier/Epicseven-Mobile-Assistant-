@@ -1,23 +1,27 @@
 diff --git a/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt b/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt
-index e941f3d..d07328a 100644
+index e941f3d..ce33266 100644
 --- a/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt
 +++ b/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt
-@@ -1,5 +1,8 @@
+@@ -1,5 +1,9 @@
  package com.aliothmoon.maafw.di
  
 +import com.aliothmoon.maafw.gearopt.AndroidGearFiles
 +import com.aliothmoon.maafw.gearopt.GearFiles
++import com.aliothmoon.maafw.gearopt.GearJudgeDoors
 +import com.aliothmoon.maafw.gearopt.GearOptimizerViewModel
  import com.aliothmoon.maafw.log.AppLogDetailViewModel
  import com.aliothmoon.maafw.log.AppLogViewModel
  import com.aliothmoon.maafw.log.RunLogArchiveViewModel
-@@ -28,6 +31,9 @@ val viewModelModule = module {
+@@ -28,6 +32,12 @@ val viewModelModule = module {
      viewModelOf(::NotificationSettingsViewModel)
      viewModelOf(::LiveStyleViewModel)
      viewModelOf(::WallpaperViewModel)
 +    // EAB v0.3.10: the gear optimizer keeps its box in the app's own files, and reads and writes where the user picks
 +    single<GearFiles> { AndroidGearFiles(context = androidContext()) }
-+    viewModel { GearOptimizerViewModel(files = get()) }
++    // EAB v0.3.12: the judgment of e7gear's engine — the agent's folder and the run session, made the first time the
++    // gear tab asks for them (the run session is not made for the opening of the tab)
++    single { GearJudgeDoors(koin = getKoin(), context = androidContext(), files = get()) }
++    viewModel { GearOptimizerViewModel(files = get(), judge = get<GearJudgeDoors>()::open) }
      singleOf(::SessionViewModel)
      single {
          SessionMessagePresenter(

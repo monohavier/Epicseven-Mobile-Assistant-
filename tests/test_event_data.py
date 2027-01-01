@@ -30,7 +30,7 @@ FILES = {name: f'images/event/minigame/templates/buttons/{name}.png' for name in
 REGION_KEYS = {'bag_full_badge': {'roi', 'min_pixels'}, 'stamina_working': {'roi', 'min_pixels'},
                'fever_ready_flame': {'roi', 'min_pixels'}, 'fever_active_border': {'roi', 'min_pixels'},
                'upgrade_available_arrow': {'roi', 'min_pixels'}, 'upgrade_new_badge': {'roi', 'min_pixels'},
-               'upgrade_first_cost': {'roi', 'min_red_pixels'}, 'upgrade_first_card': {'roi', 'min_change_diff'},
+               'upgrade_first_card': {'roi', 'min_change_diff'},
                'challenge_top_dots': {'slots', 'min_pixels_per_dot'}, 'challenge_popup_dots': {'slots', 'min_pixels_per_dot'}}
 POINTS = {'bag_area': [892, 650], 'fever_button': [1031, 650], 'sell_all_button': [640, 626], 'modal_close': [640, 692],
           'mission_box': [1116, 131], 'upgrade_icon': [66, 456], 'upgrade_first_button': [148, 628],
@@ -82,8 +82,9 @@ class Layout(unittest.TestCase):
 
     def test_the_colour_regions_the_popup_and_the_points(self):
         current = layout()
+        # nine regions: EAB v1.8.12 took the cost's (`upgrade_first_cost`) out — a cost in red no longer closes the drawer
         self.assertEqual(set(current['color_regions']), {'bag_full_badge', 'stamina_working', 'fever_ready_flame', 'fever_active_border',
-                                                       'upgrade_available_arrow', 'upgrade_new_badge', 'upgrade_first_cost', 'upgrade_first_card',
+                                                       'upgrade_available_arrow', 'upgrade_new_badge', 'upgrade_first_card',
                                                        'challenge_top_dots', 'challenge_popup_dots'})
         self.assertEqual({name: set(region) for name, region in current['color_regions'].items()}, REGION_KEYS)
         for name, region in current['color_regions'].items():

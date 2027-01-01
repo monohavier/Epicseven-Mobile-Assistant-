@@ -3,6 +3,8 @@ __pycache__/
 upstream/
 agent-dist/
 dist/
+# 디렉터리든 심볼릭 링크든(가상 환경은 iCloud 동기화 폴더 밖 ~/.cache/eab-mobile/venv에 두고 여기는 링크 — BUILD.md)
+.venv
 .venv/
 .backup/
 .DS_Store

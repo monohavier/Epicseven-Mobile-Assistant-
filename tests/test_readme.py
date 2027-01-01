@@ -71,6 +71,12 @@ class Readme(unittest.TestCase):
         self.assertTrue(any(line.startswith('- ') and '**이벤트**' in line and '실패로 끝나' in line for line in self.lines()))
         self.assertIn('이벤트(아르티나 키우기)만 아직 실기기에서 확인하지 못했습니다', README)
 
+    def test_the_event_says_that_a_screen_it_cannot_name_is_waited_for_once_the_minigame_was_seen(self):
+        """v0.3.11 (user: "절대 멈추지 않게 작업하고"). EAB ends the run at the sixth look at a screen it cannot name; here,
+        once the minigame has been seen, nothing is pressed and the run waits up to three minutes for it to come back."""
+        self.assertTrue(any(line.startswith('- ') and '**이벤트**' in line and '3분까지 기다렸다' in line and '아무것도 누르지 않고' in line
+                            for line in self.lines()))
+
     def test_the_tabs_are_home_tasks_gear_and_settings_and_the_gear_tab_is_described(self):
         """v0.3.10 (user: "에픽코치 탭을 일단 없애고 … 장비 옵티마이저 기능을 그냥 넣으려고해"). The EpicCoach tab is
         out, the gear optimizer's is in: how a box comes in, what comes out, and that Fribbels gave the file format
@@ -84,6 +90,45 @@ class Readme(unittest.TestCase):
         for word in ('Fribbels', 'gear.txt', '직접 입력', '딜러·브루저·탱커·서포터·속도', '10·25·50개', '필수 4세트', '다른 영웅이 착용 중인 장비', '패킷도 읽지 않습니다', '라이선스가 없어'):
             self.assertIn(word, gear[0], word)
         self.assertTrue(any(line.startswith('- ') and '**장비 탭**' in line and '**최적화**' in line for line in self.lines()))
+
+    def test_the_gear_tab_says_its_file_goes_into_the_e7gear_sites_batch_judgment_and_that_it_only_judges(self):
+        """v0.3.11 (user: "… 이게 자동으로 장비 처분하는 깃허브거든? 이 코드도 추가하자"). Its site's "옵티마이저 파일로 일괄
+        판별" takes what 내보내기 writes, and the README says so, that the site judges and does not sell in the game, and
+        that a gear typed in takes the main option its slot gives."""
+        gear = [line for line in self.lines() if line.startswith('**장비 탭 (v0.3.10).**')][0]
+        for word in ('e7gear', '옵티마이저 파일로 일괄 판별', '게임에서 파는 것은 아니다', '주 옵션만 고를 수 있습니다'):
+            self.assertIn(word, gear, word)
+
+    def test_the_gear_tab_says_the_box_is_judged_in_the_app_by_e7gears_engine_with_its_makers_permission(self):
+        """v0.3.12 (user: "이 코드도 추가하자"; of the permission, when asked: "만든이가 포팅해달라고 부탁해서 하고있는건데"). The
+        engine is in the app by its maker's permission, changed in no letter. The README says what is judged and how it is
+        split, that a lock or a wearer keeps a gear out of disposal, what was compared with the site, that the game is
+        neither looked at nor touched, that the day's answer is given back and a stopped judgment goes on, and where the
+        permission and the missing license file are written. What was said until v0.3.11 — that none of it is here — is gone."""
+        judged = [line for line in self.lines() if line.startswith('**일괄 판별 (v0.3.12).**')]
+        self.assertEqual(1, len(judged))
+        for word in ('보유 장비 일괄 판별', '85레벨 이상', '20,000개', '일괄 판별 시작', '보관할 장비·점수 미달 장비·처분할 장비',
+                     '잠금했거나 착용 중인 장비는 처분 목록에 들지 않습니다', '455·24·121', '이어서 판별', '게임 화면을 보지도 건드리지도 않습니다',
+                     '만든이의 허락', '한 글자도 바꾸지 않고', '라이선스 파일이 없어', '`docs/UPSTREAM.md`', '`NOTICE.md`', '가져오지 않았습니다'):
+            self.assertIn(word, judged[0], word)
+        self.assertNotIn('e7gear에도 라이선스가 없어 코드와 자료는 가져오지 않았습니다', README)
+        self.assertIn('현재 버전 v0.3.15.', README)
+        # v0.3.13: what is said when the tab opens on a judgment that ended while it was closed, and of a results file torn inside a letter
+        for word in ('다시 열면 멈춘 곳과 그 이유를 말해 줍니다(v0.3.13)', '글자 가운데 끊긴 채 남아도', '이어서 판별합니다'):
+            self.assertIn(word, judged[0], word)
+        self.assertTrue(any(line.startswith('- ') and '**장비 탭**' in line and '**일괄 판별 시작**' in line for line in self.lines()))
+
+    def test_the_extraction_says_what_it_reads_sends_and_needs_and_that_the_real_server_is_untested(self):
+        """v0.3.14: EAB's gear extraction, on the owner's word ("아냐 패킷방식을 원해"). Reading alone, the consent, the
+        connection only the game goes through, EAB's server and that its maker has not been asked yet."""
+        extracted = [line for line in self.lines() if line.startswith('**장비 추출 (v0.3.14).**')]
+        self.assertEqual(1, len(extracted))
+        for word in ('장비 추출 시작', '읽기만', '바꾸지 않고 조작하지도 않습니다', '동의 창', 'VPN 연결 요청', '게임 앱만 지나갑니다', '2분까지 기다리', '5분을 기록',
+                     '끝내기', 'https://gear.dpadpa.com', '보관함에 합치기', '기기 초기화', 'GPL-3.0', '만든이의 허락은 아직 없습니다', '가짜 서버로만',
+                     '진짜 게임·진짜 서버로는 아직 확인하지 못했습니다'):
+            self.assertIn(word, extracted[0], word)
+        upstream = (ROOT / 'docs' / 'UPSTREAM.md').read_text(encoding='utf-8')
+        self.assertIn('EAB v1.9.2', upstream)  # the tables are taken from that revision, as data
 
 
 class License(unittest.TestCase):
@@ -103,6 +148,13 @@ class License(unittest.TestCase):
         self.assertNotIn('GNU GENERAL PUBLIC LICENSE\n', root)   # not the plain GPL any more
         eab = (ROOT / 'resource-project' / 'LICENSE').read_text(encoding='utf-8')
         self.assertTrue(eab.lstrip().startswith('GNU GENERAL PUBLIC LICENSE'), eab[:60])
+
+    def test_the_e7gear_engine_is_said_to_be_its_makers_and_to_be_in_by_permission(self):
+        """v0.3.12: the engine has no license file of its own, so the README says whose it is, that this project's license
+        does not reach it, that it is in by its maker's permission, and where that is written down."""
+        section = README[README.index('## 라이선스'):]
+        for word in ('e7gear 판별 엔진', '저작권이 만든이 Jaeones에게 있다', '라이선스 파일이 없고', '적용되지 않는다', '만든이의 허락으로 넣었고', '`NOTICE.md`'):
+            self.assertIn(word, section, word)
 
 
 if __name__ == '__main__':

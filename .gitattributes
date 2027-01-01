@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# The e7gear engine as its maker published it (v0.3.12): byte for byte, CRLF endings included — provenance.json's
+# hashes are of those bytes
+resource-project/agent/eabmobile/e7gear/vendor/** -text

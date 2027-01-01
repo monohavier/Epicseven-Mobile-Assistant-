@@ -1,4 +1,4 @@
-import re, sys, tempfile, unittest
+import re, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'resource-project'/'agent'))
@@ -70,6 +70,7 @@ class World:
         self.confirm_close_delay=0; self.confirm_gone_at=None   # the confirmation stays on show this long after its tap
         # after a swipe the list is still moving for this many captures; every scan is recorded
         self.motion=0; self.scans=[]
+        self.dark=False; self.dark_until=None; self.dimmed_calls=[]   # the screen gone dark under a server's loading (EAB v1.8.11), until this second; the frames it was judged on
         device.world=self
         self.clock=FakeClock()
         self.journal=Journal(Path(tempfile.mkdtemp())/'journal.jsonl')
@@ -162,6 +163,7 @@ class World:
     def purchase_outcome(self,frame,baseline):
         return {'sold':'sold','available':'available'}.get(self.state(baseline.item),'unknown')
     def region_changed(self,before,after): return before.image!=after.image
+    def dimmed(self,frame): self.dimmed_calls.append(frame.seq); return self.dark and (self.dark_until is None or self.clock.now()<self.dark_until)
     def balances(self,frame):
         if isinstance(self.balance,list): return self.balance.pop(0) if self.balance else None
         return self.balance
@@ -170,6 +172,182 @@ def run_to_end(world,max_slices=60):
     for _ in range(max_slices):
         if not world.runner.advance(): break
     return world.runner.status
+
+
+class RefreshFinding(unittest.TestCase):
+    """EAB v1.8.11 (`_refresh_shop`): the refresh button is looked for again — a popup's or an animation's frames —,
+    a screen gone dark under a loading is waited for, and a confirmation that showed late from a tap before is
+    confirmed. Nothing is spent while waiting, and the button there at once costs nothing."""
+
+    @staticmethod
+    def recording(world,find):
+        def find_button(frame,name,roi=None):
+            if name=='refresh': world.refresh_looks.append(world.clock.now()); world.refresh_seqs.append(frame.seq)
+            return find(frame,name,roi)
+        return find_button
+
+    def world(self,refresh_count=2):
+        device=FakeDevice(); world=World(device,{1:{},2:{}},settings=ShopSettings(refresh_count=refresh_count))
+        world.refresh_looks=[]; world.refresh_seqs=[]; world.plain_find=World.find_button.__get__(world)
+        world.find_button=self.recording(world,world.plain_find)
+        return device,world
+
+    def swipes_before(self,device,point):
+        """Swipes made before the first tap on `point` (a cycle has one, down to page 2; a recovery adds one up)."""
+        inputs=device.inputs
+        first=next(i for i,entry in enumerate(inputs) if entry[0]=='tap' and (entry[1],entry[2])==point)
+        return sum(1 for entry in inputs[:first] if entry[0]=='swipe')
+
+    def test_the_button_there_at_once_is_looked_for_once(self):
+        device,world=self.world()
+        status=run_to_end(world)
+        self.assertEqual((status.reason,world.refreshes),(Reason.TARGET_REACHED,1))
+        self.assertEqual(len(world.refresh_looks),2)   # the one at the start (is this the shop?), then the one before the tap
+
+    def test_the_button_is_looked_for_three_times_eab_s_four_tenths_apart_before_any_recovery(self):
+        # an animation hides it on two frames; the third has it: no scroll back, and the run goes on
+        device,world=self.world()
+        plain,missing=world.plain_find,[2]
+        def find_button(frame,name,roi=None):
+            if name=='refresh' and world.scans and world.refreshes==0 and missing[0]>0: missing[0]-=1; return None
+            return plain(frame,name,roi)
+        world.find_button=self.recording(world,find_button)
+        status=run_to_end(world)
+        self.assertEqual((status.reason,world.refreshes),(Reason.TARGET_REACHED,1))
+        self.assertEqual(self.swipes_before(device,center(World.REFRESH)),1)
+        self.assertEqual([round(b-a,3) for a,b in zip(world.refresh_looks,world.refresh_looks[1:])][1:],[0.4,0.4])
+        self.assertEqual(len(set(world.refresh_seqs)),4)   # each look on a frame of its own
+
+    def test_the_button_missing_for_good_ends_in_the_recovery_and_failure_as_before(self):
+        # three looks change nothing for a button that is not there at all: the run fails as it did (EAB)
+        device,world=self.world()
+        plain=world.plain_find
+        world.find_button=self.recording(world,lambda frame,name,roi=None: None if name=='refresh' and world.scans and world.refreshes==0 else plain(frame,name,roi))
+        with self.assertLogs('eabmobile.shop',level='WARNING'): status=run_to_end(world)
+        self.assertEqual((status.state,status.reason,status.detail),(RunState.FAILED,Reason.ERR_UNKNOWN_SCREEN,'상점 갱신 복구 실패.'))
+        self.assertEqual(len(world.refresh_looks),7)   # the one at the start, three before the scroll back, three after it
+
+    def test_a_screen_gone_dark_is_waited_for_and_the_button_looked_for_once_more(self):
+        # a server's loading darkens everything: nothing is found on it. It is waited for (a look a second, 15 s at
+        # the most); when it clears 2.2 s later the refresh button is looked for once more, and found
+        device,world=self.world()
+        plain=world.plain_find
+        def find_button(frame,name,roi=None):
+            if name=='refresh' and world.scans and not world.dark and world.refreshes==0:
+                world.dark,world.dark_until=True,world.clock.now()+2.2
+            return None if name=='refresh' and world.dimmed(frame) else plain(frame,name,roi)
+        world.find_button=self.recording(world,find_button)
+        with self.assertLogs('eabmobile.shop',level='INFO') as logged: status=run_to_end(world)
+        self.assertEqual((status.reason,world.refreshes),(Reason.TARGET_REACHED,1))
+        self.assertEqual(self.swipes_before(device,center(World.REFRESH)),1)
+        self.assertTrue(any('로딩' in line and '대기합니다' in line for line in logged.output),logged.output)
+        self.assertTrue(any('해제되어 상점 갱신을 다시 시도' in line for line in logged.output),logged.output)
+        self.assertNotIn('⚠️ 로딩 대기 시간','\n'.join(logged.output))
+        # looks at 0, 0.4, 0.8 (dark from the first), then the dark is looked at at 1.8 and 2.8 (2.8: light); one more look
+        self.assertEqual([round(t-world.refresh_looks[1],3) for t in world.refresh_looks[1:]],[0.0,0.4,0.8,2.8])
+        # the look after the wait is on a frame taken for it (the frame after the last one judged dark), not on the
+        # dark one the wait began with
+        self.assertEqual(world.refresh_seqs[-1],world.dimmed_calls[-2]+1)
+        first=next(i for i,entry in enumerate(device.inputs) if entry[0]=='tap' and (entry[1],entry[2])==center(World.REFRESH))
+        self.assertEqual([entry for entry in device.inputs[:first] if entry[0]=='tap'],[])   # nothing is pressed while it is dark
+        self.assertEqual(world.journal.count(status.session,'refresh',TxStatus.CONFIRMED),1)
+
+    def test_a_screen_that_stays_dark_is_given_up_after_eab_s_fifteen_seconds(self):
+        device,world=self.world()
+        plain=world.plain_find
+        def find_button(frame,name,roi=None):
+            if name=='refresh' and world.scans and world.refreshes==0: world.dark=True
+            return None if world.dimmed(frame) else plain(frame,name,roi)
+        world.find_button=self.recording(world,find_button)
+        with self.assertLogs('eabmobile.shop',level='WARNING') as logged: status=run_to_end(world)
+        self.assertEqual((status.state,status.reason,status.detail),(RunState.FAILED,Reason.ERR_UNKNOWN_SCREEN,'상점 갱신 복구 실패.'))
+        # said after the three looks, and once more after the scroll back: two waits of fifteen seconds
+        self.assertEqual(sum('⚠️ 로딩 대기 시간(15초)' in line for line in logged.output),2)
+        self.assertEqual(len(world.refresh_looks),7)
+        self.assertGreaterEqual(world.refresh_looks[4]-world.refresh_looks[1],15.0+0.8)
+        self.assertEqual(sum(1 for entry in device.inputs if entry[0]=='swipe'),2)   # the cycle's, then the recovery's
+
+    def test_a_confirmation_that_showed_late_from_a_tap_before_is_confirmed_with_a_record(self):
+        # the refresh button is nowhere because the confirmation of a tap before is on show: it is confirmed — the
+        # record is written before the tap, as for any other refresh — and nothing is scrolled
+        device,world=self.world()
+        plain,late=world.plain_find,[False]
+        def find_button(frame,name,roi=None):
+            if name=='refresh' and world.scans and not late[0]:
+                late[0]=True; world.dialog='refresh_confirm'; return None
+            return plain(frame,name,roi)
+        world.find_button=self.recording(world,find_button)
+        with self.assertLogs('eabmobile.shop',level='INFO') as logged: status=run_to_end(world)
+        self.assertEqual((status.reason,world.refreshes),(Reason.TARGET_REACHED,1))
+        self.assertEqual(device.taps(),[center(World.CONFIRM)])
+        self.assertEqual(self.swipes_before(device,center(World.CONFIRM)),1)
+        self.assertEqual(world.journal.count(status.session,'refresh',TxStatus.CONFIRMED),1)
+        self.assertTrue(any('늦게 뜬 갱신 확인창' in line for line in logged.output),logged.output)
+
+    def test_a_confirmation_that_showed_after_the_last_look_is_confirmed_before_the_scroll_back(self):
+        # EAB _refresh_shop_with_recovery looks once more, on a frame taken for it, for the confirmation of a tap
+        # before it resets the scroll: one that showed after the last look for the button is confirmed where it stands —
+        # not swiped over first (v0.3.15; the scroll back is not made and not spoken of)
+        device,world=self.world()
+        plain,shown,confirm_seqs=world.plain_find,[False],[]
+        def find_button(frame,name,roi=None):
+            if name=='confirm' and world.scans and world.refreshes==0: confirm_seqs.append(frame.seq)
+            if name=='refresh' and world.scans and world.refreshes==0: return None
+            answer=plain(frame,name,roi)
+            if name=='confirm' and world.scans and world.refreshes==0 and not shown[0]:
+                shown[0]=True; world.dialog='refresh_confirm'      # it shows right after that look missed it
+            return answer
+        world.find_button=self.recording(world,find_button)
+        with self.assertLogs('eabmobile.shop',level='INFO') as logged: status=run_to_end(world)
+        self.assertEqual((status.reason,world.refreshes),(Reason.TARGET_REACHED,1))
+        self.assertEqual(device.taps(),[center(World.CONFIRM)])
+        self.assertEqual(self.swipes_before(device,center(World.CONFIRM)),1)   # the cycle's own, down to page 2; none back up
+        self.assertEqual(world.journal.count(status.session,'refresh',TxStatus.CONFIRMED),1)
+        self.assertEqual(sum('늦게 뜬 갱신 확인창' in line for line in logged.output),1,logged.output)
+        self.assertEqual([line for line in logged.output if '스크롤 위치를 되돌리고' in line],[],logged.output)
+        # looked for on a frame taken for it — newer than the one the button was last missed on, where the first
+        # look for it was made
+        self.assertEqual(confirm_seqs[-2],world.refresh_seqs[-1])
+        self.assertGreater(confirm_seqs[-1],world.refresh_seqs[-1])
+
+    def test_a_stop_right_after_the_late_confirmation_s_tap_leaves_the_refresh_uncertain_not_unrecorded(self):
+        # the record of a late confirmation is written before its tap, as for any refresh: stopped right after the
+        # tap, the refresh stands as uncertain — never as nothing at all
+        device,world=self.world()
+        plain,late=world.plain_find,[False]
+        def find_button(frame,name,roi=None):
+            if name=='refresh' and world.scans and not late[0]:
+                late[0]=True; world.dialog='refresh_confirm'; return None      # the confirmation of a tap before, on show
+            return plain(frame,name,roi)
+        world.find_button=self.recording(world,find_button)
+        device.stop_after=2                                                  # the scroll to page 2, then the confirmation's tap
+        status=run_to_end(world)
+        self.assertEqual((status.state,status.reason),(RunState.CANCELLED,Reason.USER_STOP))
+        self.assertEqual(device.taps(),[center(World.CONFIRM)])
+        self.assertEqual(status.stats.uncertain,1)
+        self.assertEqual(world.journal.count(status.session,'refresh',TxStatus.UNCERTAIN),1)
+
+    def test_the_time_left_is_said_at_the_fifth_refresh_done_and_then_every_ten_minutes(self):
+        # EAB v1.8.11 _update_eta: from the average of the cycles done; said at the fifth, then every 600 s
+        device,world=self.world(refresh_count=12)
+        said_at=[]   # asked for when the line is composed: the run's clock at that moment
+        world.runner._wall=lambda:(said_at.append(world.clock.now()) or 1_700_000_000.0)
+        with self.assertLogs('eabmobile.shop',level='INFO') as logged: status=run_to_end(world)
+        self.assertEqual((status.reason,world.refreshes),(Reason.TARGET_REACHED,11))
+        said=[line for line in logged.output if '예상 남은 시간' in line]
+        self.assertEqual(len(said),1)
+        self.assertIn('진행 5/12회',said[0]); self.assertIn('남은 하늘석 약 21개',said[0])
+        # the average of the five cycles done (the run began at the clock's first second), for the seven left
+        average=(said_at[0]-1000.0)/5; self.assertIn('약 '+runner_module._duration(round(average*7))+' (',said[0])
+        self.assertRegex(said[0],r'약 (\d+초|\d+분)( \d+초)? \(예상 완료: \d\d:\d\d,')
+        self.assertEqual(re.findall(r'예상 완료: (\d\d:\d\d)',said[0]),[time.strftime('%H:%M',time.localtime(1_700_000_000.0+int(re.search(r'약 (\d+)초',said[0]).group(1))))])
+        # a long run: said again every ETA_LOG_INTERVAL (ten seconds here)
+        device,world=self.world(refresh_count=40)
+        with patch.object(runner_module,'ETA_LOG_INTERVAL',10.0), self.assertLogs('eabmobile.shop',level='INFO') as logged:
+            status=run_to_end(world)
+        said=[int(re.search(r'진행 (\d+)/',line).group(1)) for line in logged.output if '예상 남은 시간' in line]
+        self.assertEqual(said[0],5); self.assertEqual(len(said),len(set(said))); self.assertEqual(said,sorted(said))
+        self.assertGreaterEqual(len(said),2)
 
 class RunnerTests(unittest.TestCase):
     def test_page_two_is_scanned_only_once_the_list_has_stopped(self):

@@ -1,9 +1,11 @@
 """CustomAction entry: each call runs one bounded slice of a script's session: the secret shop, the penguin nest, the
-exploration (recruitment and nodes as one session) and the minigame event. The two that read their way into the game
+exploration (recruitment and nodes as one session), the minigame event and e7gear's judgment of the gear box. The two
+that read their way into the game
 and the shop (maa/entry.py) are exported here as well: this is where the agent registers its actions from."""
 import json
 import logging
 import os
+import time
 from pathlib import Path
 
 from maa.custom_action import CustomAction
@@ -15,6 +17,7 @@ from ..machine import RunState
 from ..report import failure
 from ..penguin.runner import PenguinRunner
 from ..penguin.settings import PenguinSettings
+from ..e7gear.runner import JudgeRunner, default_engine, read_request
 from ..event.settings import EventSettings
 from ..event.runner import EventRunner
 from ..exploration.settings import ExplorationSettings
@@ -32,6 +35,12 @@ from .node_perception import NodePerception
 from .recruitment_perception import RecruitmentPerception
 
 logger = logging.getLogger('eabmobile')
+
+# The host calls again the moment a slice returns (a slice's node leads into itself). A session not called for this
+# long was left by a task that ended between two slices — a stop landing in the moment after one returned — and the
+# next task is another one: it begins a new session of its own (the judgment: of the request on disk) rather than
+# going on with what it never asked for.
+IDLE_SECONDS = 60.0
 
 # A switch or checkbox case writes to a node of its own (`attach` is free-form): patches for one node replace a top-level key whole.
 OPTION_NODES = {
@@ -149,7 +158,9 @@ class GamePrepare(CustomAction):
 class ScriptSlice(CustomAction):
     """True: call again. COMPLETED/CANCELLED: stop the task cleanly. FAILED: return False, the task fails.
 
-    A script is one such action and keeps its session across the host's calls. Every call arrives with a new
+    A script is one such action and keeps its session across the host's calls — for as long as the task that runs it
+    goes on: the host calls again the moment a slice returns, and a session not called for [IDLE_SECONDS] was left by
+    a task that ended between two slices, so the next task begins a session of its own. Every call arrives with a new
     context, so the device and the recognizer the runner holds are re-bound on each one.
     """
 
@@ -162,6 +173,7 @@ class ScriptSlice(CustomAction):
         self._perception = None
         self._data_dir = Path(data_dir) if data_dir else None
         self._log_path = Path(log_path) if log_path else None
+        self._called_at = None   # when the last call left the session going
 
     def run(self, context, argv):
         try:
@@ -170,8 +182,13 @@ class ScriptSlice(CustomAction):
             failure(f'{self.script} 조각 실행 실패', exc)
             return False
 
+    def _left_behind(self) -> bool:
+        """Whether the session going on was not called for [IDLE_SECONDS]: the task that ran it ended between two
+        slices, and whoever calls now is another task."""
+        return self._called_at is not None and time.monotonic() - self._called_at > IDLE_SECONDS
+
     def _slice(self, context, argv):
-        if self._runner is not None and self._runner.terminal:
+        if self._runner is not None and (self._runner.terminal or self._left_behind()):
             self._runner = None  # the task was started again: begin a new session
         if self._runner is None:
             self._start(context, argv)
@@ -180,7 +197,9 @@ class ScriptSlice(CustomAction):
         self._perception.bind(
             lambda param, image: context.run_recognition_direct(JRecognitionType.TemplateMatch, param, image),
             lambda kind, param, image: context.run_recognition_direct(kind, param, image))
-        if self._runner.advance():
+        going = self._runner.advance()
+        self._called_at = time.monotonic() if going else None
+        if going:
             return True
         result = self._runner.status
         line = f'[EAB] {result.summary()}'
@@ -200,13 +219,17 @@ class ScriptSlice(CustomAction):
 
     def _log(self, line: str) -> None:
         """결과 한 줄을 debug/eabmobile.log 에 남긴다 (호스트 로그 내보내기에 포함)."""
-        path = self._log_path or Path('debug') / 'eabmobile.log'
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open('a', encoding='utf-8') as handle:
-                handle.write(f'{line}\n')
-        except OSError:
-            logger.warning('결과 로그를 쓰지 못했습니다: %s', path)
+        append_line(self._log_path or Path('debug') / 'eabmobile.log', line)
+
+
+def append_line(path: Path, line: str) -> None:
+    """결과 한 줄을 그 파일의 끝에 덧붙인다. 쓰지 못하면 경고만 남긴다(결과를 기록하는 일이 실행을 막지는 않는다)."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open('a', encoding='utf-8') as handle:
+            handle.write(f'{line}\n')
+    except OSError:
+        logger.warning('결과 로그를 쓰지 못했습니다: %s', path)
 
 
 class SecretShopSlice(ScriptSlice):
@@ -269,3 +292,55 @@ class PenguinSlice(ScriptSlice):
         self._device = MaaDevice(context.tasker.controller, lambda: context.tasker.stopping)
         self._perception = MaaPenguinPerception()
         self._runner = PenguinRunner(settings, self._device, self._perception, self._journal(), RealClock())
+
+
+class GearJudgeSlice(CustomAction):
+    """e7gear 의 "보유 장비 일괄 판별" 한 조각(e7gear/runner.py): 조각마다 최대 200초씩 판별하고 진행을 파일에 적은 뒤
+    돌아온다. True: 또 부른다. 끝나면(COMPLETED·CANCELLED) StopTask 로 작업을 끝낸다. FAILED: False, 작업은 실패한다.
+    장비 탭이 요청을 PI 루트의 e7gear/request.json 에 두고, 진행과 결과를 같은 폴더의 progress.json·results.jsonl 에
+    남긴다. 화면도 입력도 없다: 게임을 건드리지 않는다."""
+
+    def __init__(self, data_dir=None, log_path=None, engine=None, clock=None):
+        super().__init__()
+        self._runner = None
+        self._data_dir = Path(data_dir) if data_dir else None
+        self._log_path = Path(log_path) if log_path else None
+        self._engine, self._clock = engine, clock
+        self._called_at = None   # when the last call left the judgment going
+
+    def run(self, context, argv):
+        try:
+            return self._slice(context)
+        except Exception as exc:  # noqa: BLE001 - an exception escaping run() leaves the task running as if it succeeded
+            failure('장비 판별 조각 실행 실패', exc)
+            return False
+
+    def _left_behind(self) -> bool:
+        """Whether the judgment going on was not called for [IDLE_SECONDS]: the task that ran it ended between two
+        slices, and whoever calls now is another task."""
+        return self._called_at is not None and (self._clock or time.monotonic)() - self._called_at > IDLE_SECONDS
+
+    def _slice(self, context):
+        if self._runner is not None and (self._runner.terminal or self._left_behind()):
+            self._runner = None  # the task was started again: begin a new judgment
+        if self._runner is None:
+            self._start()
+        self._runner.stopping = lambda: context.tasker.stopping
+        going = self._runner.advance()
+        self._called_at = (self._clock or time.monotonic)() if going else None
+        if going:
+            return True
+        result = self._runner.status
+        line = f'[EAB] {result.summary()}'
+        logger.info(line)
+        append_line(self._log_path or Path('debug') / 'eabmobile.log', line)
+        if result.state is RunState.FAILED:
+            return False
+        context.run_action_direct(JActionType.StopTask, JDoNothing())
+        return True
+
+    def _start(self) -> None:
+        data_dir = self._data_dir or Path(os.environ.get('PI_USER_DATA_DIR') or Path.cwd())
+        folder = data_dir / 'e7gear'
+        request = read_request((folder / 'request.json').read_text(encoding='utf-8'))
+        self._runner = JudgeRunner(request, folder, engine=self._engine or default_engine(), clock=self._clock or time.monotonic)

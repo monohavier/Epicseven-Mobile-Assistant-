@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  EAB v0.3.14: the decode server is spoken to over HTTPS (GearApi refuses anything else); plain HTTP is allowed to
+  the loopback alone, where a debug build's test plays the server (GearDebug). Everything else keeps the platform's
+  default: no plain HTTP.
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

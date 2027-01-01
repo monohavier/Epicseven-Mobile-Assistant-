@@ -4,8 +4,9 @@ import java.util.Locale
 
 /** How a stat, a gear and a build's sets are written on the tab. No decimals unless there are some. */
 object GearFormat {
-    fun number(value: Double, decimals: Int = 2): String {
-        val pattern = if (decimals == 0) "%,.0f" else "%,.${decimals}f"
+    /** A comma every three digits as results are read; a field that is typed into shows none ([grouped] is false). */
+    fun number(value: Double, decimals: Int = 2, grouped: Boolean = true): String {
+        val pattern = "%${if (grouped) "," else ""}.${decimals}f"
         val shown = String.format(Locale.US, pattern, value)
         return if (decimals == 0) shown else shown.trimEnd('0').trimEnd('.')
     }

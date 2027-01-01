@@ -13,7 +13,7 @@ from maa.pipeline import JRecognitionType, JTemplateMatch
 
 from ..errors import EabError, Reason
 from ..ports import Box, Frame
-from ..settings import (BALANCE_ROI, BUTTON_MARGIN, BUTTON_STRIP, HALF_SHIFTS, HEIGHT, ITEMS, NEAR_MISS,
+from ..settings import (BALANCE_ROI, BUTTON_MARGIN, BUTTON_STRIP, DIMMED_MEAN, HALF_SHIFTS, HEIGHT, ITEMS, NEAR_MISS,
                         RELOCATE_RADIUS, ROW_Y_TOLERANCE, SCROLL_CHANGED_MEAN, SCROLL_CHECK_ROI, SETTLED_MEAN,
                         THRESHOLDS, WIDTH)
 from ..shop.perception import Baseline, Listing, Match
@@ -353,3 +353,8 @@ class MaaShopPerception:
     def settled(self, before: Frame, after: Frame) -> bool:
         """두 프레임의 상품 영역이 같은 화면인지 (아직 스크롤 중이 아닌지)."""
         return self._difference(before, after) < SETTLED_MEAN
+
+    def dimmed(self, frame: Frame) -> bool:
+        """EAB v1.8.11 _is_dimmed_or_loading_screen: 화면 전체의 평균 밝기 — 서버 로딩이 화면을 어둡게 덮으면 단추도
+        함께 어두워져 보이지 않는다."""
+        return float(frame.image.mean()) < DIMMED_MEAN

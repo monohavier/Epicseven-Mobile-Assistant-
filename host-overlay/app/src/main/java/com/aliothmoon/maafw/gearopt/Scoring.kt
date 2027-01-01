@@ -93,6 +93,9 @@ data class Constraints(
     val requiredSet: GearSet? = null,
     /** No gear that another hero wears; the hero being optimized keeps what it wears. On unless turned off. */
     val excludeEquipped: Boolean = true,
+    /** v0.3.14. The ids of the box's heroes: a wearer named by the game's hero number is one of them only when a
+     *  hero here has that number for its id. */
+    val inGameHeroIds: Set<String> = emptySet(),
 ) {
     /** The floors that hold something (one of zero asks for nothing). */
     val realMinimums: Map<StatType, Double> get() = minimums.filterValues { it > 0.0 }
@@ -101,7 +104,7 @@ data class Constraints(
 
     fun isUsable(gear: Gear, heroId: String): Boolean {
         if (!excludeEquipped) return true
-        val wearer = gear.wornBy ?: return true
+        val wearer = gear.wornBy ?: gear.marks.inGameEquippedId?.takeIf { it in inGameHeroIds } ?: return true
         return wearer == heroId
     }
 }

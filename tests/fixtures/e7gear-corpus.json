@@ -1,0 +1,1236 @@
+[
+{
+"slot": "갑옷",
+"set": "파멸",
+"grade": "고급",
+"growth_level": 85,
+"enhancement": 9,
+"mainstat": "방어력",
+"mainstat_value": 756,
+"substats": [
+{
+"stat": "생명력",
+"value": 103.0
+},
+{
+"stat": "속도",
+"value": 1.0,
+"modified": true
+},
+{
+"stat": "생명력%",
+"value": 4.2
+},
+{
+"stat": "공격력%",
+"value": 4.4
+},
+{
+"stat": "방어력%",
+"value": 6.8,
+"modified": true
+}
+],
+"modification_state": "unknown",
+"speed_rolls": 0
+},
+{
+"slot": "반지",
+"set": "반격",
+"grade": "전설",
+"growth_level": 90,
+"enhancement": 15,
+"mainstat": "효과저항%",
+"mainstat_value": 57,
+"substats": [
+{
+"stat": "공격력%",
+"value": 4.6
+},
+{
+"stat": "방어력",
+"value": 34.2
+},
+{
+"stat": "속도",
+"value": 1.0,
+"modified": false
+},
+{
+"stat": "방어력%",
+"value": 6.0
+},
+{
+"stat": "공격력",
+"value": 25.4
+}
+],
+"speed_rolls": 3
+},
+{
+"slot": "투구",
+"set": "혼신",
+"grade": "일반",
+"growth_level": 85,
+"enhancement": 0,
+"mainstat": "생명력",
+"mainstat_value": 2525,
+"substats": [
+{
+"stat": "공격력",
+"value": 41.5
+},
+{
+"stat": "효과적중%",
+"value": 4.3
+},
+{
+"stat": "치명피해%",
+"value": 4.3
+},
+{
+"stat": "속도",
+"value": 4.8
+},
+{
+"stat": "치명확률%",
+"value": 5.9
+}
+]
+},
+{
+"slot": "투구",
+"set": "약화",
+"grade": "영웅",
+"growth_level": 88,
+"enhancement": 10,
+"mainstat": "생명력",
+"mainstat_value": 2260,
+"substats": [
+{
+"stat": "방어력",
+"value": 25.1
+},
+{
+"stat": "생명력%",
+"value": 7.3
+},
+{
+"stat": "공격력",
+"value": 32.2
+}
+]
+},
+{
+"slot": "반지",
+"set": "속도",
+"grade": "일반",
+"growth_level": 90,
+"enhancement": 7,
+"mainstat": "효과저항%",
+"mainstat_value": 58,
+"substats": [
+{
+"stat": "생명력%",
+"value": 5.7
+},
+{
+"stat": "방어력%",
+"value": 7.0,
+"modified": true
+},
+{
+"stat": "생명력",
+"value": 218.9
+},
+{
+"stat": "방어력",
+"value": 29.0
+},
+{
+"stat": "효과적중%",
+"value": 7.6,
+"modified": false
+}
+]
+},
+{
+"slot": "무기",
+"set": "상처",
+"grade": "이계 영웅",
+"growth_level": 85,
+"enhancement": 1,
+"mainstat": "공격력",
+"mainstat_value": 204,
+"substats": [
+{
+"stat": "방어력%",
+"value": 4.1
+},
+{
+"stat": "치명확률%",
+"value": 4.6
+},
+{
+"stat": "생명력",
+"value": 180.4
+}
+],
+"modification_state": "unmodified",
+"otherworld": true
+},
+{
+"slot": "신발",
+"set": "속도",
+"grade": "고급",
+"growth_level": 85,
+"enhancement": 15,
+"mainstat": "생명력%",
+"mainstat_value": 45,
+"substats": [
+{
+"stat": "방어력%",
+"value": 5.5
+},
+{
+"stat": "방어력",
+"value": 35.7
+},
+{
+"stat": "치명피해%",
+"value": 6.4
+},
+{
+"stat": "효과적중%",
+"value": 5.3,
+"modified": false
+},
+{
+"stat": "공격력",
+"value": 22.4
+}
+]
+},
+{
+"slot": "갑옷",
+"set": "상처",
+"grade": "일반",
+"growth_level": 85,
+"enhancement": 11,
+"mainstat": "방어력",
+"mainstat_value": 555,
+"substats": [
+{
+"stat": "없는 부옵션",
+"value": 1.0,
+"modified": true
+},
+{
+"stat": "공격력",
+"value": 16.9,
+"modified": false
+},
+{
+"stat": "공격력%",
+"value": 5.4
+},
+{
+"stat": "생명력",
+"value": 244.1,
+"modified": true
+},
+{
+"stat": "생명력%",
+"value": 4.7
+}
+],
+"gear_score": 78
+},
+{
+"slot": "반지",
+"set": "격류",
+"grade": "전설",
+"growth_level": null,
+"enhancement": 3,
+"mainstat": "생명력%",
+"mainstat_value": 65,
+"substats": [
+{
+"stat": "효과적중%",
+"value": 4.3
+},
+{
+"stat": "치명확률%",
+"value": 4.4
+},
+{
+"stat": "생명력",
+"value": 108.3,
+"modified": false
+},
+{
+"stat": "방어력",
+"value": 13.9,
+"modified": true
+},
+{
+"stat": "치명피해%",
+"value": 5.6,
+"modified": false
+}
+],
+"modification_state": "modified"
+},
+{
+"slot": "무기",
+"set": "저항",
+"grade": "영웅",
+"growth_level": 85,
+"enhancement": 9,
+"mainstat": "공격력",
+"mainstat_value": 178,
+"substats": [
+{
+"stat": "효과저항%",
+"value": 4.7
+},
+{
+"stat": "공격력%",
+"value": 5.2
+},
+{
+"stat": "효과적중%",
+"value": 7.3
+}
+],
+"gear_score": 74
+},
+{
+"slot": "반지",
+"set": "추격",
+"grade": "전설",
+"growth_level": 90,
+"enhancement": 15,
+"mainstat": "없는 주옵션",
+"mainstat_value": 52,
+"substats": [
+{
+"stat": "효과적중%",
+"value": 5.7
+},
+{
+"stat": "생명력",
+"value": 200.6,
+"modified": true
+},
+{
+"stat": "방어력%",
+"value": 5.5,
+"modified": true
+},
+{
+"stat": "공격력%",
+"value": 7.4
+},
+{
+"stat": "치명확률%",
+"value": 5.6
+}
+],
+"gear_score": 66
+},
+{
+"slot": "반지",
+"set": "공격",
+"grade": "고급",
+"growth_level": 85,
+"enhancement": 6,
+"mainstat": "효과적중%",
+"mainstat_value": 57,
+"substats": [
+{
+"stat": "공격력%",
+"value": 6.0
+},
+{
+"stat": "방어력%",
+"value": 4.8,
+"modified": true
+},
+{
+"stat": "속도",
+"value": 4.0,
+"modified": true
+},
+{
+"stat": "생명력%",
+"value": 4.8
+},
+{
+"stat": "치명피해%",
+"value": 5.4,
+"modified": true
+}
+],
+"gear_score": null
+},
+{
+"slot": "목걸이",
+"set": "방어",
+"grade": "이계 영웅",
+"growth_level": 90,
+"enhancement": 5,
+"mainstat": "생명력%",
+"mainstat_value": 51,
+"substats": [
+{
+"stat": "속도",
+"value": 1.0,
+"modified": false
+},
+{
+"stat": "치명피해%",
+"value": 6.2
+},
+{
+"stat": "생명력",
+"value": 118.0
+}
+],
+"otherworld": true,
+"speed_rolls": 3
+},
+{
+"slot": "갑옷",
+"set": "체력",
+"grade": "영웅",
+"growth_level": null,
+"enhancement": 12,
+"mainstat": "방어력",
+"mainstat_value": 726,
+"substats": [
+{
+"stat": "효과저항%",
+"value": 4.1
+},
+{
+"stat": "생명력",
+"value": 118.4
+},
+{
+"stat": "치명확률%",
+"value": 4.1
+},
+{
+"stat": "속도",
+"value": 1.3
+}
+]
+},
+{
+"slot": "갑옷",
+"set": "상처",
+"grade": "고급",
+"growth_level": null,
+"enhancement": 15,
+"mainstat": "없는 주옵션",
+"mainstat_value": 530,
+"substats": [
+{
+"stat": "효과적중%",
+"value": 4.6
+},
+{
+"stat": "효과저항%",
+"value": 8.0
+},
+{
+"stat": "생명력%",
+"value": 7.0
+},
+{
+"stat": "공격력",
+"value": 33.3
+},
+{
+"stat": "치명확률%",
+"value": 5.4
+}
+]
+},
+{
+"slot": "갑옷",
+"set": "추격",
+"grade": "영웅",
+"growth_level": 85,
+"enhancement": 12,
+"mainstat": "방어력",
+"mainstat_value": 517,
+"substats": [
+{
+"stat": "공격력%",
+"value": 4.2
+},
+{
+"stat": "치명피해%",
+"value": 4.2
+},
+{
+"stat": "방어력%",
+"value": 5.5
+},
+{
+"stat": "공격력",
+"value": 23.7
+}
+]
+},
+{
+"slot": "목걸이",
+"set": "약화",
+"grade": "희귀",
+"growth_level": 88,
+"enhancement": 8,
+"mainstat": "방어력%",
+"mainstat_value": 44,
+"substats": [
+{
+"stat": "생명력",
+"value": 159.2
+},
+{
+"stat": "효과저항%",
+"value": 4.3
+},
+{
+"stat": "효과적중%",
+"value": 5.4
+},
+{
+"stat": "치명확률%",
+"value": 5.9
+},
+{
+"stat": "공격력",
+"value": 24.4
+}
+],
+"modification_state": "unknown"
+},
+{
+"slot": "갑옷",
+"set": "복수",
+"grade": "희귀",
+"growth_level": 85,
+"enhancement": 15,
+"mainstat": "방어력",
+"mainstat_value": 631,
+"substats": [
+{
+"stat": "공격력",
+"value": 16.6
+},
+{
+"stat": "치명피해%",
+"value": 5.2
+},
+{
+"stat": "생명력",
+"value": 119.6
+},
+{
+"stat": "공격력%",
+"value": 4.2
+},
+{
+"stat": "효과적중%",
+"value": 7.5
+}
+]
+},
+{
+"slot": "무기",
+"set": "약화",
+"grade": "이계 전설",
+"growth_level": 88,
+"enhancement": 3,
+"mainstat": "공격력",
+"mainstat_value": 281,
+"substats": [
+{
+"stat": "속도",
+"value": 4.9
+},
+{
+"stat": "치명피해%",
+"value": 6.2
+},
+{
+"stat": "공격력%",
+"value": 7.7
+},
+{
+"stat": "치명확률%",
+"value": 4.5
+},
+{
+"stat": "방어력%",
+"value": 7.1
+}
+],
+"otherworld": true,
+"speed_rolls": 2
+},
+{
+"slot": "무기",
+"set": "협공",
+"grade": "이계 영웅",
+"growth_level": 85,
+"enhancement": 12,
+"mainstat": "공격력",
+"mainstat_value": 487,
+"substats": [
+{
+"stat": "공격력%",
+"value": 4.0
+},
+{
+"stat": "속도",
+"value": 4.6
+},
+{
+"stat": "효과적중%",
+"value": 6.9
+},
+{
+"stat": "치명확률%",
+"value": 4.5
+}
+],
+"otherworld": true
+},
+{
+"slot": "반지",
+"set": "약화",
+"grade": "전설",
+"growth_level": 88,
+"enhancement": 1,
+"mainstat": "방어력%",
+"mainstat_value": 53,
+"substats": [
+{
+"stat": "방어력",
+"value": 33.2
+},
+{
+"stat": "효과저항%",
+"value": 5.2
+},
+{
+"stat": "속도",
+"value": 4.8
+},
+{
+"stat": "치명확률%",
+"value": 5.3
+},
+{
+"stat": "치명피해%",
+"value": 6.3
+}
+],
+"gear_score": 71,
+"modification_state": "unknown"
+},
+{
+"slot": "갑옷",
+"set": "체력",
+"grade": "이계 영웅",
+"growth_level": 85,
+"enhancement": 15,
+"mainstat": "방어력",
+"mainstat_value": 406,
+"substats": [
+{
+"stat": "방어력%",
+"value": 6.0
+},
+{
+"stat": "치명피해%",
+"value": 5.8
+},
+{
+"stat": "치명확률%",
+"value": 4.9
+},
+{
+"stat": "생명력%",
+"value": 7.7
+}
+],
+"otherworld": true
+},
+{
+"slot": "신발",
+"set": "수호",
+"grade": "전설",
+"growth_level": 90,
+"enhancement": 2,
+"mainstat": "속도",
+"mainstat_value": 33,
+"substats": [
+{
+"stat": "공격력",
+"value": 47.1
+},
+{
+"stat": "치명확률%",
+"value": 5.7
+},
+{
+"stat": "생명력%",
+"value": 4.3
+},
+{
+"stat": "방어력%",
+"value": 5.7
+},
+{
+"stat": "공격력%",
+"value": 4.1
+}
+],
+"gear_score": null,
+"modification_state": "modified"
+},
+{
+"slot": "갑옷",
+"set": "흡혈",
+"grade": "전설",
+"growth_level": 88,
+"enhancement": 3,
+"mainstat": "방어력",
+"mainstat_value": 350,
+"substats": [
+{
+"stat": "방어력%",
+"value": 7.2
+},
+{
+"stat": "생명력",
+"value": 245.9
+},
+{
+"stat": "속도",
+"value": 1.0
+},
+{
+"stat": "공격력",
+"value": 17.4
+},
+{
+"stat": "효과저항%",
+"value": 7.4
+}
+],
+"gear_score": 96
+},
+{
+"slot": "목걸이",
+"set": "반격",
+"grade": "영웅",
+"growth_level": 85,
+"enhancement": 7,
+"mainstat": "공격력%",
+"mainstat_value": 41,
+"substats": [
+{
+"stat": "속도",
+"value": 3.6
+},
+{
+"stat": "방어력",
+"value": 30.2
+},
+{
+"stat": "생명력%",
+"value": 6.5
+}
+],
+"gear_score": 82,
+"modification_state": "modified"
+},
+{
+"slot": "반지",
+"set": "관통",
+"grade": "전설",
+"growth_level": 85,
+"enhancement": 15,
+"mainstat": "효과저항%",
+"mainstat_value": 55,
+"substats": [
+{
+"stat": "치명피해%",
+"value": 6.4
+},
+{
+"stat": "치명확률%",
+"value": 4.0
+},
+{
+"stat": "공격력",
+"value": 19.4
+},
+{
+"stat": "생명력",
+"value": 216.6
+},
+{
+"stat": "방어력",
+"value": 30.7
+}
+],
+"gear_score": 62
+},
+{
+"slot": "투구",
+"set": "관통",
+"grade": "전설",
+"growth_level": 85,
+"enhancement": 12,
+"mainstat": "생명력",
+"mainstat_value": 2238,
+"substats": [
+{
+"stat": "치명피해%",
+"value": 5.6
+},
+{
+"stat": "공격력",
+"value": 38.1
+},
+{
+"stat": "효과저항%",
+"value": 5.6
+},
+{
+"stat": "치명확률%",
+"value": 5.3
+},
+{
+"stat": "생명력%",
+"value": 7.7
+}
+]
+},
+{
+"slot": "무기",
+"set": "복수",
+"grade": "이계 전설",
+"growth_level": 88,
+"enhancement": 15,
+"mainstat": "공격력",
+"mainstat_value": 422,
+"substats": [
+{
+"stat": "생명력",
+"value": 115.1
+},
+{
+"stat": "생명력%",
+"value": 6.2,
+"modified": true
+},
+{
+"stat": "효과저항%",
+"value": 4.7
+},
+{
+"stat": "속도",
+"value": 2.3
+},
+{
+"stat": "방어력%",
+"value": 7.4,
+"modified": false
+}
+],
+"gear_score": 73,
+"modification_state": "unknown",
+"otherworld": true,
+"speed_rolls": 0
+},
+{
+"slot": "신발",
+"set": "저항",
+"grade": "희귀",
+"growth_level": null,
+"enhancement": 12,
+"mainstat": "속도",
+"mainstat_value": 41,
+"substats": [
+{
+"stat": "치명확률%",
+"value": 5.0
+},
+{
+"stat": "치명피해%",
+"value": 6.6,
+"modified": true
+},
+{
+"stat": "효과저항%",
+"value": 6.5
+},
+{
+"stat": "생명력%",
+"value": 7.1,
+"modified": false
+},
+{
+"stat": "생명력",
+"value": 176.9,
+"modified": true
+}
+]
+},
+{
+"slot": "투구",
+"set": "반격",
+"grade": "일반",
+"growth_level": 85,
+"enhancement": 12,
+"mainstat": "생명력",
+"mainstat_value": 2271,
+"substats": [
+{
+"stat": "방어력",
+"value": 23.5
+},
+{
+"stat": "공격력%",
+"value": 4.6
+},
+{
+"stat": "치명피해%",
+"value": 4.8
+},
+{
+"stat": "속도",
+"value": 2.8,
+"modified": false
+},
+{
+"stat": "효과저항%",
+"value": 6.6
+}
+]
+},
+{
+"slot": "투구",
+"set": "속도",
+"grade": "이계 전설",
+"growth_level": null,
+"enhancement": 15,
+"mainstat": "생명력",
+"mainstat_value": 870,
+"substats": [
+{
+"stat": "공격력",
+"value": 35.8
+},
+{
+"stat": "치명피해%",
+"value": 6.6
+},
+{
+"stat": "치명확률%",
+"value": 4.7
+},
+{
+"stat": "속도",
+"value": 2.1
+},
+{
+"stat": "효과적중%",
+"value": 6.9
+}
+],
+"otherworld": true,
+"speed_rolls": 0
+},
+{
+"slot": "갑옷",
+"set": "방어",
+"grade": "영웅",
+"growth_level": 85,
+"enhancement": 15,
+"mainstat": "방어력",
+"mainstat_value": 709,
+"substats": [
+{
+"stat": "생명력%",
+"value": 6.1
+},
+{
+"stat": "공격력%",
+"value": 4.6
+},
+{
+"stat": "공격력",
+"value": 34.0
+},
+{
+"stat": "속도",
+"value": 2.5
+}
+],
+"speed_rolls": 2
+},
+{
+"slot": "무기",
+"set": "복수",
+"grade": "희귀",
+"growth_level": 85,
+"enhancement": 1,
+"mainstat": "공격력",
+"mainstat_value": 187,
+"substats": [
+{
+"stat": "치명피해%",
+"value": 4.9
+},
+{
+"stat": "생명력%",
+"value": 4.1
+},
+{
+"stat": "효과저항%",
+"value": 4.4
+},
+{
+"stat": "생명력",
+"value": 278.8
+},
+{
+"stat": "방어력%",
+"value": 5.7
+}
+]
+},
+{
+"slot": "신발",
+"set": "협공",
+"grade": "전설",
+"growth_level": 85,
+"enhancement": 15,
+"mainstat": "공격력%",
+"mainstat_value": 63,
+"substats": [
+{
+"stat": "치명피해%",
+"value": 5.1
+},
+{
+"stat": "치명확률%",
+"value": 5.5
+},
+{
+"stat": "방어력",
+"value": 30.1
+},
+{
+"stat": "방어력%",
+"value": 7.7
+},
+{
+"stat": "생명력%",
+"value": 4.9
+}
+],
+"modification_state": "modified"
+},
+{
+"slot": "반지",
+"set": "협공",
+"grade": "전설",
+"growth_level": 85,
+"enhancement": 0,
+"mainstat": "효과적중%",
+"mainstat_value": 37,
+"substats": [
+{
+"stat": "공격력%",
+"value": 7.8
+},
+{
+"stat": "속도",
+"value": 2.7
+},
+{
+"stat": "효과저항%",
+"value": 6.8
+},
+{
+"stat": "생명력",
+"value": 100.6
+},
+{
+"stat": "치명확률%",
+"value": 5.6
+}
+],
+"gear_score": 54,
+"modification_state": "unmodified",
+"speed_rolls": 2
+},
+{
+"slot": "투구",
+"set": "격류",
+"grade": "전설",
+"growth_level": 88,
+"enhancement": 15,
+"mainstat": "없는 주옵션",
+"mainstat_value": 1208,
+"substats": [
+{
+"stat": "방어력",
+"value": 33.0
+},
+{
+"stat": "방어력%",
+"value": 5.1
+},
+{
+"stat": "공격력",
+"value": 33.2
+},
+{
+"stat": "속도",
+"value": 1.4
+},
+{
+"stat": "공격력%",
+"value": 5.6
+}
+],
+"gear_score": 75,
+"speed_rolls": 3
+},
+{
+"slot": "무기",
+"set": "적중",
+"grade": "전설",
+"growth_level": 90,
+"enhancement": 15,
+"mainstat": "공격력",
+"mainstat_value": 412,
+"substats": [
+{
+"stat": "효과적중%",
+"value": 4.2
+},
+{
+"stat": "속도",
+"value": 4.2
+},
+{
+"stat": "효과저항%",
+"value": 7.3
+},
+{
+"stat": "생명력%",
+"value": 5.5
+},
+{
+"stat": "생명력",
+"value": 129.4
+}
+]
+},
+{
+"slot": "신발",
+"set": "속도",
+"grade": "이계 영웅",
+"growth_level": 88,
+"enhancement": 3,
+"mainstat": "속도",
+"mainstat_value": 40,
+"substats": [
+{
+"stat": "생명력%",
+"value": 4.7
+},
+{
+"stat": "방어력",
+"value": 29.3
+},
+{
+"stat": "공격력%",
+"value": 5.6
+}
+],
+"modification_state": "unknown",
+"otherworld": true
+},
+{
+"slot": "반지",
+"set": "수호",
+"grade": "이계 영웅",
+"growth_level": 90,
+"enhancement": 9,
+"mainstat": "공격력%",
+"mainstat_value": 43,
+"substats": [
+{
+"stat": "치명피해%",
+"value": 6.6,
+"modified": false
+},
+{
+"stat": "공격력",
+"value": 37.2,
+"modified": false
+},
+{
+"stat": "방어력",
+"value": 21.9
+}
+],
+"gear_score": null,
+"otherworld": true
+},
+{
+"slot": "신발",
+"set": "혼신",
+"grade": "전설",
+"growth_level": 85,
+"enhancement": 11,
+"mainstat": "공격력%",
+"mainstat_value": 63,
+"substats": [
+{
+"stat": "효과저항%",
+"value": 4.7
+},
+{
+"stat": "방어력",
+"value": 24.2,
+"modified": false
+},
+{
+"stat": "공격력",
+"value": 49.7
+},
+{
+"stat": "방어력%",
+"value": 5.9
+},
+{
+"stat": "생명력",
+"value": 224.2
+}
+],
+"modification_state": "unmodified"
+}
+]

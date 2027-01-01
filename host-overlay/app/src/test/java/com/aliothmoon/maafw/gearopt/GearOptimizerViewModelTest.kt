@@ -9,6 +9,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,6 +19,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** The tab's view model on files in memory: what it reads, what it keeps, and what it says. Every dispatcher is the
  *  test scheduler's, so a step is finished by advancing. */
@@ -26,14 +32,22 @@ class GearOptimizerViewModelTest {
     private val files = MemoryGearFiles()
     private val other = hero.copy(id = "hero-2", name = "다른 영웅", speed = 90.0)
 
+    /** What no coroutine of the view model may let go: on a phone an exception that reaches the thread's handler ends the app. */
+    private val uncaught = ArrayList<Throwable>()
+    private var handlerBefore: Thread.UncaughtExceptionHandler? = null
+
     @Before
     fun setUp() {
         Dispatchers.setMain(scheduler)
+        handlerBefore = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, failed -> uncaught.add(failed) }
     }
 
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+        Thread.setDefaultUncaughtExceptionHandler(handlerBefore)
+        assertTrue("an exception was let go: $uncaught", uncaught.isEmpty())
     }
 
     /** Runs what was started until nothing is left. */
@@ -123,7 +137,7 @@ class GearOptimizerViewModelTest {
             model.consumeMessage()
             model.optimize()
             idle()
-            assertEquals(id, "이 영웅의 기본 공격력·생명력·방어력이 0이라 순위를 매길 수 없습니다. 목록에서 지우고 다시 추가해 주세요.", state(model).message)
+            assertEquals(id, "이 영웅은 기본 공격력·생명력·방어력이 없어 순위를 매길 수 없습니다. '영웅 직접 추가'에서 같은 이름으로 능력치를 넣어 주세요.", state(model).message)
             assertEquals(id, Phase.Idle, state(model).phase)
             assertNull(state(model).result)
         }
@@ -326,6 +340,81 @@ class GearOptimizerViewModelTest {
     }
 
     @Test
+    fun aGearWornByTheGamesHeroNumberOfAHeroInTheBoxIsLeftOutToo() {
+        // v0.3.14: a file may name the wearer by the game's hero number; when a hero of the box has that number for
+        // its id, the gear is that hero's — left out for another hero, kept for its own
+        val worn = gear("w-fast", Slot.Weapon, GearSet.Health, StatType.Attack to 100.0, StatType.Speed to 30.0).copy(marks = GearMarks(inGameEquippedId = "111"))
+        val weapons = listOf(gear("w-slow", Slot.Weapon, GearSet.Speed, StatType.Attack to 100.0, StatType.Speed to 1.0), worn)
+        val rest = Slot.entries.filter { it != Slot.Weapon }.map { gear("g-$it", it, GearSet.Speed, StatType.Speed to 5.0) }
+        val ras = hero.copy(id = "111", name = "Ras")
+        files.files[GearFiles.BOX] = FribbelsFormat.write(Box(listOf(hero, ras), weapons + rest))
+        val model = model()
+        model.setWeight(StatType.Speed, 1.0)
+        model.optimize()
+        idle()
+        fun weapon() = state(model).result!!.builds.first().gears.first { it.slot == Slot.Weapon }.id
+        assertEquals("w-slow", weapon())                                               // worn by another hero of the box
+        model.chooseHero("111")
+        model.optimize()
+        idle()
+        assertEquals("w-fast", weapon())                                               // its own wearer keeps it
+    }
+
+    @Test
+    fun aFileOfEabsGearManagementIsAskedAboutWithTheHeroesItHasNoStatsFor() {
+        // v0.3.14: EAB's gear management writes heroes without stats; they are kept, and the asking says how many
+        files.picked["content://eab"] = """{"items":[{"gear":"Ring","set":"AttackSet","rank":"Epic","level":85,"enhance":9,"main":{"type":"AttackPercent","value":100},
+                                                   "substats":[{"type":"Speed","value":5}],"id":880002,"l":false,"storage":true,"ingameEquippedId":"111"}],
+                                      "heroes":[{"id":111,"code":"c1001","name":"Ras","stars":5},{"id":222,"code":"c1002","name":"Ainos"}]}"""
+        val model = model()
+        model.importFile("content://eab")
+        idle()
+        val asked = state(model).pendingImport!!
+        assertTrue(asked.summary, asked.summary.contains("파일: 영웅 2명(능력치 없음 2명) · 장비 1개"))
+        assertFalse(asked.summary.contains("읽지 못한 것"))
+        model.confirmImport(replace = true)
+        idle()
+        assertEquals(listOf("111", "222"), state(model).heroes.map { it.id })
+        assertFalse(state(model).heroes.any { StatCalculator.canScore(it) })
+        assertTrue(state(model).gears.single().marks.inStorage)
+    }
+
+    @Test
+    fun aHeroAddedByHandWithTheNameOfOneWithoutStatsFillsThatOne() {
+        files.files[GearFiles.BOX] = FribbelsFormat.write(Box(listOf(hero.copy(id = "111", name = "Ras", atk = 0.0, hp = 0.0, def = 0.0)), listOf(
+            gear("1", Slot.Weapon, GearSet.Attack, StatType.Attack to 100.0, wornBy = "111"))))
+        val model = model()
+        model.addHero(hero.copy(id = "", name = "Ras", atk = 1170.0, hp = 5734.0, def = 537.0))
+        idle()
+        val ras = state(model).heroes.single()
+        assertEquals("111", ras.id)                                                     // the same hero, not another of the name: its gear stays on it
+        assertEquals(1170.0, ras.atk, 0.0)
+        assertTrue(StatCalculator.canScore(ras))
+        assertEquals("111", state(model).gears.single().wornBy)
+        // one that can be scored already is not written over: the same name makes another hero, as before
+        model.addHero(hero.copy(id = "", name = "Ras", atk = 1000.0))
+        idle()
+        assertEquals(listOf("111", "hero1"), state(model).heroes.map { it.id })
+    }
+
+    @Test
+    fun aHeroWithoutStatsGoesOutWithoutStats() {
+        val ras = hero.copy(id = "111", name = "Ras", atk = 0.0, hp = 0.0, def = 0.0, critChance = 0.0, dualAttack = 0.0, speed = 0.0)
+        files.files[GearFiles.BOX] = FribbelsFormat.write(Box(listOf(ras, hero)))
+        val model = model()
+        model.exportTo("content://out")
+        idle()
+        val heroes = (Json.parseToJsonElement(files.written.single().second) as JsonObject)["heroes"] as JsonArray
+        assertEquals(listOf("id", "name"), (heroes[0] as JsonObject).keys.toList())
+        assertEquals(Box(listOf(ras, hero)), FribbelsFormat.parse(files.written.single().second).box)
+    }
+
+    @Test
+    fun theNewestSetsAreNamedAsTheGameNamesThem() {
+        assertEquals(listOf("역습", "개전", "쇠약", "광폭"), listOf(GearSet.Reversal, GearSet.Warfare, GearSet.Weakening, GearSet.Fervor).map { it.label })
+    }
+
+    @Test
     fun aFileThatIsNotASaveOrCannotBeOpenedSaysSo() {
         files.picked["content://bad"] = "{not a save"
         val model = model()
@@ -362,5 +451,175 @@ class GearOptimizerViewModelTest {
         idle()
         assertEquals(Phase.Idle, state(model).phase)
         assertNull(state(model).result)
+    }
+
+    @Test
+    fun whenTheBoxCannotBeKeptItIsSaidAndWhatWasAddedStays() {
+        val troubled = TroubledFiles()
+        troubled.failWrites[GearFiles.BOX] = IOException("write failed: ENOSPC (No space left on device)")
+        val model = GearOptimizerViewModel(troubled, io = scheduler, compute = scheduler).also { idle() }
+        model.addHero(hero)
+        idle()
+        assertEquals(listOf(hero), state(model).heroes)                       // what was added is still in hand
+        assertTrue(state(model).message!!.contains("저장하지 못했습니다"))
+
+        troubled.failWrites[GearFiles.BOX] = IllegalStateException("cannot make /data/user/0/app/files/gearopt")
+        model.addGear(gear("w", Slot.Weapon, GearSet.Speed, StatType.Attack to 100.0))
+        idle()
+        assertEquals(1, state(model).gears.size)
+        assertTrue(state(model).message!!.contains("저장하지 못했습니다"))
+
+        troubled.failWrites.clear()                                            // the phone takes it again
+        model.removeGear("w")
+        idle()
+        assertEquals(listOf(hero), FribbelsFormat.parse(troubled.kept.getValue(GearFiles.BOX)).box.heroes)
+    }
+
+    @Test
+    fun whenTheChoicesCannotBeKeptTheyStillApplyAndItIsSaid() {
+        val troubled = TroubledFiles()
+        troubled.failWrites[GearFiles.SETTINGS] = IOException("write failed: ENOSPC (No space left on device)")
+        val model = GearOptimizerViewModel(troubled, io = scheduler, compute = scheduler).also { idle() }
+        model.setCount(50)
+        idle()
+        assertEquals(50, state(model).count)                                   // the choice is the user's all the same
+        assertTrue(state(model).message!!.contains("저장하지 못했습니다"))
+    }
+
+    @Test
+    fun aBoxOnThePhoneThatCannotBeReadIsSaidAndTheTabOpens() {
+        val troubled = TroubledFiles()
+        troubled.kept[GearFiles.BOX] = FribbelsFormat.write(aBox())
+        troubled.kept[GearFiles.SETTINGS] = Json.encodeToString(SavedSettings.serializer(), SavedSettings(count = 25))
+        troubled.failReads[GearFiles.BOX] = IOException("read failed: EIO (I/O error)")
+        troubled.failReads[GearFiles.SETTINGS] = IOException("read failed: EIO (I/O error)")
+        val state = state(GearOptimizerViewModel(troubled, io = scheduler, compute = scheduler).also { idle() })
+        assertTrue(state.loaded)
+        assertNotNull(state.problem)
+        assertTrue(state.gears.isEmpty())
+        assertEquals(10, state.count)                                          // the choices start over
+        assertEquals(FribbelsFormat.write(aBox()), troubled.kept[GearFiles.BOX])   // and the file is left as it is
+    }
+
+    @Test
+    fun aChoiceChangedWhileTheSearchRunsMakesItsResultOutOfDate() {
+        files.files[GearFiles.BOX] = FribbelsFormat.write(aBox())
+        val model = model()
+        model.optimize()
+        model.setMinimum(StatType.Speed, 250.0)      // while it runs, with no result yet to be marked
+        idle()
+        assertEquals(Phase.Done, state(model).phase)
+        assertTrue(state(model).stale)               // what came out is for the choices before the change
+        assertTrue(state(model).result!!.builds.isNotEmpty())
+    }
+
+    @Test
+    fun aGearAddedWhileTheSearchRunsMakesItsResultOutOfDate() {
+        files.files[GearFiles.BOX] = FribbelsFormat.write(aBox())
+        val model = model()
+        model.optimize()
+        model.addGear(gear("w-new", Slot.Weapon, GearSet.Speed, StatType.Speed to 99.0))
+        idle()
+        assertTrue(state(model).stale)
+        // the search began before it was added: it is in none of the builds, so what is shown is not for the box in hand
+        assertTrue(state(model).result!!.builds.none { build -> build.gears.any { it.id == "w-new" } })
+    }
+
+    @Test
+    fun aPlaceThatRefusesAnExportSaysSo() {
+        val troubled = TroubledFiles()
+        troubled.kept[GearFiles.BOX] = FribbelsFormat.write(aBox())
+        troubled.refusePickedWrites = SecurityException("no grant")
+        val model = GearOptimizerViewModel(troubled, io = scheduler, compute = scheduler).also { idle() }
+        model.exportTo("content://out")
+        idle()
+        assertTrue(state(model).message!!.contains("내보내지 못했습니다"))
+    }
+
+    @Test
+    fun aFileNestedTooDeepIsSaidNotACrash() {
+        val troubled = TroubledFiles()
+        troubled.picked["content://deep"] = "{\"items\":" + "[".repeat(100_000) + "]".repeat(100_000) + "}"
+        val model = GearOptimizerViewModel(troubled, io = scheduler, compute = scheduler).also { idle() }
+        model.importFile("content://deep")
+        idle()
+        assertNull(state(model).pendingImport)
+        assertTrue(state(model).message!!.contains("저장 파일을 읽지 못했습니다"))
+    }
+
+    @Test
+    fun keepsAreMadeOneAtATimeAndTheLastOneIsTheOneKept() {
+        Dispatchers.setMain(Dispatchers.Unconfined)                             // real threads: nothing keeps in step but the lock
+        val troubled = TroubledFiles()
+        val model = GearOptimizerViewModel(troubled, io = Dispatchers.IO, compute = Dispatchers.Default)
+        await { model.uiState.value.loaded }
+        model.setCount(25)
+        model.setCount(50)
+        model.setRequiredSet(GearSet.Speed)
+        await { troubled.kept[GearFiles.SETTINGS]?.let(::kept)?.let { it.count == 50 && it.requiredSet == "Speed" } == true }
+        Thread.sleep(100)                                                       // an older keep landing after a newer one would show here
+        val kept = kept(troubled.kept.getValue(GearFiles.SETTINGS))
+        assertEquals(50, kept.count)
+        assertEquals("Speed", kept.requiredSet)
+        assertEquals("writes were in hand at once", 1, troubled.mostInHand.get())
+    }
+
+    @Test
+    fun aPickedFileTooLargeToBeAGearFileSaysSo() {
+        val troubled = TroubledFiles()
+        troubled.refusePickedReads = FileTooLargeException(AndroidGearFiles.MOST_BYTES)
+        val model = GearOptimizerViewModel(troubled, io = scheduler, compute = scheduler).also { idle() }
+        model.importFile("content://video")
+        idle()
+        assertNull(state(model).pendingImport)
+        assertTrue(state(model).message!!.contains("너무 커서"))
+    }
+
+    private fun kept(text: String): SavedSettings = Json.decodeFromString(SavedSettings.serializer(), text)
+
+    private fun await(what: () -> Boolean) {
+        val until = System.nanoTime() + 20_000_000_000L
+        while (!what()) {
+            if (System.nanoTime() > until) throw AssertionError("not in time")
+            Thread.sleep(5)
+        }
+    }
+}
+
+/** Files that can be told to fail, and that count how many writes were in hand at once. */
+private class TroubledFiles : GearFiles {
+    val kept = HashMap<String, String>()
+    val picked = HashMap<String, String>()
+    val failReads = HashMap<String, Exception>()
+    val failWrites = HashMap<String, Exception>()
+    var refusePickedWrites: Exception? = null
+    var refusePickedReads: Exception? = null
+    var writesHanded: CountDownLatch? = null
+    private val inHand = AtomicInteger()
+    val mostInHand = AtomicInteger()
+
+    override fun read(name: String): String? {
+        failReads[name]?.let { throw it }
+        return kept[name]
+    }
+
+    override fun write(name: String, text: String) {
+        failWrites[name]?.let { throw it }
+        val now = inHand.incrementAndGet()
+        mostInHand.updateAndGet { maxOf(it, now) }
+        try {
+            Thread.sleep(2)
+            kept[name] = text
+        } finally {
+            inHand.decrementAndGet()
+            writesHanded?.countDown()
+        }
+    }
+
+    override fun readPicked(uri: String): String = refusePickedReads?.let { throw it } ?: (picked[uri] ?: throw IOException("no such file: $uri"))
+
+    override fun writePicked(uri: String, text: String) {
+        refusePickedWrites?.let { throw it }
+        kept[uri] = text
     }
 }

@@ -8,6 +8,8 @@ class GearFormatTest {
     @Test
     fun numbersHaveNoDecimalUnlessThereIsOne() {
         assertEquals("3,500", GearFormat.number(3500.0, decimals = 0))
+        assertEquals("3500", GearFormat.number(3500.0, decimals = 0, grouped = false))      // a field that is typed into: no comma to take out again
+        assertEquals("12345.5", GearFormat.number(12345.5, grouped = false))
         assertEquals("210", GearFormat.number(210.0))
         assertEquals("3.5", GearFormat.number(3.5))
         assertEquals("15.25", GearFormat.number(15.25))

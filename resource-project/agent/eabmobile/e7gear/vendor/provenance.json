@@ -1,0 +1,207 @@
+{
+ "source": {
+  "repository": "E7gear/e7gear.github.io",
+  "commit": "fcbf1da25972b9a5f0dae94ee863834c51fdb17a",
+  "deployed_at": "2026-12-13 04:06 UTC",
+  "bundle_bytes": 67725016,
+  "bundle_sha256": "1f98a0208ec8bd8fd2013d5f33f8f4451f19c9c0758b0a9db6baf3ae12985074"
+ },
+ "vendored_on": "2026-12-13",
+ "permission": "만든이의 허락이다. 이 프로젝트의 소유자가 2026-12-13에 확인했다(만든이가 포팅을 부탁했다). 저장소에는 LICENSE 파일이 없다.",
+ "catalog": {
+  "original_bytes": 59937217,
+  "slim_bytes": 19466150
+ },
+ "files": {
+  "app/__init__.py": {
+   "kind": "code",
+   "bytes": 44,
+   "sha256": "0582b9572878e37efd28d7e4a8664fcfb34048f812aeda821108f9a02ba6d7ca"
+  },
+  "app/attainment_outlook.py": {
+   "kind": "code",
+   "bytes": 8056,
+   "sha256": "921707393b1a438bceaef513d3273a1e5d5cc7bae44a5044a7afe56ce4812c26"
+  },
+  "app/baseline_filter.py": {
+   "kind": "code",
+   "bytes": 7993,
+   "sha256": "955bf3a3f2a3e81deeed0203279f455701f9b73b23023e946e7ed498b3e041c1"
+  },
+  "app/completed_assessment.py": {
+   "kind": "code",
+   "bytes": 5707,
+   "sha256": "1a993e5e7060b703ac19ff70ec66ad2a2dff4a6aabbc3468d6e574705cac2ae8"
+  },
+  "app/contribution.py": {
+   "kind": "code",
+   "bytes": 10877,
+   "sha256": "db48d49f95355c488f3dc411814aa26faa2b87305ba440d0b93942ebc3a27bce"
+  },
+  "app/data/additional_heroes.json": {
+   "kind": "data",
+   "bytes": 2546,
+   "sha256": "96ca14491c4ddc0cab317f41ddf50997c1c421a230dc10f1ce733b012b976e78"
+  },
+  "app/data/build_profiles.json": {
+   "kind": "data",
+   "bytes": 415121,
+   "sha256": "400baa46f301fd47c2990e6919926e0f2125efa2825b7dc9662720cbc439ef90"
+  },
+  "app/data/fribbels_set_targets.json": {
+   "kind": "data",
+   "bytes": 162273,
+   "sha256": "ee629b6733dd7fd17023d5e2a48da9b4867fb2f22eaef568a249adb399aa247e"
+  },
+  "app/data/hero_base_stats.json": {
+   "kind": "data",
+   "bytes": 128093,
+   "sha256": "8c58280fb2fb5dd9b81c34f3b53966788e247994708b8a64f65a8f49b1142056"
+  },
+  "app/data/hero_release_order.json": {
+   "kind": "data",
+   "bytes": 166225,
+   "sha256": "82f4f46024fe566c5c0e235435a81a9afd265c7304572706569c8ee8359b1a12"
+  },
+  "app/data/hero_targets.json": {
+   "kind": "data",
+   "bytes": 223006,
+   "sha256": "e69499484d83e6a6519fa001dcbcb9e619417085ea463112d68a8f76eac8a980"
+  },
+  "app/data/judge_pick_ranks.json": {
+   "kind": "data",
+   "bytes": 4556,
+   "sha256": "ba5cc5361d37daa7760dc115917c61c7378aaf4c01e86668255fef4e0344499f"
+  },
+  "app/data/meta_targets.json": {
+   "kind": "data-slimmed",
+   "bytes": 19466150,
+   "sha256": "9cfd6692601da86368a601ee02b6f4ba8d4f165b5fe48bb8aaac6813aef87de8"
+  },
+  "app/data/rta_snapshot.json": {
+   "kind": "data",
+   "bytes": 30352,
+   "sha256": "fe5f751cb7ac6ea46df92e8fccad4cf84d44ec0bb91e0211f64e768ba84104f4"
+  },
+  "app/data/rules.json": {
+   "kind": "data",
+   "bytes": 141453,
+   "sha256": "d0da52643069e9bfb1fb4179a9ec10fb926d2635e96ecb52f23c4b99a4876d44"
+  },
+  "app/data/user_spec_presets.json": {
+   "kind": "data",
+   "bytes": 515008,
+   "sha256": "304063dc6c0196a0231d3f9612eb55d66d910bf060e86734a41d2123b91058c4"
+  },
+  "app/enhancement_plan.py": {
+   "kind": "code",
+   "bytes": 30930,
+   "sha256": "4fcf6b5218286141a2949ad427641d301b5b99d12c0d87dcf40c1a6291a7a683"
+  },
+  "app/evaluator.py": {
+   "kind": "code",
+   "bytes": 122397,
+   "sha256": "a2080761877303766a1656dbc141c4fed22642fa220e5d5a421d58364695e2a1"
+  },
+  "app/gear_planner.py": {
+   "kind": "code",
+   "bytes": 20709,
+   "sha256": "0592c2704e2acbb4c13a19450c8d30b17d62644e254fc7d0d91a1ba07af6af2a"
+  },
+  "app/growth_assessment.py": {
+   "kind": "code",
+   "bytes": 21803,
+   "sha256": "5e7d1ef7a4e8356c473ae919acced76b46a0661744377a78b48a4d6154f7ccc1"
+  },
+  "app/growth_reference.py": {
+   "kind": "code",
+   "bytes": 2179,
+   "sha256": "2b9bca9b9da20607cba5746427a10229acd27122395f9979b48940c60dc51657"
+  },
+  "app/hero_catalog.py": {
+   "kind": "code",
+   "bytes": 1686,
+   "sha256": "db08a9e5502b4f2a3fabf7450dc13221a130fd1060749d7d9ce105075c04866b"
+  },
+  "app/hero_targets.py": {
+   "kind": "code",
+   "bytes": 14070,
+   "sha256": "f82db5eb736c5dad71ab4b5b73f6bd63ef1cdea3180c1c1c99c15c2e61b6ae43"
+  },
+  "app/mainstat_values.py": {
+   "kind": "code",
+   "bytes": 2775,
+   "sha256": "bfdff6d15f084245b3b41d71bb6f669ba16271a6d4d39748a4e10b9aa168c465"
+  },
+  "app/meta_targets.py": {
+   "kind": "code",
+   "bytes": 24349,
+   "sha256": "99f36b68ed4e67548db21d890cf7293379760705692a616af7fbbb70f71a32ca"
+  },
+  "app/modification_assessment.py": {
+   "kind": "code",
+   "bytes": 18326,
+   "sha256": "83b40eb986f9b7722822b11c8473141f819d9fe37e92f77551a46572877d9124"
+  },
+  "app/opener_role.py": {
+   "kind": "code",
+   "bytes": 4566,
+   "sha256": "0a238a1ab9d15f8877269b04ffa62c4e7c446c3f3d623cb1ad56325bbf00449c"
+  },
+  "app/parser.py": {
+   "kind": "code",
+   "bytes": 12786,
+   "sha256": "c25167b029129f481e88804bf1b9ed1781bcb38c20b49e01de3f1916f6e0c010"
+  },
+  "app/policies.py": {
+   "kind": "code",
+   "bytes": 29645,
+   "sha256": "c67a7b699c8257c9d2dd6cceb069c19ff090fe205dbdb4b0b7ac91f29d582bf7"
+  },
+  "app/priority_cap.py": {
+   "kind": "code",
+   "bytes": 3532,
+   "sha256": "ecc647711be6b2e69fb411c70f8c210df9e8e2c39fba6445cf4f786ade4eb7c2"
+  },
+  "app/reforge_assessment.py": {
+   "kind": "code",
+   "bytes": 19116,
+   "sha256": "c22063c9ef7a1428de1f7b34b826d5658622e7840d97d20695318de05432c0b3"
+  },
+  "app/set_names.py": {
+   "kind": "code",
+   "bytes": 903,
+   "sha256": "7c50b6049b747a2eb1b36d049cc4b30bd96f0ea1f8e63d38d29e337952f54e50"
+  },
+  "app/slot_target_attainment.py": {
+   "kind": "code",
+   "bytes": 21835,
+   "sha256": "b915e9e0675b54405400a3fc69a8b44b97147da6a14a8c1f43125e227a4be6be"
+  },
+  "app/spec_builds.py": {
+   "kind": "code",
+   "bytes": 6626,
+   "sha256": "1164d3214f3cafba56c891d91d7a448d65ceffcc081ac22a148ff7b4b0687049"
+  },
+  "app/speed_budget.py": {
+   "kind": "code",
+   "bytes": 8704,
+   "sha256": "bc777d580a2ea921c223595c4c2a7e26f4ee0539889631e3614c311dfcd7763d"
+  },
+  "app/upgrade_guidance.py": {
+   "kind": "code",
+   "bytes": 32542,
+   "sha256": "fb6635772aa035c3e89d582245d9afdc8034b5238d53db1881b5d1a32acce741"
+  },
+  "app/user_specs.py": {
+   "kind": "code",
+   "bytes": 13360,
+   "sha256": "daa86d0560b8d77c81c7a8be7ba19b936f2154c55c7466c2bd9a938d3168af96"
+  },
+  "web_api.py": {
+   "kind": "code",
+   "bytes": 6632,
+   "sha256": "59e9b9b454881e05cb2c0e330aadccc3034d0142b73469d2ff739af1fca24d1c"
+  }
+ }
+}

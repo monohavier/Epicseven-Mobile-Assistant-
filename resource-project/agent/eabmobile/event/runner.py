@@ -6,8 +6,9 @@ call to ten minutes, and a stop is seen within 0.1 seconds. A tap is never sent 
 yield is a sleep or another look, so handing control back costs a run nothing in freshness. The one place EAB taps
 without looking first is kept as it is — the mission box, five times on the frame that showed the main screen.
 
-The run ends by a stop or by an error, never by a decision (EAB's MinigameAction.STOP is never decided). Nothing here
-reads the clock or the screen by itself: the session's device and clock do.
+The run ends by a stop or by an error, never by a decision (EAB's MinigameAction.STOP is never decided). The one way
+it differs from EAB is how long a screen that cannot be named is looked at (UNKNOWN_AFTER_SEEN). Nothing here reads
+the clock or the screen by itself: the session's device and clock do.
 """
 import logging
 import uuid
@@ -26,6 +27,11 @@ from .settings import EventSettings
 logger = logging.getLogger('eabmobile.event')
 
 SLICE_SECONDS = 240.0  # the host allows ten minutes a call; four leaves room for the job in hand
+# EAB ends a run after `max_consecutive_unknown` looks at a screen it cannot name (its event_config.json: five, two
+# seconds apart). That is kept for a run that has not yet seen the minigame: started somewhere else, it ends at once.
+# Once the minigame has been seen, a screen that cannot be named is most often something over it that goes by itself
+# (a reconnecting notice, an animation), so nothing is pressed and the run keeps looking this many times before it ends.
+UNKNOWN_AFTER_SEEN = 90
 UPGRADE_SETTLE = 1.0   # EAB UPGRADE_SETTLE_DELAY_SEC: after an upgrade took, before the drawer is read again
 A_POPUP = (ScreenState.REWARD_POPUP, ScreenState.CONFIRM_POPUP)
 AFTER_THE_BAG_TAP = (ScreenState.BAG_OPEN,) + A_POPUP
@@ -115,6 +121,7 @@ class EventRunner(SessionRunner):
 
     def _run(self):
         unknown = 0
+        seen = False                           # whether the minigame has been seen in this run
         pending = None
         while True:
             self._guard()
@@ -128,13 +135,19 @@ class EventRunner(SessionRunner):
             if state is ScreenState.UNKNOWN:
                 unknown += 1
                 self.status.stats.unknown += 1
-                if unknown > self.config['max_consecutive_unknown']:
+                eabs = self.config['max_consecutive_unknown']
+                if seen and unknown == eabs + 1:
+                    logger.info('알 수 없는 화면이 %d번 이어지고 있습니다. 아무것도 누르지 않고 %d번까지 기다립니다.',
+                                unknown, UNKNOWN_AFTER_SEEN)
+                # the minigame not yet seen: EAB's limit. Seen: what cannot be named is waited for (UNKNOWN_AFTER_SEEN)
+                if unknown > (max(eabs, UNKNOWN_AFTER_SEEN) if seen else eabs):
                     logger.error('미니게임 화면을 연속으로 판별하지 못해 중지합니다.')
                     raise EabError(Reason.ERR_UNKNOWN_SCREEN,
                                    f'미니게임 화면을 연속으로 {unknown}번 판별하지 못했습니다. 아르티나 키우기 메인 화면이 맞는지 '
                                    f'확인해 주세요.')
             else:
                 unknown = 0
+                seen = True
                 if state in MAIN_STATES:
                     self._complete_upgrade_cycle()
             action, reason = self.policy.decide(observation, self.clock.now())
@@ -337,47 +350,51 @@ class EventRunner(SessionRunner):
         return following
 
     def _perform_upgrade(self, observation, frame):
-        """The leftmost card, as often as it takes, at the most EAB's number per visit; the drawer is closed when the
-        cost shows red, when a tap has no effect, or at the end."""
+        """The leftmost card, as often as it takes, at the most EAB's number per visit. A tap counts as an upgrade
+        only when its card's change is still there a second after it was first seen (EAB v1.8.12: a change seen
+        once was counted, and a cost in red closed the drawer). A tap with no lasting change closes the drawer at
+        EAB's deadline, and so does the end of the visit."""
         current = observation
         for _ in range(self.config['max_upgrades_per_visit']):
-            if current.details.get('first_upgrade_red_cost', False):
-                logger.info('업그레이드 비용 부족(빨간색 표시)으로 업그레이드 창을 닫습니다.')
-                return (yield from self._close_upgrade_and_backoff())
             before = self.perception.first_upgrade_card(self._last.image)
             self._tap(frame, current.confirm_button_pos or self._point('upgrade_first_button'))
             deadline = self.clock.now() + self.config['upgrade_effect_timeout_sec']
-            left_drawer = False
+            confirm_at = None                 # when a change first seen may count: a second after it was first seen
             while True:
                 latest, latest_frame = self._look()
                 state = latest.screen_state
-                if state in A_POPUP:
-                    return latest, latest_frame
-                if state is not ScreenState.UPGRADE_OPEN:
-                    left_drawer = True
-                else:
+                now = self.clock.now()
+                if state is ScreenState.UPGRADE_OPEN:
                     changed = self.perception.card_changed(before, self.perception.first_upgrade_card(latest_frame.image))
-                    if left_drawer or changed:
-                        yield
-                        self._sleep(UPGRADE_SETTLE)
-                        latest, latest_frame = self._look()
-                        if latest.screen_state in A_POPUP:
-                            return latest, latest_frame
+                    if not changed:
+                        confirm_at = None
+                    elif confirm_at is None:
+                        confirm_at = now + UPGRADE_SETTLE
+                    elif now >= confirm_at:
                         self.status.stats.upgrades_completed += 1
                         self._upgrades_in_cycle += 1
                         logger.info('업그레이드 1회를 완료했습니다. (누적 %d회)', self.status.stats.upgrades_completed)
-                        if latest.screen_state is not ScreenState.UPGRADE_OPEN:
-                            if latest.screen_state in MAIN_STATES:
-                                self._complete_upgrade_cycle()
-                            return latest, latest_frame
                         current, frame = latest, latest_frame
                         break
-                now = self.clock.now()
-                if now >= deadline:
-                    logger.info('업그레이드 반응이 없어(비용 부족) 업그레이드 창을 닫습니다.')
+                elif state is ScreenState.UNKNOWN:
+                    confirm_at = None         # what came over the drawer tells nothing: the change must show itself again
+                else:
+                    # a popup, or the main screen: the loop's to deal with, and nothing is counted for it
+                    if state in MAIN_STATES:
+                        self._complete_upgrade_cycle()
+                    return latest, latest_frame
+                # A change first seen near the deadline still needs its full second to settle (EAB).
+                if confirm_at is not None:
+                    yield
+                    self._sleep(confirm_at - now)
+                elif now >= deadline:
+                    if state is not ScreenState.UPGRADE_OPEN:
+                        return latest, latest_frame
+                    logger.info('업그레이드 카드 변화가 유지되지 않아 창을 닫습니다.')
                     return (yield from self._close_upgrade_and_backoff())
-                yield
-                self._sleep(min(self.timings.poll, max(0.0, deadline - now)))
+                else:
+                    yield
+                    self._sleep(min(self.timings.poll, deadline - now))
         return (yield from self._close_upgrade_and_backoff())
 
     def _open_challenge(self, observation, frame):

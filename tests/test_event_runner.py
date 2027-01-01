@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'resource-project' 
 from eabmobile.errors import Reason
 from eabmobile.event.layout import event_config, event_layout
 from eabmobile.event.perception import Observation, ScreenState as S
-from eabmobile.event.runner import SLICE_SECONDS, EventRunner
+from eabmobile.event.runner import SLICE_SECONDS, UNKNOWN_AFTER_SEEN, EventRunner
 from eabmobile.event.settings import EventSettings
 from eabmobile.journal import Journal
 from eabmobile.machine import RunState
@@ -28,8 +28,10 @@ STORAGE = on(S.BAG_OPEN, confirm_button_pos=SELL_ALL, details={'sell_button_acti
 EMPTY_STORAGE = on(S.BAG_OPEN, details={'sell_button_active': False})
 
 
-def drawer(card, red=False):
-    return on(S.UPGRADE_OPEN, confirm_button_pos=FIRST, details={'card': card, 'first_upgrade_red_cost': red})
+def drawer(card):
+    """The upgrade drawer. A cost in red is not looked for (EAB v1.8.12 took that reading out): a tap that cannot be
+    paid for simply leaves the card as it was."""
+    return on(S.UPGRADE_OPEN, confirm_button_pos=FIRST, details={'card': card})
 
 
 def main(challenge=False, arrow=False, badge=False, fever=False):
@@ -60,6 +62,7 @@ class Game:
 
     def capture(self):
         self.captures += 1
+        assert self.captures < 200_000, 'the run makes no progress: looked at the screen 200,000 times'
         shown = self.screen() if callable(self.screen) else self.screen
         if isinstance(shown, Exception):
             raise shown
@@ -262,7 +265,7 @@ class Popups(Run):
 
 
 class Upgrades(Run):
-    def one_visit(self, red=False, effect=True, visits=30):
+    def one_visit(self, effect=True, visits=30):
         """A game that shows the arrow, a drawer whose first card changes when tapped (`effect`), and closes to a
         main screen without the arrow."""
         game = Game(main(arrow=True))
@@ -270,23 +273,22 @@ class Upgrades(Run):
 
         def tapped(x, y):
             if (x, y) == UPGRADE:
-                game.screen = drawer(0, red)
+                game.screen = drawer(0)
             elif (x, y) == FIRST:
                 if effect:
                     cards[0] += 1
-                game.screen = drawer(cards[0], red)
+                game.screen = drawer(cards[0])
             elif (x, y) == UPGRADE_CLOSE:
                 game.screen = MAIN
         game.on_tap = tapped
         return game, dict(event_config(), max_upgrades_per_visit=visits)
 
-    def test_the_drawer_opens_for_the_arrow_and_a_cost_in_red_closes_it(self):
-        game, config = self.one_visit(red=True)
-        runner, _ = self.play(game, config=config, stop_at=30)
-        self.assertEqual(game.taps, [(UPGRADE[0], UPGRADE[1], 0.0), (UPGRADE_CLOSE[0], UPGRADE_CLOSE[1], 0.5)])
-        self.assertEqual(runner.status.stats.upgrades_completed, 0)
+    def taps_of(self, game, point):
+        return [t for x, y, t in game.taps if (x, y) == point]
 
     def test_upgrades_are_made_from_the_left_as_long_as_they_take_until_the_visit_s_limit(self):
+        # each one counts a second after its change was first seen (EAB v1.8.12: the change must last); the next is
+        # tapped the moment the one before counted, and with the visit's limit reached the drawer closes at once
         game, config = self.one_visit(visits=2)
         runner, _ = self.play(game, config=config, stop_at=12)
         self.assertEqual(game.taps, [(UPGRADE[0], UPGRADE[1], 0.0), (FIRST[0], FIRST[1], 0.5), (FIRST[0], FIRST[1], 2.0),
@@ -299,6 +301,171 @@ class Upgrades(Run):
         # EAB's three and a half seconds are counted from after the tap's own delay, and looked at every 0.4: 4.5
         self.assertEqual(game.taps, [(UPGRADE[0], UPGRADE[1], 0.0), (FIRST[0], FIRST[1], 0.5), (UPGRADE_CLOSE[0], UPGRADE_CLOSE[1], 4.5)])
         self.assertEqual(runner.status.stats.upgrades_completed, 0)
+
+    def test_a_change_that_does_not_last_a_second_is_not_an_upgrade(self):
+        # the card changes the moment it is tapped and is itself again soon after: an animation, not an upgrade
+        # (EAB v1.8.12 counted a change seen once). Not counted; the drawer is closed at EAB's deadline, saying so.
+        game, config = self.one_visit(visits=30)
+        tapped_at = []
+
+        def tapped(x, y):
+            if (x, y) == UPGRADE:
+                game.screen = drawer(0)
+            elif (x, y) == FIRST:
+                tapped_at.append(game.clock.now())
+                game.screen = lambda: drawer(1 if game.clock.now() - tapped_at[-1] < 0.6 else 0)
+            elif (x, y) == UPGRADE_CLOSE:
+                game.screen = MAIN
+        game.on_tap = tapped
+        with self.assertLogs('eabmobile.event', level='INFO') as logs:
+            runner, _ = self.play(game, config=config, stop_at=12)
+        self.assertEqual(game.taps, [(UPGRADE[0], UPGRADE[1], 0.0), (FIRST[0], FIRST[1], 0.5), (UPGRADE_CLOSE[0], UPGRADE_CLOSE[1], 4.5)])
+        self.assertEqual(runner.status.stats.upgrades_completed, 0)
+        self.assertTrue(any('변화가 유지되지 않아' in line for line in logs.output), logs.output)
+
+    def test_a_change_first_seen_at_the_deadline_still_gets_its_full_second(self):
+        # the card changes just before the look that would close the drawer (the deadline): the whole second is
+        # given from there (EAB: "a change first seen near the deadline still needs a full second to settle")
+        game, config = self.one_visit(visits=1)
+        tapped_at = []
+
+        def tapped(x, y):
+            if (x, y) == UPGRADE:
+                game.screen = drawer(0)
+            elif (x, y) == FIRST:
+                tapped_at.append(game.clock.now())
+                game.screen = lambda: drawer(1 if game.clock.now() - tapped_at[-1] >= 3.8 else 0)
+            elif (x, y) == UPGRADE_CLOSE:
+                game.screen = MAIN
+        game.on_tap = tapped
+        runner, _ = self.play(game, config=config, stop_at=12)
+        # looks fall at 1.0, 1.4, …, 4.2, then at the deadline 4.5 (3.8 s after the tap was 4.3): first seen there,
+        # counted at 5.5
+        self.assertEqual(game.taps, [(UPGRADE[0], UPGRADE[1], 0.0), (FIRST[0], FIRST[1], 0.5), (UPGRADE_CLOSE[0], UPGRADE_CLOSE[1], 5.5)])
+        self.assertEqual(runner.status.stats.upgrades_completed, 1)
+
+    def test_an_unknown_screen_while_the_change_is_confirmed_undoes_the_confirmation(self):
+        # the card had changed, then a screen that cannot be named came over, and the card is itself again: nothing
+        # is counted on the strength of that one change (EAB v1.8.12)
+        game, config = self.one_visit(visits=30)
+
+        def tapped(x, y):
+            if (x, y) == UPGRADE:
+                game.screen = drawer(0)
+            elif (x, y) == FIRST:
+                since = game.captures
+
+                def later():
+                    looks = game.captures - since
+                    return drawer(1) if looks == 1 else UNKNOWN if looks == 2 else drawer(0)
+                game.screen = later
+            elif (x, y) == UPGRADE_CLOSE:
+                game.screen = MAIN
+        game.on_tap = tapped
+        runner, _ = self.play(game, config=config, stop_at=12)
+        self.assertEqual(game.taps, [(UPGRADE[0], UPGRADE[1], 0.0), (FIRST[0], FIRST[1], 0.5), (UPGRADE_CLOSE[0], UPGRADE_CLOSE[1], 4.5)])
+        self.assertEqual(runner.status.stats.upgrades_completed, 0)
+
+    def test_after_a_screen_that_cannot_be_named_the_change_is_given_a_new_second(self):
+        # changed, then what cannot be named, then changed again: the second runs from that second seeing (EAB
+        # v1.8.12) — the one change seen before what came over is not half a confirmation
+        game, config = self.one_visit(visits=1)
+
+        def tapped(x, y):
+            if (x, y) == UPGRADE:
+                game.screen = drawer(0)
+            elif (x, y) == FIRST:
+                since = game.captures
+
+                def later():
+                    return UNKNOWN if game.captures - since == 2 else drawer(1)
+                game.screen = later
+            elif (x, y) == UPGRADE_CLOSE:
+                game.screen = MAIN
+        game.on_tap = tapped
+        runner, _ = self.play(game, config=config, stop_at=12)
+        # looks: changed at 1.0, unknown at 2.0, changed at 2.4 — the second starts there —, counted at 3.4
+        self.assertEqual(game.taps, [(UPGRADE[0], UPGRADE[1], 0.0), (FIRST[0], FIRST[1], 0.5), (UPGRADE_CLOSE[0], UPGRADE_CLOSE[1], 3.4)])
+        self.assertEqual(runner.status.stats.upgrades_completed, 1)
+
+    def test_a_drawer_that_gives_way_to_the_main_screen_after_an_upgrade_still_completes_the_cycle(self):
+        # the second tap closed the drawer by itself (no close of ours): the visit still counts as a cycle, so the
+        # challenge a failure had put off is opened again (EAB)
+        ready_arrow = main(challenge=True, arrow=True)
+        game = Game(on(S.CHALLENGE_FAILED, confirm_button_pos=RESULT_FAIL), stop_at=12)
+        taps = []
+
+        def tapped(x, y):
+            if (x, y) == RESULT_FAIL:
+                game.screen = ready_arrow
+            elif (x, y) == UPGRADE:
+                game.screen = drawer(0)
+            elif (x, y) == FIRST:
+                taps.append(FIRST)
+                game.screen = main(challenge=True) if len(taps) == 2 else drawer(1)
+            elif (x, y) == CHALLENGE:
+                game.screen = on(S.CHALLENGE_OPEN, confirm_button_pos=CLOSE, details={'popup_challenge_ready': False})
+        game.on_tap = tapped
+        runner, _ = self.play(game, config=dict(event_config(), max_upgrades_per_visit=2))
+        self.assertEqual(self.points(game)[:5], [RESULT_FAIL, UPGRADE, FIRST, FIRST, CHALLENGE])
+        self.assertEqual((runner.status.stats.challenges_failed, runner.status.stats.challenges_started, runner.status.stats.upgrades_completed), (1, 0, 1))
+
+    def test_a_popup_on_the_look_at_the_deadline_is_handed_over_and_the_drawer_is_not_closed(self):
+        # at the deadline the drawer's close is pressed only while the drawer is what is on show (EAB v1.8.12):
+        # a popup that came over it is the loop's, and nothing is pressed where the drawer's close would be
+        game, config = self.one_visit(visits=30)
+        tapped_at = []
+
+        def tapped(x, y):
+            if (x, y) == UPGRADE:
+                game.screen = drawer(0)
+            elif (x, y) == FIRST:
+                tapped_at.append(game.clock.now())
+                game.screen = lambda: on(S.REWARD_POPUP, confirm_button_pos=CLOSE) if game.clock.now() - tapped_at[-1] >= 3.9 else drawer(0)
+            elif (x, y) == CLOSE:
+                game.screen = MAIN
+        game.on_tap = tapped
+        runner, _ = self.play(game, config=config, stop_at=8)
+        self.assertEqual(game.taps[:3], [(UPGRADE[0], UPGRADE[1], 0.0), (FIRST[0], FIRST[1], 0.5), (CLOSE[0], CLOSE[1], 4.5)])
+        self.assertEqual(self.taps_of(game, UPGRADE_CLOSE), [])
+        self.assertEqual(runner.status.stats.upgrades_completed, 0)
+
+    def test_a_screen_that_cannot_be_named_on_the_look_at_the_deadline_is_the_loop_s(self):
+        # the same for what cannot be named: handed to the loop, which waits for it; the drawer's close is not
+        # pressed over it (before EAB v1.8.12 it was)
+        game, config = self.one_visit(visits=30)
+        tapped_at = []
+
+        def tapped(x, y):
+            if (x, y) == UPGRADE:
+                game.screen = drawer(0)
+            elif (x, y) == FIRST:
+                tapped_at.append(game.clock.now())
+                game.screen = lambda: UNKNOWN if game.clock.now() - tapped_at[-1] >= 3.9 else drawer(0)
+            elif (x, y) == UPGRADE_CLOSE:
+                game.screen = MAIN
+        game.on_tap = tapped
+        runner, _ = self.play(game, config=config, stop_at=8)
+        self.assertEqual(game.taps, [(UPGRADE[0], UPGRADE[1], 0.0), (FIRST[0], FIRST[1], 0.5)])
+        self.assertGreaterEqual(runner.status.stats.unknown, 1)
+        self.assertEqual(runner.status.stats.upgrades_completed, 0)
+
+    def test_a_popup_over_the_drawer_while_the_change_is_confirmed_is_handed_over_and_not_counted(self):
+        # the popup ends the visit's upgrades at once and is the loop's to deal with; the drawer is not closed (EAB)
+        game = Game(main(arrow=True), stop_at=6)
+
+        def tapped(x, y):
+            if (x, y) == UPGRADE:
+                game.screen = drawer(0)
+            elif (x, y) == FIRST:
+                game.screen = on(S.REWARD_POPUP, confirm_button_pos=CLOSE)
+            elif (x, y) == CLOSE:
+                game.screen = MAIN
+        game.on_tap = tapped
+        runner, _ = self.play(game)
+        self.assertEqual(game.taps[:3], [(UPGRADE[0], UPGRADE[1], 0.0), (FIRST[0], FIRST[1], 0.5), (CLOSE[0], CLOSE[1], 1.0)])
+        self.assertEqual(runner.status.stats.upgrades_completed, 0)
+        self.assertEqual(self.taps_of(game, UPGRADE_CLOSE), [])
 
     def test_a_popup_that_comes_up_over_the_drawer_is_closed_first(self):
         game = Game(main(arrow=True), stop_at=6)
@@ -314,37 +481,39 @@ class Upgrades(Run):
         self.play(game)
         self.assertEqual([(x, y, t) for x, y, t in game.taps[:3]], [(UPGRADE[0], UPGRADE[1], 0.0), (FIRST[0], FIRST[1], 0.5), (CLOSE[0], CLOSE[1], 1.0)])
 
-    def test_after_the_drawer_was_closed_for_lack_of_gold_it_opens_again_after_three_sells(self):
+    def test_after_a_drawer_where_nothing_could_be_paid_for_was_closed_it_opens_again_after_three_sells(self):
+        # nothing can be paid for: the tap leaves the card as it was, and the drawer is closed at EAB's deadline
         arrow = main(arrow=True)
         game = Game(arrow)
 
         def tapped(x, y):
             if (x, y) == UPGRADE:
-                game.screen = drawer(0, red=True)
+                game.screen = drawer(0)
             elif (x, y) in (UPGRADE_CLOSE, SELL_ALL):
                 game.screen = arrow
             elif (x, y) == BAG:
                 game.screen = STORAGE
         game.on_tap = tapped
-        runner, _ = self.play(game, settings=EventSettings(bag_check_minutes=0.05), stop_at=15)   # a check every 3 s
+        runner, _ = self.play(game, settings=EventSettings(bag_check_minutes=0.05), stop_at=19)   # a check every 3 s
         opened = self.times(game, UPGRADE)
         self.assertEqual(len(opened), 2)
         self.assertAlmostEqual(opened[0], 0.0)
-        # the third sale was made at 13.5: the drawer comes before the missions of that sale (EAB's order)
-        self.assertAlmostEqual(opened[1], 14.0, delta=0.2)
+        # the drawer stayed open to 4.5 (the deadline); bag checks fell at 5.0, 10.0 and 15.0, the third sale was made
+        # at 15.5, and the drawer comes before the missions of that sale (EAB's order)
+        self.assertAlmostEqual(opened[1], 16.0, delta=0.2)
         self.assertEqual((runner.status.stats.upgrades_completed, runner.status.stats.bag_clears), (0, 3))
 
     def test_the_n_badge_opens_the_drawer_before_a_full_bag_is_emptied(self):
-        game = Game(on(S.BAG_FULL, upgrade_new_badge=True, upgrade_button_pos=UPGRADE), stop_at=3)
+        game = Game(on(S.BAG_FULL, upgrade_new_badge=True, upgrade_button_pos=UPGRADE), stop_at=8)
 
         def tapped(x, y):
             if (x, y) == UPGRADE:
-                game.screen = drawer(0, red=True)
+                game.screen = drawer(0)
             elif (x, y) == UPGRADE_CLOSE:
                 game.screen = on(S.BAG_FULL)
         game.on_tap = tapped
         self.play(game)
-        self.assertEqual(self.points(game)[:3], [UPGRADE, UPGRADE_CLOSE, BAG])
+        self.assertEqual(self.points(game)[:4], [UPGRADE, FIRST, UPGRADE_CLOSE, BAG])
 
 
 class Challenges(Run):
@@ -439,6 +608,37 @@ class WhatEndsARun(Run):
         runner, _ = self.play(game)
         self.assertEqual(runner.status.reason, Reason.USER_STOP)
         self.assertGreaterEqual(runner.status.stats.unknown, 30)   # four unknown looks to every known one, never six
+
+    def test_a_screen_that_cannot_be_named_for_longer_than_eabs_limit_does_not_end_a_run_that_has_seen_the_minigame(self):
+        # a reconnecting notice that stays a minute: EAB would have ended the run at the sixth look
+        game = Game(lambda: UNKNOWN if 2 <= game.captures <= 31 else MAIN, stop_at=400)
+        runner, _ = self.play(game, settings=EventSettings(bag_check_minutes=100))
+        self.assertEqual((runner.status.state, runner.status.reason), (RunState.CANCELLED, Reason.USER_STOP))
+        self.assertEqual((runner.status.stats.unknown, game.taps), (30, []))
+        self.assertAlmostEqual(game.clock.now(), 400, delta=0.11)
+
+    def test_nothing_is_pressed_while_the_screen_cannot_be_named_however_long_it_lasts(self):
+        game = Game(lambda: UNKNOWN if game.captures >= 2 else MAIN, stop_at=400)
+        runner, _ = self.play(game, settings=EventSettings(bag_check_minutes=1))
+        self.assertEqual(game.taps, [])   # the bag check fell due at 60 seconds, on a screen that is not one to press on
+        self.assertEqual((runner.status.state, runner.status.reason), (RunState.FAILED, Reason.ERR_UNKNOWN_SCREEN))
+        self.assertIn('아르티나 키우기', runner.status.detail)
+
+    def test_a_run_that_has_seen_the_minigame_ends_after_three_minutes_of_screens_it_cannot_name(self):
+        game = Game(lambda: UNKNOWN if game.captures >= 2 else MAIN)
+        runner, _ = self.play(game, settings=EventSettings(bag_check_minutes=100))
+        self.assertEqual((runner.status.state, runner.status.reason), (RunState.FAILED, Reason.ERR_UNKNOWN_SCREEN))
+        self.assertEqual((game.captures, game.taps), (UNKNOWN_AFTER_SEEN + 2, []))
+        self.assertAlmostEqual(game.clock.now(), 2 * (UNKNOWN_AFTER_SEEN + 1), delta=0.5)   # looked at every two seconds
+
+    def test_the_wait_for_the_screen_to_come_back_is_kept_across_a_slice(self):
+        # the minigame is seen for 200 seconds, then a minute and a half of what is not named; the slice ends inside it
+        game = Game(lambda: UNKNOWN if 101 <= game.captures <= 190 else MAIN, stop_at=500)
+        runner, calls = self.play(game, settings=EventSettings(bag_check_minutes=100))
+        self.assertEqual((runner.status.reason, game.taps), (Reason.USER_STOP, []))
+        self.assertEqual(calls, 2)   # handed back at 240 and 480 seconds, and the count of looks was kept across both
+        self.assertEqual(runner.status.stats.unknown, 90)
+        self.assertAlmostEqual(game.clock.now(), 500, delta=0.11)
 
     def test_a_capture_that_fails_three_times_ends_the_run(self):
         game = Game(RuntimeError('캡처 실패'))

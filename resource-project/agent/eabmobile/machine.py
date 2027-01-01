@@ -89,7 +89,22 @@ class EventStats:
     unknown: int = 0
 
 
-STATS = {'shop': Stats, 'penguin': PenguinStats, 'exploration': ExplorationStats, 'event': EventStats}
+@dataclass
+class GearJudgeStats:
+    """장비 일괄 판별 (e7gear): 85레벨 이상 장비 가운데 판별이 끝난 수와 사이트의 세 탭(보관·점수 미달·처분)의 수.
+    judged 는 엔진이 답한 장비의 수다(답하지 않은 것은 어느 탭에도 없다 — 사이트와 같다)."""
+    total: int = 0
+    keep: int = 0
+    below_score: int = 0
+    dispose: int = 0
+
+    @property
+    def judged(self) -> int:
+        return self.keep + self.below_score + self.dispose
+
+
+STATS = {'shop': Stats, 'penguin': PenguinStats, 'exploration': ExplorationStats, 'event': EventStats,
+         'gearjudge': GearJudgeStats}
 
 
 @dataclass
@@ -128,6 +143,9 @@ class RunStatus:
                     f'피버 {s.fever_activations} · 업그레이드 {s.upgrades_completed} · 도전 {s.challenges_started}'
                     f'(실패 {s.challenges_failed}) · 미션 {s.mission_claims} · 입력 {s.clicks}회'
                     + (f' · {self.detail}' if self.detail else ''))
+        if self.kind == 'gearjudge':
+            return (f'{self.state.value} {reason} · 판별 {s.judged}/{s.total} · 보관 {s.keep} · 점수 미달 {s.below_score} · '
+                    f'처분 {s.dispose}' + (f' · {self.detail}' if self.detail else ''))
         return (f'{self.state.value} {reason} · 회차 {s.cycles} · 갱신 {s.refreshes} · 하늘석 {s.skystones} · '
                 f'골드 {s.gold:,} · 신비의 메달 {s.mystic} · 성약의 책갈피 {s.covenant} · 우정 포인트 {s.friendship} · '
                 f'건너뜀 {s.skipped} · 미확인 {s.uncertain}')

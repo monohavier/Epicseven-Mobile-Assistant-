@@ -9,11 +9,17 @@ screen is looked at as soon as it can have changed (`_poll`) and the wait ends w
 the time EAB's fixed waits took at the most; every reading of the screen is the one EAB makes. The one reading
 that may not be taken early is "the listing is still for sale" after the buy tap: it counts only once
 `verify_settle` has passed, and a purchase that shows as sold at first sight is not waited for.
+
+Refresh (v0.3.14, EAB v1.8.11 `_refresh_shop`). The refresh button is looked for three times, 0.4 s apart — for a
+popup's or an animation's frames —; when the screen has gone dark under a server's loading it is waited for (15 s
+at the most) and the button is looked for once more; a confirmation that showed late from a tap before is
+confirmed. The time left is said from the average of the cycles done.
 """
 import logging
+import time
 import uuid
 from dataclasses import replace
-from typing import Optional
+from typing import Callable, Optional
 
 from ..errors import EabError, Reason
 from ..journal import Journal, TxStatus
@@ -29,6 +35,7 @@ logger = logging.getLogger('eabmobile.shop')
 PAID_SLICE_SECONDS = 240.0
 FREE_WAIT_SECONDS = 60.0
 FREE_CYCLE_SECONDS = 15 * 60.0
+ETA_LOG_INTERVAL = 600.0   # EAB _eta_log_interval: the time left is said at the fifth refresh done, then this often
 
 
 def _contains(box, point) -> bool:
@@ -36,14 +43,28 @@ def _contains(box, point) -> bool:
     return x <= point[0] < x + w and y <= point[1] < y + h
 
 
+def _duration(seconds: int) -> str:
+    """EAB _format_duration_ko: a length of time in words, to the unit it fits."""
+    seconds = max(0, int(seconds))
+    hours, rest = divmod(seconds, 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f'{hours}시간 {minutes}분' if minutes else f'{hours}시간'
+    return f'{minutes}분' if minutes else f'{secs}초'
+
+
 class SecretShopRunner(SessionRunner):
-    """One session. advance() runs a bounded slice and returns True when another slice should follow."""
+    """One session. advance() runs a bounded slice and returns True when another slice should follow. `wall` is the
+    clock of the day, for the hour the run is estimated to end (EAB time.time); the waits use `clock`."""
 
     def __init__(self, settings: ShopSettings, device: Device, perception: ShopPerception,
-                 journal: Journal, clock: Clock, status: RunStatus = None):
+                 journal: Journal, clock: Clock, status: RunStatus = None, wall: Callable[[], float] = time.time):
         self.settings = settings
         super().__init__(device, perception, journal, clock, status or RunStatus(session=uuid.uuid4().hex[:12]),
                          Timings())
+        self._wall = wall
+        self._started_at = None                  # the run's first cycle began: what the time left is counted from
+        self._eta_said_at = None                 # when the time left was last said
         self._refresh_tapped = False
         self._next_free_scan_at = None
         self._free_cycle_started_at = 0.0
@@ -67,6 +88,7 @@ class SecretShopRunner(SessionRunner):
 
     def _begin(self) -> None:
         self.status.state = RunState.CHECKING
+        self._started_at = self.clock.now()
         frame = self._capture()
         if self.perception.find_button(frame, 'refresh') is None:
             raise EabError(Reason.ERR_UNKNOWN_SCREEN, '상점 화면(갱신 버튼)을 찾지 못했습니다. 비밀상점 화면을 열어 두세요.')
@@ -224,7 +246,9 @@ class SecretShopRunner(SessionRunner):
         if self.status.stats.refreshes >= self.settings.paid_refresh_budget:
             self.status.finish(Reason.SKYSTONE_LIMIT)
             return None
-        return self._refresh()
+        frame = self._refresh()
+        self._say_time_left()
+        return frame
 
     def _scan(self, frame: Frame) -> dict:
         """Every wanted item on this frame. The frame is one the list was seen still on: nothing is waited for here."""
@@ -374,6 +398,12 @@ class SecretShopRunner(SessionRunner):
         if self._refresh_tapped:
             # The dialog state is unknown: a second tap could land anywhere.
             raise EabError(Reason.ERR_UNKNOWN_SCREEN, '갱신 확인 버튼을 찾지 못했습니다. 갱신 대화상자 상태를 확인하세요.')
+        # EAB _refresh_shop_with_recovery: before the scroll is reset, the confirmation of a tap before is looked for
+        # once more, on a frame taken for it — one that showed after the last look for the button is confirmed where it
+        # stands, not swiped over first (v0.3.15).
+        delayed = self._delayed_confirmation()
+        if delayed is not None:
+            return self._confirm_refresh(*delayed)
         logger.warning('갱신 버튼을 찾지 못해 스크롤 위치를 되돌리고 다시 시도합니다.')
         self._swipe(self._last, *SCROLL_UP, 0.0)
         self._wait_list(self.timings.refresh_recovery_wait)
@@ -383,18 +413,40 @@ class SecretShopRunner(SessionRunner):
         return frame
 
     def _refresh_once(self) -> Optional[Frame]:
-        """EAB _refresh_shop: the refresh button, the confirmation, then the new list (None when a button is missing)."""
-        timing, stats = self.timings, self.status.stats
-        frame = self._capture()
-        refresh = self.perception.find_button(frame, 'refresh')
+        """EAB _refresh_shop (v1.8.11): the refresh button — looked for again, and once more when a screen gone dark
+        under a loading has cleared —, the confirmation (also one that showed late from a tap before), then the new
+        list. None when no button is to be found."""
+        timing = self.timings
+        frame, refresh = self._find_refresh_button()
         if refresh is None:
-            return None
+            # the button is nowhere: perhaps the confirmation of a tap before is what is on show (EAB
+            # _confirm_delayed_refresh_dialog). It is confirmed as any refresh is, its record written first.
+            confirm = self.perception.find_button(frame, 'confirm')
+            if confirm is None:
+                return None
+            logger.info('늦게 뜬 갱신 확인창을 확인해 상점을 갱신합니다.')
+            return self._confirm_refresh(frame, confirm)
         tapped_at = self.clock.now()
         self._tap(frame, refresh.center, timing.dialog_settle)
         self._refresh_tapped = True
         frame, confirm = self._await_button('갱신 확인 버튼', lambda f: self.perception.find_button(f, 'confirm'), tapped_at)
         if confirm is None:
             return None
+        return self._confirm_refresh(frame, confirm)
+
+    def _delayed_confirmation(self):
+        """EAB _confirm_delayed_refresh_dialog: the confirmation of a tap before, looked for on a frame taken now.
+        The frame and the button, or None when none is on show."""
+        frame = self._capture()
+        confirm = self.perception.find_button(frame, 'confirm')
+        if confirm is None:
+            return None
+        logger.info('늦게 뜬 갱신 확인창을 확인해 상점을 갱신합니다.')
+        return frame, confirm
+
+    def _confirm_refresh(self, frame: Frame, confirm: Match) -> Frame:
+        """The confirmation's tap — its record written first —, then the new list: EAB _refresh_shop's second half."""
+        timing, stats = self.timings, self.status.stats
         tx = self.journal.open_transaction(self.status.session, 'refresh', None, frame.seq, 0, SKYSTONES_PER_REFRESH)
         self._pending = tx
         self._tap(frame, confirm.center, timing.dialog_settle)
@@ -412,6 +464,67 @@ class SecretShopRunner(SessionRunner):
             logger.info('상점 갱신 %d회 (하늘석 %d) — 목록은 %.1f초에 준비됨', stats.refreshes, stats.skystones,
                         timing.dialog_settle + self.list_ready_at)
         return frame
+
+    def _find_refresh_button(self):
+        """The refresh button on the frame it is found on. Looked for up to `refresh_button_attempts` times,
+        `refresh_button_retry_interval` apart and each on a new frame (EAB v1.8.11: "팝업 전환/애니메이션 프레임
+        대비 재시도" — a popup's closing or an animation can hide it for a frame or two); and when it was not, once
+        more if the screen had gone dark under a loading and has cleared. The last frame and None when it never is."""
+        timing = self.timings
+        frame, refresh = self._capture(), None
+        for attempt in range(max(1, timing.refresh_button_attempts)):
+            refresh = self.perception.find_button(frame, 'refresh')
+            if refresh is not None:
+                return frame, refresh
+            if attempt < timing.refresh_button_attempts - 1:
+                self._sleep(timing.refresh_button_retry_interval)
+                frame = self._capture()
+        if self._wait_for_loading_to_clear(frame):
+            frame = self._capture()
+            refresh = self.perception.find_button(frame, 'refresh')
+        return frame, refresh
+
+    def _wait_for_loading_to_clear(self, frame: Frame) -> bool:
+        """EAB v1.8.11 _wait_for_loading_screen_to_clear: a screen gone dark under a server's loading (its buttons
+        darkened with it) is waited for, a look every `loading_poll_interval` and `loading_wait` at the most. True
+        once the screen is light again. Nothing is pressed while it is dark."""
+        if not self.perception.dimmed(frame):
+            return False
+        logger.info('⏳ 게임 서버 로딩 또는 어두운 화면이 감지되어 해제를 대기합니다...')
+        deadline = self.clock.now() + max(0.0, self.timings.loading_wait)
+        while True:
+            left = deadline - self.clock.now()
+            if left <= 0:
+                break
+            self._sleep(min(max(0.2, self.timings.loading_poll_interval), left))
+            frame = self._capture()
+            if not self.perception.dimmed(frame):
+                logger.info('✅ 로딩 화면이 해제되어 상점 갱신을 다시 시도합니다.')
+                return True
+        logger.warning('⚠️ 로딩 대기 시간(%d초)이 지나도 어두운 화면이 유지됩니다.', int(self.timings.loading_wait))
+        return False
+
+    def _say_time_left(self) -> None:
+        """EAB v1.8.11 _update_eta: the time to the count asked for, from the average of the cycles done — said
+        once five are done, then every ETA_LOG_INTERVAL. (EAB leaves out the time it was paused; there is no pause
+        here.) Only said: the host's status has no room for it."""
+        done, wanted = self.status.stats.cycles, self.settings.refresh_count
+        left = max(0, wanted - done)
+        if left == 0 or self._started_at is None:          # (EAB also keeps its figures from three on: no log before five)
+            return
+        average = (self.clock.now() - self._started_at) / done
+        if average <= 0:
+            return
+        seconds = int(round(average * left))
+        now = self.clock.now()
+        first = self._eta_said_at is None and done >= 5
+        again = self._eta_said_at is not None and now - self._eta_said_at >= ETA_LOG_INTERVAL
+        if not (first or again):
+            return
+        self._eta_said_at = now
+        logger.info('⏱️ 예상 남은 시간: 약 %s (예상 완료: %s, 진행 %d/%d회, 남은 하늘석 약 %s개)', _duration(seconds),
+                    time.strftime('%H:%M', time.localtime(self._wall() + seconds)), done, wanted,
+                    f'{left * SKYSTONES_PER_REFRESH:,}')
 
     def _swipe(self, frame: Frame, start, end, delay: float) -> None:
         self._guard()

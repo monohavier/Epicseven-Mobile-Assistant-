@@ -1,0 +1,1582 @@
+{
+  "source": "https://epic7.onstove.com/ko/gg/herorecord",
+  "observed_at": "2026-10-10",
+  "season": "2026 폴",
+  "displayed_updated": "1일 전",
+  "scope": "각 등급별 픽률 상위 40개; 전체 영웅 목록이 아니며 등급 합산 통계가 아님",
+  "rate_columns": [
+    "pick_pct",
+    "win_pct",
+    "ban_pct"
+  ],
+  "cohorts": {
+    "warlord": [
+      {
+        "href": "/ko/gg/herorecord/c1183",
+        "name": "에스텔",
+        "rates": [
+          28.91,
+          50.92,
+          8.14
+        ],
+        "sets": [
+          "set_counter",
+          "set_immune"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2124",
+        "name": "조장 아룬카",
+        "rates": [
+          24.88,
+          47.74,
+          11.48
+        ],
+        "sets": [
+          "set_immune",
+          "set_shield"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2007",
+        "name": "집행관 빌트레드",
+        "rates": [
+          24.55,
+          51.3,
+          15.21
+        ],
+        "sets": [
+          "set_speed",
+          "set_torrent"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c6005",
+        "name": "천칭의 주인",
+        "rates": [
+          23.75,
+          53.31,
+          18.43
+        ],
+        "sets": [
+          "set_res",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2185",
+        "name": "리안나 루시엘라",
+        "rates": [
+          23.23,
+          49.78,
+          16.84
+        ],
+        "sets": [
+          "set_cri",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c5154",
+        "name": "조향사 비브리스",
+        "rates": [
+          22.84,
+          54.43,
+          10.2
+        ],
+        "sets": [
+          "set_immune",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2131",
+        "name": "보건교사 율하",
+        "rates": [
+          20.21,
+          49.08,
+          15.87
+        ],
+        "sets": [
+          "set_max_hp",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1133",
+        "name": "지오",
+        "rates": [
+          16.65,
+          42.93,
+          7.59
+        ],
+        "sets": [
+          "set_penetrate",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c5147",
+        "name": "심해의 눈 후미르",
+        "rates": [
+          15.08,
+          49.85,
+          12.72
+        ],
+        "sets": [
+          "set_acc",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c5069",
+        "name": "여명의 서곡 루트비히",
+        "rates": [
+          14.67,
+          50.31,
+          31.6
+        ],
+        "sets": [
+          "set_chase",
+          "set_weak"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2076",
+        "name": "어둠의 목자 디에네",
+        "rates": [
+          13.38,
+          57.1,
+          43.35
+        ],
+        "sets": [
+          "set_acc",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2148",
+        "name": "파도의 균열 엘비라",
+        "rates": [
+          13.15,
+          53.71,
+          18.06
+        ],
+        "sets": [
+          "set_chase",
+          "set_weak"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1117",
+        "name": "벨리안",
+        "rates": [
+          12.71,
+          51.49,
+          28.06
+        ],
+        "sets": [
+          "set_counter",
+          "set_immune"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1168",
+        "name": "리나크",
+        "rates": [
+          11.17,
+          47.75,
+          21.69
+        ],
+        "sets": [
+          "set_chase",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1172",
+        "name": "프리렌",
+        "rates": [
+          10.1,
+          55.7,
+          29.39
+        ],
+        "sets": [
+          "set_speed",
+          "set_torrent"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2181",
+        "name": "노토스",
+        "rates": [
+          9.52,
+          54.15,
+          30.08
+        ],
+        "sets": [
+          "set_immune",
+          "set_opener"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2186",
+        "name": "리제트",
+        "rates": [
+          9.35,
+          61.36,
+          26.67
+        ],
+        "sets": [
+          "set_max_hp",
+          "set_shield"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1178",
+        "name": "헤카테",
+        "rates": [
+          8.65,
+          45.52,
+          23.34
+        ],
+        "sets": [
+          "set_chase",
+          "set_opener"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2001",
+        "name": "기원의 라스",
+        "rates": [
+          8.64,
+          51.21,
+          21.39
+        ],
+        "sets": [
+          "set_cri_dmg",
+          "set_max_hp"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2066",
+        "name": "신월의 루나",
+        "rates": [
+          8.22,
+          52.41,
+          28.8
+        ],
+        "sets": [
+          "set_immune",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c6037",
+        "name": "달토끼 도미니엘",
+        "rates": [
+          8.09,
+          50.62,
+          22.47
+        ],
+        "sets": [
+          "set_immune",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1192",
+        "name": "하루",
+        "rates": [
+          7.94,
+          50.44,
+          9.4
+        ],
+        "sets": [
+          "set_cri_dmg",
+          "set_max_hp"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1153",
+        "name": "하르세티",
+        "rates": [
+          7.91,
+          49.82,
+          27.35
+        ],
+        "sets": [
+          "set_acc",
+          "set_weak"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2184",
+        "name": "살로메",
+        "rates": [
+          6.96,
+          47.52,
+          17.64
+        ],
+        "sets": [
+          "set_max_hp",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1176",
+        "name": "설화",
+        "rates": [
+          6.53,
+          50.99,
+          25.49
+        ],
+        "sets": [
+          "set_immune",
+          "set_riposte"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c5033",
+        "name": "전술형 콜리",
+        "rates": [
+          6.34,
+          48.65,
+          25.78
+        ],
+        "sets": [
+          "set_acc",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2024",
+        "name": "잿빛 숲의 이세리아",
+        "rates": [
+          6.19,
+          50.58,
+          10.57
+        ],
+        "sets": [
+          "set_cri",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c6024",
+        "name": "보검의 군주 이세리아",
+        "rates": [
+          6.17,
+          50.36,
+          30.73
+        ],
+        "sets": [
+          "set_chase",
+          "set_counter"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2071",
+        "name": "일편고월 벨로나",
+        "rates": [
+          6.09,
+          50.68,
+          26.44
+        ],
+        "sets": [
+          "set_cri_dmg",
+          "set_immune"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2009",
+        "name": "어린 여왕 샬롯",
+        "rates": [
+          5.89,
+          51.76,
+          19.74
+        ],
+        "sets": [
+          "set_cri_dmg",
+          "set_penetrate"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c5190",
+        "name": "오브",
+        "rates": [
+          5.83,
+          52.16,
+          7.84
+        ],
+        "sets": [
+          "set_acc",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1193",
+        "name": "레노아",
+        "rates": [
+          5.76,
+          46.35,
+          12.21
+        ],
+        "sets": [
+          "set_penetrate",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1073",
+        "name": "카웨릭",
+        "rates": [
+          5.66,
+          50.34,
+          17.47
+        ],
+        "sets": [
+          "set_speed",
+          "set_torrent"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1060",
+        "name": "슈니엘",
+        "rates": [
+          5.51,
+          47.91,
+          11.36
+        ],
+        "sets": [
+          "set_chase",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2129",
+        "name": "풍기위원 아리아",
+        "rates": [
+          5.35,
+          50.26,
+          13.3
+        ],
+        "sets": [
+          "set_cri_dmg",
+          "set_penetrate"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2113",
+        "name": "창공의 일리나브",
+        "rates": [
+          4.82,
+          47.58,
+          24.58
+        ],
+        "sets": [
+          "set_immune",
+          "set_shield"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2103",
+        "name": "영안의 셀린",
+        "rates": [
+          4.51,
+          47.46,
+          14.89
+        ],
+        "sets": [
+          "set_penetrate",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2053",
+        "name": "사막의 보석 바사르",
+        "rates": [
+          4.24,
+          49.45,
+          13.15
+        ],
+        "sets": [
+          "set_res",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1007",
+        "name": "빌트레드",
+        "rates": [
+          4.11,
+          51.06,
+          21.16
+        ],
+        "sets": [
+          "set_speed",
+          "set_torrent"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c5112",
+        "name": "미지의 개척자 폴리티스",
+        "rates": [
+          3.97,
+          48.43,
+          12.1
+        ],
+        "sets": [
+          "set_chase",
+          "set_speed"
+        ]
+      }
+    ],
+    "emperor": [
+      {
+        "href": "/ko/gg/herorecord/c2185",
+        "name": "리안나 루시엘라",
+        "rates": [
+          29.24,
+          49.75,
+          12.43
+        ],
+        "sets": [
+          "set_cri",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2007",
+        "name": "집행관 빌트레드",
+        "rates": [
+          27.63,
+          50.72,
+          14.33
+        ],
+        "sets": [
+          "set_cri_dmg",
+          "set_torrent"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1183",
+        "name": "에스텔",
+        "rates": [
+          26.63,
+          51.71,
+          8.22
+        ],
+        "sets": [
+          "set_counter",
+          "set_immune"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c5154",
+        "name": "조향사 비브리스",
+        "rates": [
+          26.52,
+          53.99,
+          9.32
+        ],
+        "sets": [
+          "set_immune",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2124",
+        "name": "조장 아룬카",
+        "rates": [
+          26.33,
+          48.37,
+          10.69
+        ],
+        "sets": [
+          "set_immune",
+          "set_shield"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c6005",
+        "name": "천칭의 주인",
+        "rates": [
+          24.34,
+          54.25,
+          16.5
+        ],
+        "sets": [
+          "set_res",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2131",
+        "name": "보건교사 율하",
+        "rates": [
+          22.8,
+          50.46,
+          14.38
+        ],
+        "sets": [
+          "set_immune",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2076",
+        "name": "어둠의 목자 디에네",
+        "rates": [
+          19.73,
+          57.27,
+          42.33
+        ],
+        "sets": [
+          "set_acc",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2148",
+        "name": "파도의 균열 엘비라",
+        "rates": [
+          16.73,
+          53.51,
+          16
+        ],
+        "sets": [
+          "set_chase",
+          "set_weak"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1117",
+        "name": "벨리안",
+        "rates": [
+          15.95,
+          52.98,
+          25.68
+        ],
+        "sets": [
+          "set_counter",
+          "set_immune"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1133",
+        "name": "지오",
+        "rates": [
+          15.87,
+          44.26,
+          5.85
+        ],
+        "sets": [
+          "set_acc",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2181",
+        "name": "노토스",
+        "rates": [
+          13.87,
+          53.04,
+          23.63
+        ],
+        "sets": [
+          "set_immune",
+          "set_opener"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c5147",
+        "name": "심해의 눈 후미르",
+        "rates": [
+          13.73,
+          50.55,
+          9.35
+        ],
+        "sets": [
+          "set_acc",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c5069",
+        "name": "여명의 서곡 루트비히",
+        "rates": [
+          13.09,
+          49.69,
+          28.98
+        ],
+        "sets": [
+          "set_chase",
+          "set_weak"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1172",
+        "name": "프리렌",
+        "rates": [
+          11.63,
+          55.24,
+          27.56
+        ],
+        "sets": [
+          "set_speed",
+          "set_torrent"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1168",
+        "name": "리나크",
+        "rates": [
+          10.96,
+          48.88,
+          16.99
+        ],
+        "sets": [
+          "set_chase",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1153",
+        "name": "하르세티",
+        "rates": [
+          9.67,
+          50.85,
+          31.5
+        ],
+        "sets": [
+          "set_acc",
+          "set_weak"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c6037",
+        "name": "달토끼 도미니엘",
+        "rates": [
+          9.49,
+          51.37,
+          21.16
+        ],
+        "sets": [
+          "set_immune",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2001",
+        "name": "기원의 라스",
+        "rates": [
+          9.08,
+          53.32,
+          18
+        ],
+        "sets": [
+          "set_cri_dmg",
+          "set_might"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1073",
+        "name": "카웨릭",
+        "rates": [
+          8.39,
+          50.32,
+          14.58
+        ],
+        "sets": [
+          "set_speed",
+          "set_torrent"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1178",
+        "name": "헤카테",
+        "rates": [
+          8.21,
+          46.72,
+          28.25
+        ],
+        "sets": [
+          "set_immune",
+          "set_opener"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c5190",
+        "name": "오브",
+        "rates": [
+          8.2,
+          53.26,
+          5.91
+        ],
+        "sets": [
+          "set_acc",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2186",
+        "name": "리제트",
+        "rates": [
+          7.85,
+          61.72,
+          22.47
+        ],
+        "sets": [
+          "set_max_hp",
+          "set_shield"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2066",
+        "name": "신월의 루나",
+        "rates": [
+          7.76,
+          51.9,
+          29.55
+        ],
+        "sets": [
+          "set_immune",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2024",
+        "name": "잿빛 숲의 이세리아",
+        "rates": [
+          7.55,
+          51.5,
+          7.82
+        ],
+        "sets": [
+          "set_cri",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2184",
+        "name": "살로메",
+        "rates": [
+          7.28,
+          47.48,
+          16.87
+        ],
+        "sets": [
+          "set_max_hp",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1192",
+        "name": "하루",
+        "rates": [
+          7.17,
+          50.63,
+          8.19
+        ],
+        "sets": [
+          "set_cri_dmg",
+          "set_max_hp"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c6024",
+        "name": "보검의 군주 이세리아",
+        "rates": [
+          7.07,
+          49.79,
+          35.03
+        ],
+        "sets": [
+          "set_chase",
+          "set_counter"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c5033",
+        "name": "전술형 콜리",
+        "rates": [
+          7.06,
+          50.05,
+          26.69
+        ],
+        "sets": [
+          "set_acc",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2129",
+        "name": "풍기위원 아리아",
+        "rates": [
+          6.75,
+          51.31,
+          11.04
+        ],
+        "sets": [
+          "set_cri_dmg",
+          "set_penetrate"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c4123",
+        "name": "은결의 크리스티",
+        "rates": [
+          6.51,
+          50.18,
+          17.54
+        ],
+        "sets": [
+          "set_res",
+          "set_res",
+          "set_res"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2009",
+        "name": "어린 여왕 샬롯",
+        "rates": [
+          6.32,
+          52.49,
+          21.56
+        ],
+        "sets": [
+          "set_cri_dmg",
+          "set_penetrate"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1022",
+        "name": "빛의 루엘",
+        "rates": [
+          5.6,
+          52.7,
+          36.87
+        ],
+        "sets": [
+          "set_immune",
+          "set_revenant"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1176",
+        "name": "설화",
+        "rates": [
+          5.58,
+          52.17,
+          30.93
+        ],
+        "sets": [
+          "set_immune",
+          "set_riposte"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1182",
+        "name": "이바나",
+        "rates": [
+          5.5,
+          49.48,
+          55.97
+        ],
+        "sets": [
+          "set_immune",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2053",
+        "name": "사막의 보석 바사르",
+        "rates": [
+          5.21,
+          49.43,
+          11.95
+        ],
+        "sets": [
+          "set_res",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1007",
+        "name": "빌트레드",
+        "rates": [
+          5.18,
+          51.53,
+          20.71
+        ],
+        "sets": [
+          "set_speed",
+          "set_torrent"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2071",
+        "name": "일편고월 벨로나",
+        "rates": [
+          5.1,
+          51.08,
+          30.51
+        ],
+        "sets": [
+          "set_cri_dmg",
+          "set_immune"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2113",
+        "name": "창공의 일리나브",
+        "rates": [
+          5.08,
+          48.33,
+          30.17
+        ],
+        "sets": [
+          "set_immune",
+          "set_shield"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2103",
+        "name": "영안의 셀린",
+        "rates": [
+          4.89,
+          50.11,
+          13.93
+        ],
+        "sets": [
+          "set_penetrate",
+          "set_speed"
+        ]
+      }
+    ],
+    "legend": [
+      {
+        "href": "/ko/gg/herorecord/c2185",
+        "name": "리안나 루시엘라",
+        "rates": [
+          27.37,
+          58.43,
+          10.15
+        ],
+        "sets": [
+          "set_acc",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c5154",
+        "name": "조향사 비브리스",
+        "rates": [
+          22.94,
+          62.13,
+          7.48
+        ],
+        "sets": [
+          "set_immune",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2007",
+        "name": "집행관 빌트레드",
+        "rates": [
+          22.29,
+          57.42,
+          14
+        ],
+        "sets": [
+          "set_speed",
+          "set_torrent"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2124",
+        "name": "조장 아룬카",
+        "rates": [
+          21.05,
+          56.85,
+          10.31
+        ],
+        "sets": [
+          "set_immune",
+          "set_shield"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2076",
+        "name": "어둠의 목자 디에네",
+        "rates": [
+          20,
+          65.5,
+          40.01
+        ],
+        "sets": [
+          "set_acc",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2131",
+        "name": "보건교사 율하",
+        "rates": [
+          18.58,
+          61.28,
+          14.35
+        ],
+        "sets": [
+          "set_immune",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c6005",
+        "name": "천칭의 주인",
+        "rates": [
+          18.46,
+          62.44,
+          14.15
+        ],
+        "sets": [
+          "set_res",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1183",
+        "name": "에스텔",
+        "rates": [
+          17.83,
+          59.95,
+          8.1
+        ],
+        "sets": [
+          "set_counter",
+          "set_immune"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2181",
+        "name": "노토스",
+        "rates": [
+          16.02,
+          60.59,
+          18.14
+        ],
+        "sets": [
+          "set_immune",
+          "set_opener"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2148",
+        "name": "파도의 균열 엘비라",
+        "rates": [
+          14.37,
+          59.37,
+          13.28
+        ],
+        "sets": [
+          "set_chase",
+          "set_weak"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1117",
+        "name": "벨리안",
+        "rates": [
+          14,
+          59.37,
+          23.06
+        ],
+        "sets": [
+          "set_chase",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c5190",
+        "name": "오브",
+        "rates": [
+          10.73,
+          62.28,
+          3.96
+        ],
+        "sets": [
+          "set_acc",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2001",
+        "name": "기원의 라스",
+        "rates": [
+          10.37,
+          64.88,
+          13.03
+        ],
+        "sets": [
+          "set_cri_dmg",
+          "set_might"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1133",
+        "name": "지오",
+        "rates": [
+          10.24,
+          52.19,
+          5.36
+        ],
+        "sets": [
+          "set_acc",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c5147",
+        "name": "심해의 눈 후미르",
+        "rates": [
+          9.71,
+          61.85,
+          5.86
+        ],
+        "sets": [
+          "set_acc",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c4123",
+        "name": "은결의 크리스티",
+        "rates": [
+          9.07,
+          57.24,
+          18.09
+        ],
+        "sets": [
+          "set_res",
+          "set_res",
+          "set_res"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1168",
+        "name": "리나크",
+        "rates": [
+          8.99,
+          58.49,
+          10.09
+        ],
+        "sets": [
+          "set_chase",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1153",
+        "name": "하르세티",
+        "rates": [
+          8.66,
+          58.4,
+          35.21
+        ],
+        "sets": [
+          "set_acc",
+          "set_weak"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1073",
+        "name": "카웨릭",
+        "rates": [
+          8.33,
+          58.42,
+          12.34
+        ],
+        "sets": [
+          "set_might",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1172",
+        "name": "프리렌",
+        "rates": [
+          7.87,
+          63.55,
+          24.26
+        ],
+        "sets": [
+          "set_speed",
+          "set_torrent"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c6024",
+        "name": "보검의 군주 이세리아",
+        "rates": [
+          7.64,
+          59,
+          37.22
+        ],
+        "sets": [
+          "set_chase",
+          "set_counter"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1022",
+        "name": "빛의 루엘",
+        "rates": [
+          7.12,
+          61.02,
+          29.37
+        ],
+        "sets": [
+          "set_immune",
+          "set_revenant"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2024",
+        "name": "잿빛 숲의 이세리아",
+        "rates": [
+          7.06,
+          58.76,
+          7.71
+        ],
+        "sets": [
+          "set_cri",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2186",
+        "name": "리제트",
+        "rates": [
+          6.41,
+          70.44,
+          20.66
+        ],
+        "sets": [
+          "set_max_hp",
+          "set_shield"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c5033",
+        "name": "전술형 콜리",
+        "rates": [
+          6.22,
+          58.62,
+          23
+        ],
+        "sets": [
+          "set_acc",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1178",
+        "name": "헤카테",
+        "rates": [
+          6.18,
+          56.29,
+          36.06
+        ],
+        "sets": [
+          "set_opener",
+          "set_torrent"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c5069",
+        "name": "여명의 서곡 루트비히",
+        "rates": [
+          6.06,
+          54.68,
+          27.05
+        ],
+        "sets": [
+          "set_chase",
+          "set_weak"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c6037",
+        "name": "달토끼 도미니엘",
+        "rates": [
+          6.02,
+          58.15,
+          20.58
+        ],
+        "sets": [
+          "set_immune",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2184",
+        "name": "살로메",
+        "rates": [
+          5.62,
+          58.32,
+          14.99
+        ],
+        "sets": [
+          "set_max_hp",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2066",
+        "name": "신월의 루나",
+        "rates": [
+          5.13,
+          62.23,
+          33.97
+        ],
+        "sets": [
+          "set_immune",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1182",
+        "name": "이바나",
+        "rates": [
+          5.06,
+          61.27,
+          65.06
+        ],
+        "sets": [
+          "set_immune",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2113",
+        "name": "창공의 일리나브",
+        "rates": [
+          4.43,
+          58.47,
+          34.57
+        ],
+        "sets": [
+          "set_immune",
+          "set_shield"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2129",
+        "name": "풍기위원 아리아",
+        "rates": [
+          4.23,
+          62.07,
+          11.22
+        ],
+        "sets": [
+          "set_cri_dmg",
+          "set_penetrate"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1007",
+        "name": "빌트레드",
+        "rates": [
+          4.22,
+          58.76,
+          19.43
+        ],
+        "sets": [
+          "set_speed",
+          "set_torrent"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2009",
+        "name": "어린 여왕 샬롯",
+        "rates": [
+          4.09,
+          61.81,
+          19.52
+        ],
+        "sets": [
+          "set_cri_dmg",
+          "set_penetrate"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1176",
+        "name": "설화",
+        "rates": [
+          4,
+          59.83,
+          35.79
+        ],
+        "sets": [
+          "set_immune",
+          "set_riposte"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c1192",
+        "name": "하루",
+        "rates": [
+          3.85,
+          58.45,
+          7.46
+        ],
+        "sets": [
+          "set_cri_dmg",
+          "set_max_hp"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2103",
+        "name": "영안의 셀린",
+        "rates": [
+          3.66,
+          58.52,
+          11.78
+        ],
+        "sets": [
+          "set_penetrate",
+          "set_speed"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c2012",
+        "name": "어둠의 코르부스",
+        "rates": [
+          3.52,
+          58.35,
+          36.35
+        ],
+        "sets": [
+          "set_max_hp",
+          "set_opener"
+        ]
+      },
+      {
+        "href": "/ko/gg/herorecord/c5112",
+        "name": "미지의 개척자 폴리티스",
+        "rates": [
+          3.48,
+          59.07,
+          14.15
+        ],
+        "sets": [
+          "set_chase",
+          "set_speed"
+        ]
+      }
+    ]
+  }
+}

@@ -35,6 +35,9 @@ import com.aliothmoon.maafw.theme.MaaDesignTokens
  * [onOptions] 로 호스트의 옵션 편집 창을 요청한다. 순서는 "옵션을 정하고 실행"이다.
  */
 private val SCRIPTS_WITH_OPTIONS = setOf("ScriptSecretShop", "ScriptPenguin", "ScriptExploration", "ScriptEvent")
+/** v0.3.12: a preset that is no script of this list. The gear judgment has a preset because a configuration is made
+ *  from one, but it is started from the gear tab alone (it judges what is in the box there), so it gets no row. */
+private val HIDDEN = setOf("ScriptGearJudge")
 /** v0.2.21 (user): these scripts start from their options — 실행 makes or picks the configuration and opens the
  *  options sheet, whose "여기서부터 실행" starts the run — so the heroes are chosen before anything is pressed in
  *  the game. The row of such a script has no 옵션 button of its own. */
@@ -68,7 +71,7 @@ fun EabScriptLauncher(
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
         )
-        state.templates.forEach { item ->
+        state.templates.filter { it.template.name !in HIDDEN }.forEach { item ->
             val template = item.template
             val configuration = state.configurationList.firstOrNull { it.name == template.label }
             val mine = configuration != null && configuration.id == runningId

@@ -137,7 +137,23 @@ class Resources(unittest.TestCase):
         names=sorted({node['custom_action'] for node in pipeline_nodes().values() if node.get('action')=='Custom'})
         source=(R/'agent'/'main.py').read_text(encoding='utf-8')
         for name in names: self.assertIn(f"'{name}'",source)
-        self.assertEqual(names,['EabPrototypeSmoke','EnterLobby','EventSlice','ExplorationSlice','GamePrepare','PenguinSlice','SecretShopSlice','ShopNavigate'])
+        self.assertEqual(names,['EabPrototypeSmoke','EnterLobby','EventSlice','ExplorationSlice','GamePrepare','GearJudgeSlice','PenguinSlice','SecretShopSlice','ShopNavigate'])
+    def test_the_gear_judgment_is_one_task_that_loops_into_itself_and_touches_nothing(self):
+        """v0.3.12: e7gear's batch judgment of the gear box, a PI task like the probe (a custom action the host calls
+        again until it stops the task itself). No screen is read and nothing is pressed: the one node hits directly,
+        waits for nothing, and the task names no app. The gear tab starts it; it has no option."""
+        nodes=pipeline_nodes(); pi=load(R/'interface.json')
+        node=nodes['GearJudgeSlice']
+        self.assertEqual((node['recognition'],node['action'],node['custom_action'],node['next'],node['timeout']),('DirectHit','Custom','GearJudgeSlice',['GearJudgeSlice'],-1))
+        self.assertEqual((node['pre_delay'],node['post_delay'],node['rate_limit']),(0,0,0))
+        self.assertFalse([key for key in node if key in ('package','target_offset','custom_action_param')])
+        task={task['name']:task for task in pi['task']}['GearJudge']
+        self.assertEqual((task['entry'],task['label']),('GearJudgeSlice','장비 일괄 판별'))
+        self.assertNotIn('option',task)
+        self.assertIn('게임을 건드리지 않습니다',task['description'])
+        preset={preset['name']:preset for preset in pi['preset']}['ScriptGearJudge']
+        self.assertEqual(([t['name'] for t in preset['task']],preset['label']),(['GearJudge'],'장비 일괄 판별'))
+        self.assertEqual(load(R/'resource'/'pipeline'/'gearjudge.json'),{'GearJudgeSlice':node})   # the file holds that node and nothing else
     def test_tasks_read_as_steps_in_korean(self):
         pi=load(R/'interface.json'); by_name={task['name']:task for task in pi['task']}
         self.assertEqual(by_name['LaunchProbe']['entry'],'GameLaunchPrepare'); self.assertEqual(by_name['SecretShop']['entry'],'SecretShopPrepare')
@@ -168,7 +184,7 @@ class Resources(unittest.TestCase):
     def test_one_preset_per_script(self):
         pi=load(R/'interface.json'); tasks={task['name']:task for task in pi['task']}
         presets={preset['name']:preset for preset in pi['preset']}
-        self.assertEqual(sorted(presets),['ScriptEvent','ScriptExploration','ScriptGameLaunch','ScriptPenguin','ScriptSecretShop'])
+        self.assertEqual(sorted(presets),['ScriptEvent','ScriptExploration','ScriptGameLaunch','ScriptGearJudge','ScriptPenguin','ScriptSecretShop'])
         self.assertEqual(([t['name'] for t in presets['ScriptEvent']['task']],presets['ScriptEvent']['label']),(['Event'],'이벤트 (아르티나 키우기)'))
         self.assertEqual(([t['name'] for t in presets['ScriptExploration']['task']],presets['ScriptExploration']['label']),(['Exploration'],'차원탐사'))
         self.assertEqual([t['name'] for t in presets['ScriptGameLaunch']['task']],['LaunchProbe'])
@@ -290,7 +306,10 @@ class Resources(unittest.TestCase):
         by design); no script is left as "준비 중"."""
         pi=load(R/'interface.json'); launcher=(ROOT/'host-overlay/app/src/main/java/com/aliothmoon/maafw/ui/tasks/EabScriptLauncher.kt').read_text(encoding='utf-8')
         with_options=set(re.findall(r'SCRIPTS_WITH_OPTIONS\s*=\s*setOf\(([^)]*)\)',launcher)[0].replace(' ','').strip().split(','))
-        self.assertEqual({name.strip('"') for name in with_options},{preset['name'] for preset in pi['preset']}-{'ScriptGameLaunch'})
+        # v0.3.12: the gear judgment (started from the gear tab, no settings of its own) gets neither a row nor an options button
+        self.assertEqual({name.strip('"') for name in with_options},{preset['name'] for preset in pi['preset']}-{'ScriptGameLaunch','ScriptGearJudge'})
+        hidden=set(re.findall(r'HIDDEN\s*=\s*setOf\(([^)]*)\)',launcher)[0].replace(' ','').strip().split(','))
+        self.assertEqual({name.strip('"') for name in hidden},{'ScriptGearJudge'})
         self.assertNotIn('준비 중',launcher)
         self.assertNotIn('차원탐사 준비',launcher)
     def test_profile_paths(self):

@@ -267,4 +267,37 @@ class OptimizerTest {
         assertTrue("the search did not finish in 20 s: ${result.stoppedFor}", result.complete || seconds < 25.0)
         println("600 gears: ${result.nodes} nodes, ${result.patternsSearched}/${result.patternsTotal} patterns, $seconds s, complete=${result.complete}")
     }
+
+    @Test
+    fun aGearAHeroOrWeightsWithANumberThatIsNotFiniteAreRefused() {
+        val six = slots.map { gear("g-$it", it, GearSet.Speed, StatType.Speed to 10.0) }
+        fun refused(request: Request, what: String) {
+            try {
+                Optimizer.search(request)
+                fail("searched with $what")
+            } catch (expected: IllegalArgumentException) {
+                // the one who asks is told, and nothing is looked for
+            }
+        }
+        val infinite = gear("inf", Slot.Weapon, GearSet.Speed, StatType.Attack to Double.POSITIVE_INFINITY)
+        val notANumber = gear("nan", Slot.Weapon, GearSet.Health, StatType.Speed to 10.0, StatType.Attack to Double.NaN)
+        refused(Request(hero, six.drop(1) + infinite, Preset.Dealer.weights), "a gear whose stat is infinite")
+        refused(Request(hero, six.drop(1) + notANumber, Preset.Dealer.weights), "a gear whose stat is not a number")
+        refused(Request(hero.copy(speed = Double.NaN), six, Preset.Dealer.weights), "a hero whose speed is not a number")
+        refused(Request(hero.copy(atk = Double.POSITIVE_INFINITY), six, Preset.Dealer.weights), "a hero whose attack is infinite")
+        refused(Request(hero, six, Weights(speed = Double.NaN)), "a weight that is not a number")
+    }
+
+    @Test
+    fun aStopIsSeenWhileTheGearsAreStillBeingSortedOut() {
+        // far more gears than any account holds, and none beaten by another: they are compared pair by pair before
+        // the first look at a set pattern
+        val many = (0 until 20_000).map { gear("g-$it", Slot.Weapon, GearSet.Speed, StatType.Attack to (it + 1).toDouble(), StatType.Speed to (20_000 - it).toDouble()) }
+        val started = System.nanoTime()
+        val result = Optimizer.search(Request(hero, many, Preset.Dealer.weights), cancelled = { true })
+        val seconds = (System.nanoTime() - started) / 1e9
+        assertEquals(Stop.CANCELLED, result.stoppedFor)
+        assertFalse(result.complete)
+        assertTrue("a stop was not seen for $seconds s", seconds < 2.0)
+    }
 }

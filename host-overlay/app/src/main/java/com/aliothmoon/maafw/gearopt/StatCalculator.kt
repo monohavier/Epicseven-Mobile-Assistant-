@@ -27,6 +27,12 @@ object StatCalculator {
      *  stats, so those have to be above zero (a hero typed in by hand, or one of a file that has no stats, may not be). */
     fun canScore(hero: Hero): Boolean = hero.atk > 0.0 && hero.hp > 0.0 && hero.def > 0.0
 
+    /** Whether every number is a number. A file may carry one that is not finite (`1e999`, or "NaN" as a word), and a
+     *  score summed from such a one is nothing: it compares with nothing, so it would be ranked first. */
+    fun isFinite(hero: Hero): Boolean = hero.numbers.all { it.isFinite() }
+
+    fun isFinite(gear: Gear): Boolean = gear.numbers.all { it.isFinite() }
+
     /** One unit of the stat in the stat's own units: the three combat flats are percent of the hero's base. */
     fun scale(hero: Hero, type: StatType): Double = when (type) {
         StatType.Attack -> hero.atk / 100

@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "heroes": [
+    {
+      "hero": "하루",
+      "english_name": "Haru",
+      "code": "c1192",
+      "source_url": "https://epic7.onstove.com/ko/gg/herorecord/c1192",
+      "identity_source": "app/data/rta_snapshot.json · 2026-10-10 공식 워로드 전적의 이름·코드",
+      "registered_on": "2026-10-12",
+      "notes": "엑셀 영웅 목록 밖의 신규 영웅. 영웅 기본 세팅에서 세트와 우선순위를 저장하면 장비 추천에 반영됩니다."
+    },
+    {
+      "hero": "메이린",
+      "english_name": "Mei Lin",
+      "code": "c1191",
+      "source_url": "https://epic7.onstove.com/ko/gg/herorecord/c1191",
+      "identity_source": "공식 전적 검색 영웅 목록 · epic7_hero.json 한국어/영어 c1191 이름·코드",
+      "registered_on": "2026-10-22",
+      "notes": "엑셀 영웅 목록 밖의 신규 영웅. 영웅 기본 세팅에서 세트와 우선순위를 저장하면 장비 추천에 반영됩니다.",
+      "identity_source_url": "https://static-pubcomm.onstove.com/gameRecord/epic7/epic7_hero.json"
+    },
+    {
+      "hero": "바니걸 명탐정 모로",
+      "english_name": "Bunny Girl Great Detective Moro",
+      "code": "c2187",
+      "source_url": "https://newsroom.smilegate.com/bbs/board.php?bo_table=news&wr_id=2396",
+      "identity_source_url": "https://static-pubcomm.onstove.com/gameRecord/epic7/epic7_hero.json",
+      "registered_on": "2026-11-06"
+    },
+    {
+      "hero": "바니걸 마피아 유피네",
+      "english_name": "Bunny Girl Mafia Yufine",
+      "code": "c7016",
+      "source_url": "https://page.onstove.com/epicseven/kr/view/14606214",
+      "identity_source_url": "https://static-pubcomm.onstove.com/gameRecord/epic7/epic7_hero.json",
+      "registered_on": "2026-11-06"
+    },
+    {
+      "hero": "바니걸 메이드 세실리아",
+      "english_name": "Bunny Girl Maid Cecilia",
+      "code": "c5002",
+      "source_url": "https://store.steampowered.com/news/app/5019180/view/694277726961403298?l=koreana",
+      "identity_source_url": "https://static-pubcomm.onstove.com/gameRecord/epic7/epic7_hero.json",
+      "registered_on": "2026-12-05"
+    },
+    {
+      "hero": "프시케",
+      "english_name": "Psyche",
+      "code": "c2188",
+      "source_url": "https://page.onstove.com/epicseven/kr/view/14670000",
+      "identity_source_url": "https://static-pubcomm.onstove.com/gameRecord/epic7/epic7_hero.json",
+      "registered_on": "2026-12-10"
+    }
+  ]
+}

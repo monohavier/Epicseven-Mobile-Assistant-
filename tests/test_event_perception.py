@@ -87,7 +87,9 @@ class RealScreens(unittest.TestCase):
                 if key in ('main', 'fever_active_eng1'):
                     self.assertFalse(obs.upgrade_new_badge)
                 if key == 'upgradelist':
-                    self.assertFalse(obs.details.get('first_upgrade_red_cost'))
+                    # the drawer's cost is not read for its colour (EAB v1.8.12 took that reading out)
+                    self.assertNotIn('first_upgrade_red_cost', obs.details)
+                    self.assertEqual(obs.confirm_button_pos, (148, 628))
                 if key in CHALLENGE_READY:
                     self.assertTrue(obs.challenge_ready); self.assertEqual(obs.challenge_button_pos, (640, 130))
                 if key in NO_CHALLENGE:
@@ -122,14 +124,17 @@ class RealScreens(unittest.TestCase):
         self.assertFalse(obs.challenge_ready); self.assertFalse(obs.details.get('popup_challenge_ready'))
         self.assertEqual(obs.confirm_button_pos, (640, 692))   # closed, not started
 
-    def test_a_cost_in_red_and_a_card_that_changed(self):
+    def test_a_cost_in_red_alone_does_not_change_the_card(self):
+        """EAB v1.8.12: the cost's colour is not read — a tap that cannot be paid for is known by the card not
+        changing, never by a colour that may be something else."""
         drawer = self.frames['upgradelist'].copy()
         drawer[620:638, 130:195] = (30, 30, 220)
         obs = self.see.classify(drawer)
         self.assertEqual(obs.screen_state, ScreenState.UPGRADE_OPEN)
-        self.assertTrue(obs.details.get('first_upgrade_red_cost'))
+        self.assertEqual(obs.confirm_button_pos, (148, 628))
+        self.assertNotIn('first_upgrade_red_cost', obs.details)
         before = self.see.first_upgrade_card(self.frames['upgradelist'])
-        self.assertFalse(self.see.card_changed(before, self.see.first_upgrade_card(self.frames['upgradelist'].copy())))
+        self.assertFalse(self.see.card_changed(before, self.see.first_upgrade_card(drawer)))
         replaced = self.frames['upgradelist'].copy()
         replaced[360:660, 46:252] = replaced[360:660, 252:458]   # the next card has moved into the first place
         self.assertTrue(self.see.card_changed(before, self.see.first_upgrade_card(replaced)))

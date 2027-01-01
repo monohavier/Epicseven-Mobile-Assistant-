@@ -1,6 +1,7 @@
 package com.aliothmoon.maafw.gearopt
 
 import kotlinx.serialization.Serializable
+import java.io.IOException
 
 /** The files the optimizer keeps, and the ones the user picks: behind an interface, so that the view model runs
  *  without a device (the tests keep everything in memory). */
@@ -20,8 +21,16 @@ interface GearFiles {
     companion object {
         const val BOX = "box.json"
         const val SETTINGS = "settings.json"
+        /** v0.3.12: the last judgment of e7gear's engine, kept here so that it is still shown when the project's
+         *  folder, where the agent writes, is unpacked again. */
+        const val JUDGMENT = "judgment.json"
+        /** v0.3.12: the configuration of the 작업 tab to give back once the judgment is done. */
+        const val RETURN = "judge-return.txt"
     }
 }
+
+/** A file the user picked that is larger than any gear file is. */
+class FileTooLargeException(val mostBytes: Int) : IOException("more than $mostBytes bytes")
 
 /** What is kept of the last choices between runs. */
 @Serializable
@@ -35,6 +44,8 @@ data class SavedSettings(
     val requiredSet: String? = null,
     val excludeEquipped: Boolean = true,
     val count: Int = 10,
+    /** v0.3.12: the league the judgment judges for ([JudgeGrade.key]). */
+    val judgeGrade: String? = null,
 )
 
 /** Everything in memory. */
@@ -93,5 +104,23 @@ class GearBoxStore(private val files: GearFiles) {
 
     fun saveSettings(settings: SavedSettings) {
         files.write(GearFiles.SETTINGS, json.encodeToString(SavedSettings.serializer(), settings))
+    }
+}
+
+/** v0.3.12: the last judgment, in a file of the app's own beside the box. */
+class GearJudgeStore(private val files: GearFiles) {
+    private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    /** Null when there is none or when it is not what was expected: nothing is judged is what it comes to. */
+    fun load(): Judgment? = files.read(GearFiles.JUDGMENT)?.let { text ->
+        try {
+            json.decodeFromString(Judgment.serializer(), text)
+        } catch (broken: IllegalArgumentException) {
+            null
+        }
+    }
+
+    fun save(judgment: Judgment) {
+        files.write(GearFiles.JUDGMENT, json.encodeToString(Judgment.serializer(), judgment))
     }
 }

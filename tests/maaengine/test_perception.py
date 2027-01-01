@@ -29,6 +29,12 @@ class PerceptionTests(unittest.TestCase):
             self.assertEqual((hit.box,hit.score>=0.92),(box,True),name)
             self.assertIsNone(self.perception.find_button(frame_of(background()),name),name)
             self.assertIsNone(self.perception.find_button(frame,name,roi=(0,0,10,10)),name)
+    def test_a_screen_gone_dark_is_known_by_its_mean_brightness(self):
+        """EAB v1.8.11 _is_dimmed_or_loading_screen: under 26.0 on average — a server's loading dims the whole
+        screen, the buttons with it. The shop screen is far above it."""
+        self.assertTrue(self.perception.dimmed(frame_of(np.full((720,1280,3),25,np.uint8))))
+        self.assertFalse(self.perception.dimmed(frame_of(np.full((720,1280,3),26,np.uint8))))
+        self.assertFalse(self.perception.dimmed(frame_of(background())))
     def test_a_button_is_looked_for_where_it_was_last_seen_and_everywhere_when_it_is_not_there(self):
         """A button of this screen does not move: after the first look (EAB's, over the whole frame) it is looked for
         in a small window around where it was, which costs a fraction of the search, and over the whole frame again

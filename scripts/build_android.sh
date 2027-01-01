@@ -170,6 +170,7 @@ restore_host() {
          "$HOST/app/src/main/java/com/aliothmoon/maafw/epiccoach" \
          "$HOST/app/src/test/java/com/aliothmoon/maafw/epiccoach" \
          "$HOST/app/src/main/res/values/eab_gear_strings.xml" \
+         "$HOST/app/src/main/res/xml/eab_gear_network_security.xml" \
          "$HOST/app/src/main/java/com/aliothmoon/maafw/gearopt" \
          "$HOST/app/src/test/java/com/aliothmoon/maafw/gearopt"
 }

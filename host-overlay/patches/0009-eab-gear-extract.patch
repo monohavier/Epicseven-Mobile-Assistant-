@@ -1,0 +1,61 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -60,6 +60,7 @@
+         android:supportsRtl="true"
+         android:theme="@style/Theme.MaaFwApp"
+         android:localeConfig="@xml/locales_config"
++        android:networkSecurityConfig="@xml/eab_gear_network_security"
+         tools:targetApi="33">
+ 
+         <!-- Sentry 的 SentryInitProvider 会在进程起来时自读 manifest 里的 dsn 初始化，
+@@ -125,6 +126,25 @@
+                 android:value="Keeps the app process alive while the privileged service drives a MaaFramework run" />
+         </service>
+ 
++        <!--
++          EAB v0.3.14: the connection through which the gear extraction reads what the game's server answers
++          (design 9.1, 9.3). Only the game's packages go through it, nothing is changed on the way, and it is up
++          only while an extraction's capture lasts. The system's consent is asked before every start
++          (BIND_VPN_SERVICE: the system alone may bind it); specialUse as above, for the same reason
++        -->
++        <service
++            android:name=".gearopt.extract.GearCaptureService"
++            android:exported="false"
++            android:permission="android.permission.BIND_VPN_SERVICE"
++            android:foregroundServiceType="specialUse">
++            <intent-filter>
++                <action android:name="android.net.VpnService" />
++            </intent-filter>
++            <property
++                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
++                android:value="Reads the game server's answers to the Epic Seven app over a short-lived VPN connection while the user extracts their gear" />
++        </service>
++
+         <!-- 过滤音量键组合，并在 InputText 时写入输入框；用途见 AccessibilityHelperService -->
+         <service
+             android:name=".service.AccessibilityHelperService"
+diff --git a/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt b/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt
+--- a/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt
++++ b/app/src/main/java/com/aliothmoon/maafw/di/ViewModelModule.kt
+@@ -3,6 +3,8 @@
+ import com.aliothmoon.maafw.gearopt.AndroidGearFiles
+ import com.aliothmoon.maafw.gearopt.GearFiles
+ import com.aliothmoon.maafw.gearopt.GearJudgeDoors
++import com.aliothmoon.maafw.gearopt.GearExtractDoors
++import com.aliothmoon.maafw.gearopt.extract.AndroidExtractDoors
+ import com.aliothmoon.maafw.gearopt.GearOptimizerViewModel
+ import com.aliothmoon.maafw.log.AppLogDetailViewModel
+ import com.aliothmoon.maafw.log.AppLogViewModel
+@@ -37,7 +39,10 @@
+     // EAB v0.3.12: the judgment of e7gear's engine — the agent's folder and the run session, made the first time the
+     // gear tab asks for them (the run session is not made for the opening of the tab)
+     single { GearJudgeDoors(koin = getKoin(), context = androidContext(), files = get()) }
+-    viewModel { GearOptimizerViewModel(files = get(), judge = get<GearJudgeDoors>()::open) }
++    // EAB v0.3.14: the gear extraction's door — the keystore's key, the app's files, the capture's service and the
++    // game's restart through a privileged shell
++    single<GearExtractDoors> { AndroidExtractDoors(context = androidContext(), filesDir = androidContext().filesDir) }
++    viewModel { GearOptimizerViewModel(files = get(), judge = get<GearJudgeDoors>()::open, extract = get()) }
+     singleOf(::SessionViewModel)
+     single {
+         SessionMessagePresenter(

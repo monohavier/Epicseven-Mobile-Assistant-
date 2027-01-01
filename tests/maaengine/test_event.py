@@ -51,11 +51,11 @@ def quiet_screen():
 
 
 def upgraded_drawer():
-    """EAB's drawer after an upgrade took: its first card another one (brighter here), and the cost red."""
+    """EAB's drawer after an upgrade took: its first card another one (brighter here). The cost's colour is not
+    read (EAB v1.8.12): what tells the upgrade is the card having changed and staying so."""
     drawer = event_screens()['upgradelist'].copy()
     card = region('upgrade_first_card')
     drawer[card] = np.clip(drawer[card].astype(np.int16) + 40, 0, 255).astype(np.uint8)
-    drawer[region('upgrade_first_cost')] = (0, 0, 255)
     return drawer
 
 
@@ -88,7 +88,8 @@ class ScriptedEvent:
     ANVIL = MAIN - {'quiet'}
 
     def __init__(self, device, first, home='quiet', later=None, upgrade_takes=False):
-        self.screens = {**event_screens(), 'quiet': quiet_screen(), 'upgraded': upgraded_drawer()}
+        # `unknown`: what is none of the minigame's screens (the engine's own noisy backdrop)
+        self.screens = {**event_screens(), 'quiet': quiet_screen(), 'upgraded': upgraded_drawer(), 'unknown': background()}
         self.screen = first
         self.home = home
         self.later = {'fever_active_eng1': (3, None), **(later or {})}    # screen -> (captures shown, what follows; None is home)
@@ -188,7 +189,8 @@ class EventEndToEnd(unittest.TestCase):
         self.assertFalse(quiet.fever_ready or quiet.is_resting or quiet.bag_full_indicator
                          or quiet.upgrade_available or quiet.upgrade_new_badge or quiet.challenge_ready)
         self.assertIs(reader.classify(world.screens['upgraded']).screen_state, ScreenState.UPGRADE_OPEN)
-        self.assertTrue(reader.classify(world.screens['upgraded']).details['first_upgrade_red_cost'])
+        # the cost's colour is not read any more (EAB v1.8.12): the change of the card is what tells the upgrade
+        self.assertNotIn('first_upgrade_red_cost', reader.classify(world.screens['upgraded']).details)
         self.assertTrue(reader.card_changed(reader.first_upgrade_card(world.screens['upgradelist']),
                                             reader.first_upgrade_card(world.screens['upgraded'])))
 
@@ -224,11 +226,13 @@ class EventEndToEnd(unittest.TestCase):
         self.assertEqual(self.engine.device.clicks(), THE_DRAWER)
         self.assertEqual(self.finish()['stats']['upgrades_completed'], 0)
 
-    def test_an_upgrade_that_took_is_counted_and_the_drawer_is_closed_on_a_red_cost(self):
+    def test_an_upgrade_that_took_is_counted_and_the_drawer_is_closed_when_the_next_tap_has_no_effect(self):
+        """The first tap changes the card and it stays so: counted a second after the change was first seen (EAB
+        v1.8.12). The next tap leaves the card as it is: the drawer is closed at EAB's deadline."""
         self.world('upgradeenable', home='upgradeenable', upgrade_takes=True)
         job = self.run_until(lambda: self.engine.device.captures >= 40)
         self.stop(job)
-        self.assertEqual(self.engine.device.clicks(), THE_DRAWER)
+        self.assertEqual(self.engine.device.clicks(), THE_DRAWER[:2] + [FIRST, UPGRADE_CLOSE])
         self.assertEqual(self.finish()['stats']['upgrades_completed'], 1)
 
     def test_a_challenge_is_opened_started_and_its_result_closed(self):
@@ -261,6 +265,16 @@ class EventEndToEnd(unittest.TestCase):
         result = self.finish()
         self.assertEqual((result['state'], result['reason'], result['stats']['unknown']), ('FAILED', 'ERR_UNKNOWN_SCREEN', 6))
         self.assertIn('아르티나 키우기', result['detail'])
+
+    def test_a_screen_it_cannot_name_is_waited_for_once_the_minigame_was_seen(self):
+        """v0.3.11 (user: "절대 멈추지 않게 작업하고"). The main screen, then forty looks at what is none of the minigame's
+        screens (a reconnecting notice that stays: EAB's bot ends the run at the sixth), then the main screen again:
+        nothing is pressed meanwhile, and the run goes on where the screen is."""
+        self.world('quiet', later={'quiet': (2, 'unknown'), 'unknown': (39, 'maxbag')})   # forty looks at what is not named
+        job = self.run_until(lambda: self.engine.device.clicks().count(SELL_ALL) >= 1)
+        self.stop(job)
+        self.assertEqual(self.engine.device.clicks(), THE_DRAWER + [BAG, SELL_ALL])
+        self.assertEqual(self.finish()['stats']['unknown'], 40)
 
     def test_a_capture_that_keeps_failing_ends_the_run(self):
         self.world('quiet')

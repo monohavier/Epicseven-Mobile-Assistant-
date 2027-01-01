@@ -33,14 +33,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliothmoon.maafw.theme.MaaDesignTokens
 import com.aliothmoon.maafw.ui.components.MaaButton
 import com.aliothmoon.maafw.ui.components.MaaOutlinedButton
+import kotlinx.coroutines.flow.filterNotNull
 import org.koin.androidx.compose.koinViewModel
 
 private val PICK_TYPES = arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")
@@ -49,16 +52,19 @@ private const val EXPORT_NAME = "eab-gear-box.json"
 /**
  * v0.3.10: the "장비" tab, one page that scrolls. Three sections one under another: the **보관함** (a Fribbels save file
  * in and out, a gear or a hero typed in), the **최적화** (the hero, what a stat is worth, the floors and the set), and
- * the **결과** (the best builds found, the best first). Nothing here touches the game: it works on what was typed
- * or read from a file.
+ * the **결과** (the best builds found, the best first). v0.3.12 puts **일괄 판별** between the first two: e7gear's
+ * judgment of the box, run by the agent. v0.3.14 puts **장비 추출** first: EAB's gear extraction, which reads what
+ * the game's server answers and makes a file of it — the one part of the page that has to do with the game, and it
+ * only reads (design 9.1). Everything else works on what was typed or read from a file.
  */
 @Composable
 fun GearOptimizerScreen(modifier: Modifier = Modifier, viewModel: GearOptimizerViewModel = koinViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    val said = state.message
-    LaunchedEffect(said) {
-        if (said != null) {
+    // What is said is taken out of the state as it is shown, and the showing is not keyed on it: an effect keyed on the
+    // message would be cancelled the moment the message was taken out, and the snackbar with it, before it was seen.
+    LaunchedEffect(viewModel) {
+        snapshotFlow { state.message }.filterNotNull().collect { said ->
             viewModel.consumeMessage()
             snackbar.showSnackbar(said)
         }
@@ -77,6 +83,24 @@ fun GearOptimizerScreen(modifier: Modifier = Modifier, viewModel: GearOptimizerV
             viewModel.noFilePicker()
         }
     }
+    // v0.3.14: the system's leave for the connection that reads the game's traffic — asked when the tab says so, once
+    val context = LocalContext.current
+    val askVpn = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { answer ->
+        viewModel.vpnAnswered(answer.resultCode == android.app.Activity.RESULT_OK)
+    }
+    LaunchedEffect(state.extractVpn) {
+        if (!state.extractVpn) return@LaunchedEffect
+        viewModel.vpnAsked()
+        val ask = runCatching { android.net.VpnService.prepare(context) }.getOrNull()   // null: the leave was given before
+        when {
+            ask == null -> viewModel.vpnAnswered(true)
+            else -> try {
+                askVpn.launch(ask)
+            } catch (noDialog: Exception) {
+                viewModel.vpnAnswered(false)
+            }
+        }
+    }
     var listing by remember { mutableStateOf(false) }
     var addingGear by remember { mutableStateOf(false) }
     var addingHero by remember { mutableStateOf(false) }
@@ -87,6 +111,7 @@ fun GearOptimizerScreen(modifier: Modifier = Modifier, viewModel: GearOptimizerV
             contentPadding = PaddingValues(MaaDesignTokens.Spacing.md),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(MaaDesignTokens.Spacing.md),
         ) {
+            item { GearExtractSection(state, viewModel) }
             item {
                 BoxSection(
                     state = state,
@@ -97,6 +122,7 @@ fun GearOptimizerScreen(modifier: Modifier = Modifier, viewModel: GearOptimizerV
                     onAddHero = { addingHero = true },
                 )
             }
+            item { JudgeSection(state, viewModel) }
             item { OptimizeSection(state, viewModel) }
             if (state.result != null) item { ResultSection(state) }
         }
@@ -115,6 +141,23 @@ fun GearOptimizerScreen(modifier: Modifier = Modifier, viewModel: GearOptimizerV
                     TextButton(onClick = { viewModel.confirmImport(replace = true) }) { Text("덮어쓰기") }
                 }
             },
+        )
+    }
+    // v0.3.14: the first extraction's consent — what is read, what is sent and where, and the connection it needs
+    if (state.extractConsent) {
+        AlertDialog(
+            onDismissRequest = viewModel::refuseExtraction,
+            title = { Text("장비 추출에 동의하시겠습니까?") },
+            text = {
+                Text(
+                    "• 게임 서버가 앱으로 보내는 응답(로그인·창고)을 읽기만 합니다. 게임 앱은 바꾸거나 조작하지 않습니다.\n" +
+                        "• 읽은 응답은 해석을 위해 https://gear.dpadpa.com 으로 보내집니다. 보내는 것은 응답과 기기 번호·공개 키이며, " +
+                        "응답에는 게임 계정의 장비·영웅 정보가 들어 있습니다.\n" +
+                        "• 읽기 위해 이 앱에 VPN 연결 권한을 요청합니다. 연결은 장비 추출 동안만 열리고, 게임 앱의 연결만 지나갑니다.",
+                )
+            },
+            confirmButton = { TextButton(onClick = viewModel::agreeExtraction) { Text("동의합니다") } },
+            dismissButton = { TextButton(onClick = viewModel::refuseExtraction) { Text("아니요") } },
         )
     }
     if (listing) {
@@ -166,7 +209,7 @@ private fun OptimizeSection(state: GearOptimizerUiState, viewModel: GearOptimize
         if (state.heroes.isEmpty()) {
             Note("영웅이 없습니다. 저장 파일을 가져오거나 영웅을 직접 추가해 주세요.")
         } else {
-            ChoiceField(label = "영웅", options = state.heroes, selected = state.hero, text = { it.name }, onPick = { viewModel.chooseHero(it.id) })
+            ChoiceField(label = "영웅", options = state.heroes, selected = state.hero, text = { if (StatCalculator.canScore(it)) it.name else "${it.name} (능력치 없음)" }, onPick = { viewModel.chooseHero(it.id) })
         }
 
         LineLabel("목표 (능력치 가중치)")
@@ -180,12 +223,14 @@ private fun OptimizeSection(state: GearOptimizerUiState, viewModel: GearOptimize
         TextButton(onClick = { weightsOpen = !weightsOpen }) { Text(if (weightsOpen) "가중치 숨기기" else "가중치 직접 정하기") }
         if (weightsOpen) {
             // 능력치 하나에 가중치 하나. 단위는 % (고정값은 영웅 기본값의 % 로 센다), 속도는 속도 1
-            Note("1단위당 점수입니다. 고정값은 영웅 기본 능력치의 1% 와 같게 셉니다. 치명타 확률과 효과 저항은 100% 까지만 셉니다.")
+            Note("1단위당 점수입니다. 고정값은 영웅 기본 능력치의 1% 와 같게 셉니다. 치명타 확률과 효과 저항은 100% 까지만 셉니다. 비워 두면 0입니다.")
             val types = StatType.entries
             for (row in 0 until types.size step 2) {
                 FieldLine(
-                    first = { ValueField(types[row].label, state.weights[types[row]], { viewModel.setWeight(types[row], it ?: 0.0) }, Modifier.fillMaxWidth()) },
-                    second = { ValueField(types[row + 1].label, state.weights[types[row + 1]], { viewModel.setWeight(types[row + 1], it ?: 0.0) }, Modifier.fillMaxWidth()) },
+                    // a weight of 0 is no weight: the field shows nothing, as a floor does, so that a number typed into it is
+                    // not written after a zero that was only the place it started from
+                    first = { ValueField(types[row].label, state.weights[types[row]], { viewModel.setWeight(types[row], it ?: 0.0) }, Modifier.fillMaxWidth(), zeroIsEmpty = true) },
+                    second = { ValueField(types[row + 1].label, state.weights[types[row + 1]], { viewModel.setWeight(types[row + 1], it ?: 0.0) }, Modifier.fillMaxWidth(), zeroIsEmpty = true) },
                 )
             }
         }
@@ -325,7 +370,8 @@ private fun BoxListDialog(
                 if (state.heroes.isNotEmpty()) {
                     item { LineLabel("영웅") }
                     items(state.heroes, key = { "hero-" + it.id }) { hero ->
-                        GearLine(text = "${hero.name} · 공격력 ${GearFormat.number(hero.atk)} · 속도 ${GearFormat.number(hero.speed)}", onRemove = { onRemoveHero(hero.id) })
+                        GearLine(text = if (StatCalculator.canScore(hero)) "${hero.name} · 공격력 ${GearFormat.number(hero.atk)} · 속도 ${GearFormat.number(hero.speed)}" else "${hero.name} · 능력치 없음 ('영웅 직접 추가'로 능력치를 넣으면 순위를 매길 수 있습니다)",
+                            onRemove = { onRemoveHero(hero.id) })
                     }
                 }
                 for (slot in Slot.entries) {
@@ -333,7 +379,8 @@ private fun BoxListDialog(
                     if (gears.isEmpty()) continue
                     item(key = "slot-$slot") { LineLabel(slot.label) }
                     items(gears, key = { "gear-" + it.id }) { gear ->
-                        GearLine(text = GearFormat.gear(gear) + (gear.wornBy?.let { " · 착용: ${state.heroes.firstOrNull { h -> h.id == it }?.name ?: it}" } ?: ""), onRemove = { onRemoveGear(gear.id) })
+                        GearLine(text = GearFormat.gear(gear) + (wearerOf(gear, state.heroes)?.let { " · 착용: ${it.name}" } ?: gear.wornBy?.let { " · 착용: $it" } ?: "") +
+                            (if (gear.marks.inStorage) " · 창고" else ""), onRemove = { onRemoveGear(gear.id) })
                     }
                 }
             }

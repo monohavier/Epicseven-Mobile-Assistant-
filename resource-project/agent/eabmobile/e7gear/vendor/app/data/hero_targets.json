@@ -1,0 +1,6049 @@
+{
+  "schema_version": 1,
+  "observed_at": "2026-10-11",
+  "source": {
+    "provider": "Fribbels Hero Library",
+    "url": "https://fribbels.github.io/e7/hero-library.html",
+    "api": "https://krivpfvxi0.execute-api.us-west-2.amazonaws.com/dev/getBuilds",
+    "official": false,
+    "rta_rank_verified": false,
+    "roster_source": "https://epic7.onstove.com/ko/gg/herorecord",
+    "roster_observed_at": "2026-10-10",
+    "roster_scope": "각 등급별 픽률 상위 40개; 전체 영웅 목록이 아니며 등급 합산 통계가 아님",
+    "selected_hero_count": 43,
+    "fetched_hero_count": 21,
+    "failed_hero_count": 22
+  },
+  "method": {
+    "window_days": 90,
+    "window_start": "2026-07-14",
+    "window_end": "2026-10-11",
+    "minimum_samples": 30,
+    "minimum_percentile": 25,
+    "recommended_percentile": 50,
+    "upper_percentile": 75,
+    "quantile_method": "linear interpolation, nearest integer half up",
+    "description": "최근90일·지정 세트·첨부표 역할에 맞는 실제세팅 관측값의 P25/P50/P75. 하위 참고·권장 참고·상위 참고이며 실제 사용 최소값이 아닙니다.",
+    "role_filter_basis": "치명형 치확80+치피200 이상 / 비치명형 그 외 / 명시 효적형 효적80 이상 / 사용자 선턴 역할은 지정속도−30 이상. 표본 분리용 휴리스틱입니다.",
+    "cap_targets": {
+      "치명확률%": 100,
+      "치명피해%": 350
+    },
+    "deduplication": "동일 날짜·스탯·세트·아티팩트 완전 동일 관측값만 제거; 고유 사용자 식별 없음"
+  },
+  "profiles": [
+    {
+      "source_row": 2,
+      "hero": "보건교사 율하",
+      "build_type": "기본",
+      "set_combination": "속도+생명",
+      "status": "estimated",
+      "sample_count": 752,
+      "hero_sample_count": 1717,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=School%20Nurse%20Yulha",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1786,
+          "recommended": 1864,
+          "upper": 1965
+        },
+        "생명력": {
+          "minimum": 24622,
+          "recommended": 25582,
+          "upper": 26509
+        },
+        "방어력": {
+          "minimum": 1152,
+          "recommended": 1234,
+          "upper": 1320
+        },
+        "속도": {
+          "minimum": 264,
+          "recommended": 274,
+          "upper": 281
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 21
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 157
+        },
+        "효과적중%": {
+          "minimum": 42,
+          "recommended": 57,
+          "upper": 72
+        },
+        "효과저항%": {
+          "minimum": 18,
+          "recommended": 32,
+          "upper": 48
+        }
+      },
+      "selection": {
+        "same_set_count": 752,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 3,
+      "hero": "보건교사 율하",
+      "build_type": "기본",
+      "set_combination": "속도+면역",
+      "status": "estimated",
+      "sample_count": 490,
+      "hero_sample_count": 1717,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=School%20Nurse%20Yulha",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1786,
+          "recommended": 1864,
+          "upper": 1957
+        },
+        "생명력": {
+          "minimum": 23049,
+          "recommended": 24224,
+          "upper": 25406
+        },
+        "방어력": {
+          "minimum": 1183,
+          "recommended": 1261,
+          "upper": 1331
+        },
+        "속도": {
+          "minimum": 267,
+          "recommended": 275,
+          "upper": 281
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 21
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 157
+        },
+        "효과적중%": {
+          "minimum": 41,
+          "recommended": 53,
+          "upper": 69
+        },
+        "효과저항%": {
+          "minimum": 16,
+          "recommended": 28,
+          "upper": 50
+        }
+      },
+      "selection": {
+        "same_set_count": 490,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 4,
+      "hero": "보건교사 율하",
+      "build_type": "기본",
+      "set_combination": "속도",
+      "status": "estimated",
+      "sample_count": 1708,
+      "hero_sample_count": 1717,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=School%20Nurse%20Yulha",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1790,
+          "recommended": 1871,
+          "upper": 2002
+        },
+        "생명력": {
+          "minimum": 22971,
+          "recommended": 24530,
+          "upper": 25766
+        },
+        "방어력": {
+          "minimum": 1136,
+          "recommended": 1224,
+          "upper": 1313
+        },
+        "속도": {
+          "minimum": 267,
+          "recommended": 276,
+          "upper": 284
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 25
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 158
+        },
+        "효과적중%": {
+          "minimum": 41,
+          "recommended": 54,
+          "upper": 70
+        },
+        "효과저항%": {
+          "minimum": 18,
+          "recommended": 32,
+          "upper": 48
+        }
+      },
+      "selection": {
+        "same_set_count": 1708,
+        "set_match": "specified_sets_only",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "장비표에 보조 세트가 지정되지 않은 빌드이므로 지정 세트만 일치시키고 나머지 세트는 혼합합니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 5,
+      "hero": "리안나 루시엘라",
+      "build_type": "기본",
+      "set_combination": "속도+치명",
+      "status": "estimated",
+      "sample_count": 459,
+      "hero_sample_count": 2463,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Rhianna%20and%20Luciella",
+      "role_label": "치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 2836,
+          "recommended": 3015,
+          "upper": 3160
+        },
+        "생명력": {
+          "minimum": 8858,
+          "recommended": 9540,
+          "upper": 10219
+        },
+        "방어력": {
+          "minimum": 829,
+          "recommended": 866,
+          "upper": 912
+        },
+        "속도": {
+          "minimum": 312,
+          "recommended": 318,
+          "upper": 322
+        },
+        "치명확률%": {
+          "minimum": 100,
+          "recommended": 100,
+          "upper": 100
+        },
+        "치명피해%": {
+          "minimum": 248,
+          "recommended": 258,
+          "upper": 268
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 16,
+          "upper": 37
+        },
+        "효과저항%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 0
+        }
+      },
+      "selection": {
+        "same_set_count": 500,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 6,
+      "hero": "리안나 루시엘라",
+      "build_type": "기본",
+      "set_combination": "속도+혼신",
+      "status": "insufficient",
+      "sample_count": 0,
+      "hero_sample_count": 2463,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Rhianna%20and%20Luciella",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 7,
+      "hero": "리안나 루시엘라",
+      "build_type": "기본",
+      "set_combination": "속도",
+      "status": "estimated",
+      "sample_count": 2102,
+      "hero_sample_count": 2463,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Rhianna%20and%20Luciella",
+      "role_label": "치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 2817,
+          "recommended": 2976,
+          "upper": 3126
+        },
+        "생명력": {
+          "minimum": 8857,
+          "recommended": 9500,
+          "upper": 10143
+        },
+        "방어력": {
+          "minimum": 828,
+          "recommended": 866,
+          "upper": 909
+        },
+        "속도": {
+          "minimum": 308,
+          "recommended": 316,
+          "upper": 322
+        },
+        "치명확률%": {
+          "minimum": 100,
+          "recommended": 100,
+          "upper": 100
+        },
+        "치명피해%": {
+          "minimum": 248,
+          "recommended": 257,
+          "upper": 268
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 13,
+          "upper": 33
+        },
+        "효과저항%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 5
+        }
+      },
+      "selection": {
+        "same_set_count": 2383,
+        "set_match": "specified_sets_only",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "장비표에 보조 세트가 지정되지 않은 빌드이므로 지정 세트만 일치시키고 나머지 세트는 혼합합니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 8,
+      "hero": "조장 아룬카",
+      "build_type": "기본",
+      "set_combination": "면역+수호",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Boss%20Arunka",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 9,
+      "hero": "조장 아룬카",
+      "build_type": "기본",
+      "set_combination": "반격+면역",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Boss%20Arunka",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 10,
+      "hero": "조장 아룬카",
+      "build_type": "기본",
+      "set_combination": "생명+수호",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Boss%20Arunka",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 11,
+      "hero": "집행관 빌트레드",
+      "build_type": "기본",
+      "set_combination": "파멸+격류",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Arbiter%20Vildred",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 12,
+      "hero": "집행관 빌트레드",
+      "build_type": "기본",
+      "set_combination": "속도+격류",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Arbiter%20Vildred",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 13,
+      "hero": "집행관 빌트레드",
+      "build_type": "기본",
+      "set_combination": "격류+격류+격류",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Arbiter%20Vildred",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 14,
+      "hero": "조향사 비브리스",
+      "build_type": "기본",
+      "set_combination": "속도+면역",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Perfumer%20Byblis",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 15,
+      "hero": "조향사 비브리스",
+      "build_type": "기본",
+      "set_combination": "면역+수호",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Perfumer%20Byblis",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 16,
+      "hero": "조향사 비브리스",
+      "build_type": "기본",
+      "set_combination": "생명+저항+면역",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Perfumer%20Byblis",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 17,
+      "hero": "천칭의 주인",
+      "build_type": "기본",
+      "set_combination": "속도+저항",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Lady%20of%20the%20Scales",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 18,
+      "hero": "천칭의 주인",
+      "build_type": "기본",
+      "set_combination": "속도+면역",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Lady%20of%20the%20Scales",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 19,
+      "hero": "천칭의 주인",
+      "build_type": "기본",
+      "set_combination": "속도",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Lady%20of%20the%20Scales",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "specified_sets_only",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "장비표에 보조 세트가 지정되지 않은 빌드이므로 지정 세트만 일치시키고 나머지 세트는 혼합합니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 20,
+      "hero": "에스텔",
+      "build_type": "기본",
+      "set_combination": "반격+면역",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Estelle",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 500: Internal Server Error"
+    },
+    {
+      "source_row": 21,
+      "hero": "에스텔",
+      "build_type": "기본",
+      "set_combination": "반격+생명",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Estelle",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 500: Internal Server Error"
+    },
+    {
+      "source_row": 22,
+      "hero": "에스텔",
+      "build_type": "기본",
+      "set_combination": "면역+수호",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Estelle",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 500: Internal Server Error"
+    },
+    {
+      "source_row": 23,
+      "hero": "어둠의 목자 디에네",
+      "build_type": "기본",
+      "set_combination": "속도+적중",
+      "status": "estimated",
+      "sample_count": 470,
+      "hero_sample_count": 1539,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Shepherd%20of%20the%20Dark%20Diene",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1738,
+          "recommended": 1839,
+          "upper": 1930
+        },
+        "생명력": {
+          "minimum": 19833,
+          "recommended": 20709,
+          "upper": 21738
+        },
+        "방어력": {
+          "minimum": 982,
+          "recommended": 1068,
+          "upper": 1143
+        },
+        "속도": {
+          "minimum": 246,
+          "recommended": 253,
+          "upper": 262
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 19,
+          "upper": 25
+        },
+        "치명피해%": {
+          "minimum": 270,
+          "recommended": 288,
+          "upper": 302
+        },
+        "효과적중%": {
+          "minimum": 93,
+          "recommended": 103,
+          "upper": 116
+        },
+        "효과저항%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 14
+        }
+      },
+      "selection": {
+        "same_set_count": 470,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 24,
+      "hero": "어둠의 목자 디에네",
+      "build_type": "기본",
+      "set_combination": "속도+생명",
+      "status": "estimated",
+      "sample_count": 375,
+      "hero_sample_count": 1539,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Shepherd%20of%20the%20Dark%20Diene",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1735,
+          "recommended": 1852,
+          "upper": 1981
+        },
+        "생명력": {
+          "minimum": 20965,
+          "recommended": 22135,
+          "upper": 23009
+        },
+        "방어력": {
+          "minimum": 1029,
+          "recommended": 1114,
+          "upper": 1198
+        },
+        "속도": {
+          "minimum": 242,
+          "recommended": 251,
+          "upper": 260
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 21,
+          "upper": 31
+        },
+        "치명피해%": {
+          "minimum": 273,
+          "recommended": 293,
+          "upper": 308
+        },
+        "효과적중%": {
+          "minimum": 18,
+          "recommended": 74,
+          "upper": 100
+        },
+        "효과저항%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 24
+        }
+      },
+      "selection": {
+        "same_set_count": 375,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 25,
+      "hero": "어둠의 목자 디에네",
+      "build_type": "기본",
+      "set_combination": "파멸+생명",
+      "status": "estimated",
+      "sample_count": 110,
+      "hero_sample_count": 1539,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Shepherd%20of%20the%20Dark%20Diene",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1805,
+          "recommended": 1900,
+          "upper": 2037
+        },
+        "생명력": {
+          "minimum": 21158,
+          "recommended": 21987,
+          "upper": 23496
+        },
+        "방어력": {
+          "minimum": 1060,
+          "recommended": 1125,
+          "upper": 1217
+        },
+        "속도": {
+          "minimum": 212,
+          "recommended": 224,
+          "upper": 237
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 21,
+          "upper": 31
+        },
+        "치명피해%": {
+          "minimum": 317,
+          "recommended": 332,
+          "upper": 345
+        },
+        "효과적중%": {
+          "minimum": 21,
+          "recommended": 57,
+          "upper": 93
+        },
+        "효과저항%": {
+          "minimum": 0,
+          "recommended": 8,
+          "upper": 27
+        }
+      },
+      "selection": {
+        "same_set_count": 111,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 26,
+      "hero": "카웨릭",
+      "build_type": "기본",
+      "set_combination": "속도+격류",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Kawerik",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 27,
+      "hero": "카웨릭",
+      "build_type": "기본",
+      "set_combination": "속도+혼신",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Kawerik",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 28,
+      "hero": "카웨릭",
+      "build_type": "기본",
+      "set_combination": "속도+치명",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Kawerik",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 29,
+      "hero": "지오",
+      "build_type": "기본",
+      "set_combination": "속도+적중",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Zio",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 30,
+      "hero": "지오",
+      "build_type": "기본",
+      "set_combination": "속도+관통",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Zio",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 31,
+      "hero": "지오",
+      "build_type": "기본",
+      "set_combination": "속도+격류",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Zio",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 32,
+      "hero": "벨리안",
+      "build_type": "기본",
+      "set_combination": "반격+면역",
+      "status": "estimated",
+      "sample_count": 134,
+      "hero_sample_count": 722,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Belian",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1535,
+          "recommended": 1651,
+          "upper": 1745
+        },
+        "생명력": {
+          "minimum": 26998,
+          "recommended": 28659,
+          "upper": 30156
+        },
+        "방어력": {
+          "minimum": 1461,
+          "recommended": 1546,
+          "upper": 1641
+        },
+        "속도": {
+          "minimum": 158,
+          "recommended": 175,
+          "upper": 199
+        },
+        "치명확률%": {
+          "minimum": 19,
+          "recommended": 32,
+          "upper": 52
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 158,
+          "upper": 172
+        },
+        "효과적중%": {
+          "minimum": 42,
+          "recommended": 59,
+          "upper": 80
+        },
+        "효과저항%": {
+          "minimum": 15,
+          "recommended": 33,
+          "upper": 59
+        }
+      },
+      "selection": {
+        "same_set_count": 153,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "속도 중간50% 범위가40 이상으로 넓습니다. 팀 순서·세부 역할을 확인해 사용자 목표를 지정하세요."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 33,
+      "hero": "벨리안",
+      "build_type": "기본",
+      "set_combination": "속도+추격",
+      "status": "estimated",
+      "sample_count": 187,
+      "hero_sample_count": 722,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Belian",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1474,
+          "recommended": 1545,
+          "upper": 1649
+        },
+        "생명력": {
+          "minimum": 27853,
+          "recommended": 29230,
+          "upper": 30251
+        },
+        "방어력": {
+          "minimum": 1342,
+          "recommended": 1457,
+          "upper": 1551
+        },
+        "속도": {
+          "minimum": 231,
+          "recommended": 241,
+          "upper": 251
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 23
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 158
+        },
+        "효과적중%": {
+          "minimum": 55,
+          "recommended": 83,
+          "upper": 98
+        },
+        "효과저항%": {
+          "minimum": 9,
+          "recommended": 23,
+          "upper": 42
+        }
+      },
+      "selection": {
+        "same_set_count": 189,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 34,
+      "hero": "벨리안",
+      "build_type": "기본",
+      "set_combination": "반격+추격",
+      "status": "estimated",
+      "sample_count": 59,
+      "hero_sample_count": 722,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Belian",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1472,
+          "recommended": 1588,
+          "upper": 1718
+        },
+        "생명력": {
+          "minimum": 28431,
+          "recommended": 30009,
+          "upper": 31027
+        },
+        "방어력": {
+          "minimum": 1379,
+          "recommended": 1499,
+          "upper": 1616
+        },
+        "속도": {
+          "minimum": 165,
+          "recommended": 182,
+          "upper": 199
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 20,
+          "upper": 37
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 155,
+          "upper": 168
+        },
+        "효과적중%": {
+          "minimum": 41,
+          "recommended": 64,
+          "upper": 86
+        },
+        "효과저항%": {
+          "minimum": 18,
+          "recommended": 49,
+          "upper": 91
+        }
+      },
+      "selection": {
+        "same_set_count": 65,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 35,
+      "hero": "파도의 균열 엘비라",
+      "build_type": "기본",
+      "set_combination": "추격+약화",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Tidal%20Rift%20Elvira",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 36,
+      "hero": "파도의 균열 엘비라",
+      "build_type": "기본",
+      "set_combination": "적중+약화",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Tidal%20Rift%20Elvira",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 37,
+      "hero": "파도의 균열 엘비라",
+      "build_type": "기본",
+      "set_combination": "격류+약화",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Tidal%20Rift%20Elvira",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 38,
+      "hero": "심해의 눈 후미르",
+      "build_type": "기본",
+      "set_combination": "속도",
+      "status": "estimated",
+      "sample_count": 2693,
+      "hero_sample_count": 2704,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Eye%20of%20the%20Abyss%20Fumyr",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1721,
+          "recommended": 1822,
+          "upper": 1960
+        },
+        "생명력": {
+          "minimum": 15801,
+          "recommended": 17410,
+          "upper": 19683
+        },
+        "방어력": {
+          "minimum": 1232,
+          "recommended": 1337,
+          "upper": 1488
+        },
+        "속도": {
+          "minimum": 291,
+          "recommended": 302,
+          "upper": 308
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 21,
+          "upper": 30
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 158,
+          "upper": 166
+        },
+        "효과적중%": {
+          "minimum": 69,
+          "recommended": 104,
+          "upper": 143
+        },
+        "효과저항%": {
+          "minimum": 9,
+          "recommended": 22,
+          "upper": 35
+        }
+      },
+      "selection": {
+        "same_set_count": 2693,
+        "set_match": "specified_sets_only",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "장비표에 보조 세트가 지정되지 않은 빌드이므로 지정 세트만 일치시키고 나머지 세트는 혼합합니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 39,
+      "hero": "심해의 눈 후미르",
+      "build_type": "기본",
+      "set_combination": "속도+적중",
+      "status": "estimated",
+      "sample_count": 1092,
+      "hero_sample_count": 2704,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Eye%20of%20the%20Abyss%20Fumyr",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1666,
+          "recommended": 1773,
+          "upper": 1904
+        },
+        "생명력": {
+          "minimum": 16502,
+          "recommended": 18154,
+          "upper": 20089
+        },
+        "방어력": {
+          "minimum": 1253,
+          "recommended": 1345,
+          "upper": 1476
+        },
+        "속도": {
+          "minimum": 279,
+          "recommended": 295,
+          "upper": 303
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 20,
+          "upper": 26
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 155,
+          "upper": 162
+        },
+        "효과적중%": {
+          "minimum": 105,
+          "recommended": 139,
+          "upper": 169
+        },
+        "효과저항%": {
+          "minimum": 9,
+          "recommended": 22,
+          "upper": 34
+        }
+      },
+      "selection": {
+        "same_set_count": 1092,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 40,
+      "hero": "심해의 눈 후미르",
+      "build_type": "기본",
+      "set_combination": "속도+치명",
+      "status": "estimated",
+      "sample_count": 64,
+      "hero_sample_count": 2704,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Eye%20of%20the%20Abyss%20Fumyr",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1773,
+          "recommended": 1922,
+          "upper": 2115
+        },
+        "생명력": {
+          "minimum": 13914,
+          "recommended": 15962,
+          "upper": 18761
+        },
+        "방어력": {
+          "minimum": 1192,
+          "recommended": 1316,
+          "upper": 1433
+        },
+        "속도": {
+          "minimum": 300,
+          "recommended": 306,
+          "upper": 310
+        },
+        "치명확률%": {
+          "minimum": 33,
+          "recommended": 39,
+          "upper": 48
+        },
+        "치명피해%": {
+          "minimum": 158,
+          "recommended": 165,
+          "upper": 177
+        },
+        "효과적중%": {
+          "minimum": 44,
+          "recommended": 81,
+          "upper": 112
+        },
+        "효과저항%": {
+          "minimum": 15,
+          "recommended": 24,
+          "upper": 35
+        }
+      },
+      "selection": {
+        "same_set_count": 64,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 41,
+      "hero": "노토스",
+      "build_type": "기본",
+      "set_combination": "면역+개전",
+      "status": "insufficient",
+      "sample_count": 0,
+      "hero_sample_count": 1779,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Notos",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 42,
+      "hero": "노토스",
+      "build_type": "기본",
+      "set_combination": "생명+개전",
+      "status": "insufficient",
+      "sample_count": 0,
+      "hero_sample_count": 1779,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Notos",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 43,
+      "hero": "노토스",
+      "build_type": "기본",
+      "set_combination": "치명+개전",
+      "status": "insufficient",
+      "sample_count": 0,
+      "hero_sample_count": 1779,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Notos",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 44,
+      "hero": "보검의 군주 이세리아",
+      "build_type": "기본",
+      "set_combination": "반격+추격",
+      "status": "estimated",
+      "sample_count": 761,
+      "hero_sample_count": 1511,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Monarch%20of%20the%20Sword%20Iseria",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 4133,
+          "recommended": 4336,
+          "upper": 4570
+        },
+        "생명력": {
+          "minimum": 19121,
+          "recommended": 20277,
+          "upper": 21360
+        },
+        "방어력": {
+          "minimum": 1453,
+          "recommended": 1553,
+          "upper": 1693
+        },
+        "속도": {
+          "minimum": 109,
+          "recommended": 118,
+          "upper": 128
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 25
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 160
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 0
+        },
+        "효과저항%": {
+          "minimum": 80,
+          "recommended": 100,
+          "upper": 110
+        }
+      },
+      "selection": {
+        "same_set_count": 779,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 45,
+      "hero": "보검의 군주 이세리아",
+      "build_type": "기본",
+      "set_combination": "반격+면역",
+      "status": "estimated",
+      "sample_count": 645,
+      "hero_sample_count": 1511,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Monarch%20of%20the%20Sword%20Iseria",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 4052,
+          "recommended": 4256,
+          "upper": 4479
+        },
+        "생명력": {
+          "minimum": 18815,
+          "recommended": 20265,
+          "upper": 21422
+        },
+        "방어력": {
+          "minimum": 1469,
+          "recommended": 1585,
+          "upper": 1718
+        },
+        "속도": {
+          "minimum": 111,
+          "recommended": 120,
+          "upper": 131
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 25
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 160
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 0
+        },
+        "효과저항%": {
+          "minimum": 83,
+          "recommended": 101,
+          "upper": 112
+        }
+      },
+      "selection": {
+        "same_set_count": 659,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 46,
+      "hero": "보검의 군주 이세리아",
+      "build_type": "기본",
+      "set_combination": "속도+추격",
+      "status": "insufficient",
+      "sample_count": 10,
+      "hero_sample_count": 1511,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Monarch%20of%20the%20Sword%20Iseria",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 10,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본10개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 47,
+      "hero": "사막의 보석 바사르",
+      "build_type": "기본",
+      "set_combination": "속도+저항",
+      "status": "estimated",
+      "sample_count": 574,
+      "hero_sample_count": 861,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Desert%20Jewel%20Basar",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1337,
+          "recommended": 1345,
+          "upper": 1409
+        },
+        "생명력": {
+          "minimum": 15009,
+          "recommended": 15785,
+          "upper": 16745
+        },
+        "방어력": {
+          "minimum": 1321,
+          "recommended": 1410,
+          "upper": 1501
+        },
+        "속도": {
+          "minimum": 247,
+          "recommended": 257,
+          "upper": 267
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 21
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 155
+        },
+        "효과적중%": {
+          "minimum": 16,
+          "recommended": 26,
+          "upper": 41
+        },
+        "효과저항%": {
+          "minimum": 209,
+          "recommended": 232,
+          "upper": 252
+        }
+      },
+      "selection": {
+        "same_set_count": 574,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 48,
+      "hero": "사막의 보석 바사르",
+      "build_type": "기본",
+      "set_combination": "속도+면역",
+      "status": "estimated",
+      "sample_count": 112,
+      "hero_sample_count": 861,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Desert%20Jewel%20Basar",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1339,
+          "recommended": 1345,
+          "upper": 1385
+        },
+        "생명력": {
+          "minimum": 15040,
+          "recommended": 15919,
+          "upper": 17578
+        },
+        "방어력": {
+          "minimum": 1355,
+          "recommended": 1454,
+          "upper": 1566
+        },
+        "속도": {
+          "minimum": 252,
+          "recommended": 263,
+          "upper": 272
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 15
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 150
+        },
+        "효과적중%": {
+          "minimum": 8,
+          "recommended": 22,
+          "upper": 33
+        },
+        "효과저항%": {
+          "minimum": 181,
+          "recommended": 206,
+          "upper": 227
+        }
+      },
+      "selection": {
+        "same_set_count": 112,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 49,
+      "hero": "사막의 보석 바사르",
+      "build_type": "기본",
+      "set_combination": "속도+생명",
+      "status": "estimated",
+      "sample_count": 70,
+      "hero_sample_count": 861,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Desert%20Jewel%20Basar",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1339,
+          "recommended": 1346,
+          "upper": 1395
+        },
+        "생명력": {
+          "minimum": 16134,
+          "recommended": 16856,
+          "upper": 18238
+        },
+        "방어력": {
+          "minimum": 1321,
+          "recommended": 1409,
+          "upper": 1511
+        },
+        "속도": {
+          "minimum": 260,
+          "recommended": 268,
+          "upper": 273
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 20
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 150
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 16,
+          "upper": 28
+        },
+        "효과저항%": {
+          "minimum": 189,
+          "recommended": 201,
+          "upper": 225
+        }
+      },
+      "selection": {
+        "same_set_count": 70,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 50,
+      "hero": "프리렌",
+      "build_type": "기본",
+      "set_combination": "속도+격류",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Frieren",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 51,
+      "hero": "프리렌",
+      "build_type": "기본",
+      "set_combination": "속도+면역",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Frieren",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 52,
+      "hero": "프리렌",
+      "build_type": "기본",
+      "set_combination": "파멸+격류",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Frieren",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 53,
+      "hero": "레노아",
+      "build_type": "방어력 딜러 잠정",
+      "set_combination": "속도+관통",
+      "status": "estimated",
+      "sample_count": 149,
+      "hero_sample_count": 995,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Renoa",
+      "role_label": "방어력 딜러 잠정",
+      "stats": {
+        "공격력": {
+          "minimum": 1700,
+          "recommended": 1819,
+          "upper": 1929
+        },
+        "생명력": {
+          "minimum": 10969,
+          "recommended": 11777,
+          "upper": 13225
+        },
+        "방어력": {
+          "minimum": 1887,
+          "recommended": 2018,
+          "upper": 2136
+        },
+        "속도": {
+          "minimum": 238,
+          "recommended": 254,
+          "upper": 270
+        },
+        "치명확률%": {
+          "minimum": 100,
+          "recommended": 100,
+          "upper": 100
+        },
+        "치명피해%": {
+          "minimum": 204,
+          "recommended": 209,
+          "upper": 232
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 6
+        },
+        "효과저항%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 5
+        }
+      },
+      "selection": {
+        "same_set_count": 518,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 54,
+      "hero": "레노아",
+      "build_type": "방어력 딜러 잠정",
+      "set_combination": "속도",
+      "status": "estimated",
+      "sample_count": 217,
+      "hero_sample_count": 995,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Renoa",
+      "role_label": "방어력 딜러 잠정",
+      "stats": {
+        "공격력": {
+          "minimum": 1707,
+          "recommended": 1829,
+          "upper": 1938
+        },
+        "생명력": {
+          "minimum": 10510,
+          "recommended": 11566,
+          "upper": 12970
+        },
+        "방어력": {
+          "minimum": 1873,
+          "recommended": 2018,
+          "upper": 2136
+        },
+        "속도": {
+          "minimum": 240,
+          "recommended": 258,
+          "upper": 272
+        },
+        "치명확률%": {
+          "minimum": 100,
+          "recommended": 100,
+          "upper": 100
+        },
+        "치명피해%": {
+          "minimum": 204,
+          "recommended": 211,
+          "upper": 235
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 8
+        },
+        "효과저항%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 6
+        }
+      },
+      "selection": {
+        "same_set_count": 851,
+        "set_match": "specified_sets_only",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "장비표에 보조 세트가 지정되지 않은 빌드이므로 지정 세트만 일치시키고 나머지 세트는 혼합합니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 55,
+      "hero": "레노아",
+      "build_type": "방어력 딜러 잠정",
+      "set_combination": "속도+치명",
+      "status": "estimated",
+      "sample_count": 32,
+      "hero_sample_count": 995,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Renoa",
+      "role_label": "방어력 딜러 잠정",
+      "stats": {
+        "공격력": {
+          "minimum": 1761,
+          "recommended": 1863,
+          "upper": 1983
+        },
+        "생명력": {
+          "minimum": 10243,
+          "recommended": 10767,
+          "upper": 12465
+        },
+        "방어력": {
+          "minimum": 1803,
+          "recommended": 1989,
+          "upper": 2139
+        },
+        "속도": {
+          "minimum": 251,
+          "recommended": 272,
+          "upper": 289
+        },
+        "치명확률%": {
+          "minimum": 100,
+          "recommended": 100,
+          "upper": 100
+        },
+        "치명피해%": {
+          "minimum": 211,
+          "recommended": 228,
+          "upper": 251
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 7
+        },
+        "효과저항%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 0
+        }
+      },
+      "selection": {
+        "same_set_count": 117,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 56,
+      "hero": "오브",
+      "build_type": "기본",
+      "set_combination": "속도",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Aube",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "specified_sets_only",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "장비표에 보조 세트가 지정되지 않은 빌드이므로 지정 세트만 일치시키고 나머지 세트는 혼합합니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 57,
+      "hero": "오브",
+      "build_type": "기본",
+      "set_combination": "속도+적중",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Aube",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 58,
+      "hero": "오브",
+      "build_type": "기본",
+      "set_combination": "속도+면역",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Aube",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 59,
+      "hero": "기원의 라스",
+      "build_type": "기본",
+      "set_combination": "파멸+혼신",
+      "status": "insufficient",
+      "sample_count": 0,
+      "hero_sample_count": 1400,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Genesis%20Ras",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 60,
+      "hero": "기원의 라스",
+      "build_type": "기본",
+      "set_combination": "파멸+생명",
+      "status": "estimated",
+      "sample_count": 591,
+      "hero_sample_count": 1400,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Genesis%20Ras",
+      "role_label": "치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1536,
+          "recommended": 1610,
+          "upper": 1689
+        },
+        "생명력": {
+          "minimum": 26157,
+          "recommended": 27293,
+          "upper": 28336
+        },
+        "방어력": {
+          "minimum": 1302,
+          "recommended": 1406,
+          "upper": 1503
+        },
+        "속도": {
+          "minimum": 160,
+          "recommended": 170,
+          "upper": 178
+        },
+        "치명확률%": {
+          "minimum": 100,
+          "recommended": 100,
+          "upper": 100
+        },
+        "치명피해%": {
+          "minimum": 297,
+          "recommended": 317,
+          "upper": 337
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 0
+        },
+        "효과저항%": {
+          "minimum": 12,
+          "recommended": 12,
+          "upper": 12
+        }
+      },
+      "selection": {
+        "same_set_count": 591,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 61,
+      "hero": "기원의 라스",
+      "build_type": "기본",
+      "set_combination": "파멸+치명",
+      "status": "estimated",
+      "sample_count": 131,
+      "hero_sample_count": 1400,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Genesis%20Ras",
+      "role_label": "치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1542,
+          "recommended": 1620,
+          "upper": 1733
+        },
+        "생명력": {
+          "minimum": 25246,
+          "recommended": 26437,
+          "upper": 27374
+        },
+        "방어력": {
+          "minimum": 1237,
+          "recommended": 1320,
+          "upper": 1437
+        },
+        "속도": {
+          "minimum": 161,
+          "recommended": 171,
+          "upper": 179
+        },
+        "치명확률%": {
+          "minimum": 100,
+          "recommended": 100,
+          "upper": 100
+        },
+        "치명피해%": {
+          "minimum": 302,
+          "recommended": 333,
+          "upper": 345
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 0
+        },
+        "효과저항%": {
+          "minimum": 12,
+          "recommended": 12,
+          "upper": 12
+        }
+      },
+      "selection": {
+        "same_set_count": 131,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 62,
+      "hero": "리나크",
+      "build_type": "기본",
+      "set_combination": "속도",
+      "status": "estimated",
+      "sample_count": 1089,
+      "hero_sample_count": 1155,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Rinak",
+      "role_label": "선턴·비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 2686,
+          "recommended": 3166,
+          "upper": 3634
+        },
+        "생명력": {
+          "minimum": 11988,
+          "recommended": 14392,
+          "upper": 15926
+        },
+        "방어력": {
+          "minimum": 944,
+          "recommended": 1017,
+          "upper": 1120
+        },
+        "속도": {
+          "minimum": 310,
+          "recommended": 314,
+          "upper": 319
+        },
+        "치명확률%": {
+          "minimum": 21,
+          "recommended": 29,
+          "upper": 36
+        },
+        "치명피해%": {
+          "minimum": 157,
+          "recommended": 165,
+          "upper": 176
+        },
+        "효과적중%": {
+          "minimum": 17,
+          "recommended": 31,
+          "upper": 45
+        },
+        "효과저항%": {
+          "minimum": 6,
+          "recommended": 14,
+          "upper": 25
+        }
+      },
+      "selection": {
+        "same_set_count": 1141,
+        "set_match": "specified_sets_only",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만",
+          "사용자 선턴 역할 표본: 속도290 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "장비표에 보조 세트가 지정되지 않은 빌드이므로 지정 세트만 일치시키고 나머지 세트는 혼합합니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 63,
+      "hero": "리나크",
+      "build_type": "기본",
+      "set_combination": "속도+추격",
+      "status": "estimated",
+      "sample_count": 479,
+      "hero_sample_count": 1155,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Rinak",
+      "role_label": "선턴·비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 2692,
+          "recommended": 3177,
+          "upper": 3651
+        },
+        "생명력": {
+          "minimum": 12299,
+          "recommended": 14773,
+          "upper": 16419
+        },
+        "방어력": {
+          "minimum": 956,
+          "recommended": 1023,
+          "upper": 1123
+        },
+        "속도": {
+          "minimum": 308,
+          "recommended": 312,
+          "upper": 316
+        },
+        "치명확률%": {
+          "minimum": 20,
+          "recommended": 26,
+          "upper": 35
+        },
+        "치명피해%": {
+          "minimum": 155,
+          "recommended": 163,
+          "upper": 172
+        },
+        "효과적중%": {
+          "minimum": 18,
+          "recommended": 32,
+          "upper": 45
+        },
+        "효과저항%": {
+          "minimum": 7,
+          "recommended": 15,
+          "upper": 26
+        }
+      },
+      "selection": {
+        "same_set_count": 502,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만",
+          "사용자 선턴 역할 표본: 속도290 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 64,
+      "hero": "리나크",
+      "build_type": "기본",
+      "set_combination": "속도+적중",
+      "status": "estimated",
+      "sample_count": 53,
+      "hero_sample_count": 1155,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Rinak",
+      "role_label": "선턴·비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 2793,
+          "recommended": 3268,
+          "upper": 3812
+        },
+        "생명력": {
+          "minimum": 12091,
+          "recommended": 13412,
+          "upper": 16223
+        },
+        "방어력": {
+          "minimum": 915,
+          "recommended": 1009,
+          "upper": 1074
+        },
+        "속도": {
+          "minimum": 308,
+          "recommended": 316,
+          "upper": 320
+        },
+        "치명확률%": {
+          "minimum": 20,
+          "recommended": 29,
+          "upper": 32
+        },
+        "치명피해%": {
+          "minimum": 157,
+          "recommended": 163,
+          "upper": 170
+        },
+        "효과적중%": {
+          "minimum": 43,
+          "recommended": 57,
+          "upper": 70
+        },
+        "효과저항%": {
+          "minimum": 6,
+          "recommended": 12,
+          "upper": 18
+        }
+      },
+      "selection": {
+        "same_set_count": 65,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만",
+          "사용자 선턴 역할 표본: 속도290 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 65,
+      "hero": "여명의 서곡 루트비히",
+      "build_type": "기본",
+      "set_combination": "추격+약화",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Aubade%20Ludwig",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 66,
+      "hero": "여명의 서곡 루트비히",
+      "build_type": "기본",
+      "set_combination": "속도+추격",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Aubade%20Ludwig",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 67,
+      "hero": "여명의 서곡 루트비히",
+      "build_type": "기본",
+      "set_combination": "적중+약화",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Aubade%20Ludwig",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 68,
+      "hero": "하르세티",
+      "build_type": "기본",
+      "set_combination": "적중+약화",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Harsetti",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 69,
+      "hero": "하르세티",
+      "build_type": "기본",
+      "set_combination": "생명+상처",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Harsetti",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 70,
+      "hero": "하르세티",
+      "build_type": "기본",
+      "set_combination": "생명+약화",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Harsetti",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 71,
+      "hero": "잿빛 숲의 이세리아",
+      "build_type": "기본",
+      "set_combination": "속도",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Briar%20Witch%20Iseria",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "specified_sets_only",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "장비표에 보조 세트가 지정되지 않은 빌드이므로 지정 세트만 일치시키고 나머지 세트는 혼합합니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 72,
+      "hero": "잿빛 숲의 이세리아",
+      "build_type": "기본",
+      "set_combination": "속도+적중",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Briar%20Witch%20Iseria",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 73,
+      "hero": "잿빛 숲의 이세리아",
+      "build_type": "기본",
+      "set_combination": "속도+치명",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Briar%20Witch%20Iseria",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 74,
+      "hero": "리제트",
+      "build_type": "기본",
+      "set_combination": "생명+수호",
+      "status": "estimated",
+      "sample_count": 925,
+      "hero_sample_count": 2460,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Lisette",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1475,
+          "recommended": 1484,
+          "upper": 1551
+        },
+        "생명력": {
+          "minimum": 23520,
+          "recommended": 24677,
+          "upper": 25604
+        },
+        "방어력": {
+          "minimum": 1688,
+          "recommended": 1789,
+          "upper": 1900
+        },
+        "속도": {
+          "minimum": 176,
+          "recommended": 196,
+          "upper": 206
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 19
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 150
+        },
+        "효과적중%": {
+          "minimum": 6,
+          "recommended": 16,
+          "upper": 30
+        },
+        "효과저항%": {
+          "minimum": 24,
+          "recommended": 39,
+          "upper": 54
+        }
+      },
+      "selection": {
+        "same_set_count": 929,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 75,
+      "hero": "리제트",
+      "build_type": "기본",
+      "set_combination": "속도+생명",
+      "status": "estimated",
+      "sample_count": 863,
+      "hero_sample_count": 2460,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Lisette",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1476,
+          "recommended": 1530,
+          "upper": 1598
+        },
+        "생명력": {
+          "minimum": 22009,
+          "recommended": 23320,
+          "upper": 24820
+        },
+        "방어력": {
+          "minimum": 1645,
+          "recommended": 1783,
+          "upper": 1936
+        },
+        "속도": {
+          "minimum": 218,
+          "recommended": 231,
+          "upper": 243
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 21
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 158
+        },
+        "효과적중%": {
+          "minimum": 9,
+          "recommended": 24,
+          "upper": 37
+        },
+        "효과저항%": {
+          "minimum": 18,
+          "recommended": 30,
+          "upper": 46
+        }
+      },
+      "selection": {
+        "same_set_count": 866,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 76,
+      "hero": "리제트",
+      "build_type": "기본",
+      "set_combination": "반격+생명",
+      "status": "estimated",
+      "sample_count": 262,
+      "hero_sample_count": 2460,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Lisette",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1481,
+          "recommended": 1549,
+          "upper": 1628
+        },
+        "생명력": {
+          "minimum": 22699,
+          "recommended": 24100,
+          "upper": 25376
+        },
+        "방어력": {
+          "minimum": 1642,
+          "recommended": 1790,
+          "upper": 1973
+        },
+        "속도": {
+          "minimum": 160,
+          "recommended": 185,
+          "upper": 201
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 24,
+          "upper": 37
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 158,
+          "upper": 168
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 13,
+          "upper": 26
+        },
+        "효과저항%": {
+          "minimum": 15,
+          "recommended": 27,
+          "upper": 45
+        }
+      },
+      "selection": {
+        "same_set_count": 350,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "속도 중간50% 범위가40 이상으로 넓습니다. 팀 순서·세부 역할을 확인해 사용자 목표를 지정하세요."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 77,
+      "hero": "달토끼 도미니엘",
+      "build_type": "기본",
+      "set_combination": "속도+면역",
+      "status": "estimated",
+      "sample_count": 819,
+      "hero_sample_count": 1635,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Moon%20Bunny%20Dominiel",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1294,
+          "recommended": 1301,
+          "upper": 1352
+        },
+        "생명력": {
+          "minimum": 15639,
+          "recommended": 17190,
+          "upper": 18520
+        },
+        "방어력": {
+          "minimum": 1297,
+          "recommended": 1381,
+          "upper": 1477
+        },
+        "속도": {
+          "minimum": 243,
+          "recommended": 252,
+          "upper": 265
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 21
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 156
+        },
+        "효과적중%": {
+          "minimum": 16,
+          "recommended": 29,
+          "upper": 42
+        },
+        "효과저항%": {
+          "minimum": 122,
+          "recommended": 167,
+          "upper": 203
+        }
+      },
+      "selection": {
+        "same_set_count": 819,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 78,
+      "hero": "달토끼 도미니엘",
+      "build_type": "기본",
+      "set_combination": "속도+저항",
+      "status": "estimated",
+      "sample_count": 548,
+      "hero_sample_count": 1635,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Moon%20Bunny%20Dominiel",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1294,
+          "recommended": 1301,
+          "upper": 1350
+        },
+        "생명력": {
+          "minimum": 14930,
+          "recommended": 15614,
+          "upper": 16510
+        },
+        "방어력": {
+          "minimum": 1282,
+          "recommended": 1363,
+          "upper": 1457
+        },
+        "속도": {
+          "minimum": 240,
+          "recommended": 251,
+          "upper": 263
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 19
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 150
+        },
+        "효과적중%": {
+          "minimum": 16,
+          "recommended": 27,
+          "upper": 41
+        },
+        "효과저항%": {
+          "minimum": 203,
+          "recommended": 227,
+          "upper": 253
+        }
+      },
+      "selection": {
+        "same_set_count": 548,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 79,
+      "hero": "달토끼 도미니엘",
+      "build_type": "기본",
+      "set_combination": "속도",
+      "status": "estimated",
+      "sample_count": 1606,
+      "hero_sample_count": 1635,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Moon%20Bunny%20Dominiel",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1294,
+          "recommended": 1302,
+          "upper": 1355
+        },
+        "생명력": {
+          "minimum": 15263,
+          "recommended": 16256,
+          "upper": 18012
+        },
+        "방어력": {
+          "minimum": 1280,
+          "recommended": 1369,
+          "upper": 1470
+        },
+        "속도": {
+          "minimum": 242,
+          "recommended": 252,
+          "upper": 265
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 21
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 156
+        },
+        "효과적중%": {
+          "minimum": 16,
+          "recommended": 27,
+          "upper": 40
+        },
+        "효과저항%": {
+          "minimum": 140,
+          "recommended": 197,
+          "upper": 226
+        }
+      },
+      "selection": {
+        "same_set_count": 1606,
+        "set_match": "specified_sets_only",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "장비표에 보조 세트가 지정되지 않은 빌드이므로 지정 세트만 일치시키고 나머지 세트는 혼합합니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 80,
+      "hero": "살로메",
+      "build_type": "기본",
+      "set_combination": "속도",
+      "status": "estimated",
+      "sample_count": 2051,
+      "hero_sample_count": 2071,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Salome",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1722,
+          "recommended": 1810,
+          "upper": 1926
+        },
+        "생명력": {
+          "minimum": 22430,
+          "recommended": 23682,
+          "upper": 24751
+        },
+        "방어력": {
+          "minimum": 1269,
+          "recommended": 1363,
+          "upper": 1461
+        },
+        "속도": {
+          "minimum": 280,
+          "recommended": 289,
+          "upper": 294
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 20,
+          "upper": 27
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 156,
+          "upper": 164
+        },
+        "효과적중%": {
+          "minimum": 22,
+          "recommended": 33,
+          "upper": 45
+        },
+        "효과저항%": {
+          "minimum": 15,
+          "recommended": 25,
+          "upper": 37
+        }
+      },
+      "selection": {
+        "same_set_count": 2056,
+        "set_match": "specified_sets_only",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "장비표에 보조 세트가 지정되지 않은 빌드이므로 지정 세트만 일치시키고 나머지 세트는 혼합합니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 81,
+      "hero": "살로메",
+      "build_type": "기본",
+      "set_combination": "속도+생명",
+      "status": "estimated",
+      "sample_count": 482,
+      "hero_sample_count": 2071,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Salome",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1715,
+          "recommended": 1786,
+          "upper": 1864
+        },
+        "생명력": {
+          "minimum": 24357,
+          "recommended": 25168,
+          "upper": 25901
+        },
+        "방어력": {
+          "minimum": 1310,
+          "recommended": 1377,
+          "upper": 1468
+        },
+        "속도": {
+          "minimum": 282,
+          "recommended": 289,
+          "upper": 293
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 21
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 158
+        },
+        "효과적중%": {
+          "minimum": 18,
+          "recommended": 30,
+          "upper": 41
+        },
+        "효과저항%": {
+          "minimum": 16,
+          "recommended": 25,
+          "upper": 37
+        }
+      },
+      "selection": {
+        "same_set_count": 482,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 82,
+      "hero": "살로메",
+      "build_type": "기본",
+      "set_combination": "속도+면역",
+      "status": "estimated",
+      "sample_count": 623,
+      "hero_sample_count": 2071,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Salome",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1719,
+          "recommended": 1805,
+          "upper": 1925
+        },
+        "생명력": {
+          "minimum": 22646,
+          "recommended": 23601,
+          "upper": 24636
+        },
+        "방어력": {
+          "minimum": 1307,
+          "recommended": 1395,
+          "upper": 1488
+        },
+        "속도": {
+          "minimum": 270,
+          "recommended": 280,
+          "upper": 288
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 20,
+          "upper": 26
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 162
+        },
+        "효과적중%": {
+          "minimum": 24,
+          "recommended": 36,
+          "upper": 49
+        },
+        "효과저항%": {
+          "minimum": 17,
+          "recommended": 29,
+          "upper": 42
+        }
+      },
+      "selection": {
+        "same_set_count": 624,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 83,
+      "hero": "슈니엘",
+      "build_type": "기본",
+      "set_combination": "속도+추격",
+      "status": "estimated",
+      "sample_count": 605,
+      "hero_sample_count": 1574,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Schniel",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1341,
+          "recommended": 1371,
+          "upper": 1445
+        },
+        "생명력": {
+          "minimum": 19129,
+          "recommended": 20093,
+          "upper": 20898
+        },
+        "방어력": {
+          "minimum": 1487,
+          "recommended": 1585,
+          "upper": 1704
+        },
+        "속도": {
+          "minimum": 234,
+          "recommended": 244,
+          "upper": 252
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 21
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 157
+        },
+        "효과적중%": {
+          "minimum": 13,
+          "recommended": 23,
+          "upper": 34
+        },
+        "효과저항%": {
+          "minimum": 95,
+          "recommended": 111,
+          "upper": 130
+        }
+      },
+      "selection": {
+        "same_set_count": 605,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 84,
+      "hero": "슈니엘",
+      "build_type": "기본",
+      "set_combination": "속도+생명",
+      "status": "estimated",
+      "sample_count": 600,
+      "hero_sample_count": 1574,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Schniel",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1337,
+          "recommended": 1346,
+          "upper": 1409
+        },
+        "생명력": {
+          "minimum": 19631,
+          "recommended": 20404,
+          "upper": 21269
+        },
+        "방어력": {
+          "minimum": 1479,
+          "recommended": 1556,
+          "upper": 1648
+        },
+        "속도": {
+          "minimum": 233,
+          "recommended": 242,
+          "upper": 250
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 23
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 157
+        },
+        "효과적중%": {
+          "minimum": 17,
+          "recommended": 30,
+          "upper": 42
+        },
+        "효과저항%": {
+          "minimum": 103,
+          "recommended": 121,
+          "upper": 139
+        }
+      },
+      "selection": {
+        "same_set_count": 601,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 85,
+      "hero": "슈니엘",
+      "build_type": "기본",
+      "set_combination": "속도+면역",
+      "status": "estimated",
+      "sample_count": 128,
+      "hero_sample_count": 1574,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Schniel",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1339,
+          "recommended": 1347,
+          "upper": 1408
+        },
+        "생명력": {
+          "minimum": 18853,
+          "recommended": 20143,
+          "upper": 21105
+        },
+        "방어력": {
+          "minimum": 1547,
+          "recommended": 1648,
+          "upper": 1775
+        },
+        "속도": {
+          "minimum": 227,
+          "recommended": 235,
+          "upper": 244
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 21
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 150
+        },
+        "효과적중%": {
+          "minimum": 9,
+          "recommended": 25,
+          "upper": 38
+        },
+        "효과저항%": {
+          "minimum": 103,
+          "recommended": 115,
+          "upper": 131
+        }
+      },
+      "selection": {
+        "same_set_count": 129,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 86,
+      "hero": "헤카테",
+      "build_type": "기본",
+      "set_combination": "면역+개전",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Hecate",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 87,
+      "hero": "헤카테",
+      "build_type": "기본",
+      "set_combination": "개전+추격",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Hecate",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 88,
+      "hero": "이바나",
+      "build_type": "기본",
+      "set_combination": "속도+면역",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Ivana",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 89,
+      "hero": "이바나",
+      "build_type": "기본",
+      "set_combination": "속도+저항",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Ivana",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 90,
+      "hero": "이바나",
+      "build_type": "기본",
+      "set_combination": "속도",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Ivana",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "specified_sets_only",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "장비표에 보조 세트가 지정되지 않은 빌드이므로 지정 세트만 일치시키고 나머지 세트는 혼합합니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 91,
+      "hero": "신월의 루나",
+      "build_type": "기본",
+      "set_combination": "속도+면역",
+      "status": "estimated",
+      "sample_count": 576,
+      "hero_sample_count": 888,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=New%20Moon%20Luna",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1738,
+          "recommended": 1825,
+          "upper": 1966
+        },
+        "생명력": {
+          "minimum": 20462,
+          "recommended": 21768,
+          "upper": 22906
+        },
+        "방어력": {
+          "minimum": 1254,
+          "recommended": 1339,
+          "upper": 1431
+        },
+        "속도": {
+          "minimum": 279,
+          "recommended": 294,
+          "upper": 301
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 20,
+          "upper": 27
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 163
+        },
+        "효과적중%": {
+          "minimum": 35,
+          "recommended": 52,
+          "upper": 75
+        },
+        "효과저항%": {
+          "minimum": 18,
+          "recommended": 29,
+          "upper": 41
+        }
+      },
+      "selection": {
+        "same_set_count": 578,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 92,
+      "hero": "신월의 루나",
+      "build_type": "기본",
+      "set_combination": "속도+적중",
+      "status": "insufficient",
+      "sample_count": 25,
+      "hero_sample_count": 888,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=New%20Moon%20Luna",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 25,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본25개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 93,
+      "hero": "신월의 루나",
+      "build_type": "기본",
+      "set_combination": "속도",
+      "status": "estimated",
+      "sample_count": 860,
+      "hero_sample_count": 888,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=New%20Moon%20Luna",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1787,
+          "recommended": 1883,
+          "upper": 2004
+        },
+        "생명력": {
+          "minimum": 18649,
+          "recommended": 21193,
+          "upper": 22446
+        },
+        "방어력": {
+          "minimum": 1230,
+          "recommended": 1322,
+          "upper": 1427
+        },
+        "속도": {
+          "minimum": 285,
+          "recommended": 299,
+          "upper": 304
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 21,
+          "upper": 32
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 158,
+          "upper": 166
+        },
+        "효과적중%": {
+          "minimum": 33,
+          "recommended": 48,
+          "upper": 71
+        },
+        "효과저항%": {
+          "minimum": 17,
+          "recommended": 27,
+          "upper": 41
+        }
+      },
+      "selection": {
+        "same_set_count": 867,
+        "set_match": "specified_sets_only",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "장비표에 보조 세트가 지정되지 않은 빌드이므로 지정 세트만 일치시키고 나머지 세트는 혼합합니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 94,
+      "hero": "전술형 콜리",
+      "build_type": "기본",
+      "set_combination": "속도+적중",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Tactical%20Archetype%20Coli",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 95,
+      "hero": "전술형 콜리",
+      "build_type": "기본",
+      "set_combination": "속도+추격",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Tactical%20Archetype%20Coli",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 96,
+      "hero": "전술형 콜리",
+      "build_type": "기본",
+      "set_combination": "속도+면역",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Tactical%20Archetype%20Coli",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 97,
+      "hero": "빛의 루엘",
+      "build_type": "기본",
+      "set_combination": "역습+면역",
+      "status": "estimated",
+      "sample_count": 282,
+      "hero_sample_count": 1366,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Ruele%20of%20Light",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1332,
+          "recommended": 1347,
+          "upper": 1393
+        },
+        "생명력": {
+          "minimum": 21380,
+          "recommended": 22393,
+          "upper": 23657
+        },
+        "방어력": {
+          "minimum": 1866,
+          "recommended": 2008,
+          "upper": 2123
+        },
+        "속도": {
+          "minimum": 201,
+          "recommended": 208,
+          "upper": 217
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 21
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 158
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 9,
+          "upper": 22
+        },
+        "효과저항%": {
+          "minimum": 101,
+          "recommended": 107,
+          "upper": 121
+        }
+      },
+      "selection": {
+        "same_set_count": 282,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 98,
+      "hero": "빛의 루엘",
+      "build_type": "기본",
+      "set_combination": "속도+생명",
+      "status": "estimated",
+      "sample_count": 382,
+      "hero_sample_count": 1366,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Ruele%20of%20Light",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1270,
+          "recommended": 1334,
+          "upper": 1352
+        },
+        "생명력": {
+          "minimum": 21930,
+          "recommended": 23218,
+          "upper": 24389
+        },
+        "방어력": {
+          "minimum": 1868,
+          "recommended": 2036,
+          "upper": 2201
+        },
+        "속도": {
+          "minimum": 206,
+          "recommended": 215,
+          "upper": 223
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 19
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 150
+        },
+        "효과적중%": {
+          "minimum": 8,
+          "recommended": 18,
+          "upper": 33
+        },
+        "효과저항%": {
+          "minimum": 96,
+          "recommended": 110,
+          "upper": 134
+        }
+      },
+      "selection": {
+        "same_set_count": 382,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 99,
+      "hero": "빛의 루엘",
+      "build_type": "기본",
+      "set_combination": "역습+생명",
+      "status": "estimated",
+      "sample_count": 228,
+      "hero_sample_count": 1366,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Ruele%20of%20Light",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1324,
+          "recommended": 1340,
+          "upper": 1398
+        },
+        "생명력": {
+          "minimum": 21886,
+          "recommended": 23075,
+          "upper": 24268
+        },
+        "방어력": {
+          "minimum": 1820,
+          "recommended": 1980,
+          "upper": 2100
+        },
+        "속도": {
+          "minimum": 200,
+          "recommended": 206,
+          "upper": 214
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 25
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 158
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 15,
+          "upper": 30
+        },
+        "효과저항%": {
+          "minimum": 100,
+          "recommended": 111,
+          "upper": 130
+        }
+      },
+      "selection": {
+        "same_set_count": 228,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 100,
+      "hero": "풍기위원 아리아",
+      "build_type": "기본",
+      "set_combination": "파멸+관통",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Disciplinary%20Prefect%20Aria",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 101,
+      "hero": "풍기위원 아리아",
+      "build_type": "기본",
+      "set_combination": "파멸+생명",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Disciplinary%20Prefect%20Aria",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 102,
+      "hero": "풍기위원 아리아",
+      "build_type": "기본",
+      "set_combination": "속도+관통",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Disciplinary%20Prefect%20Aria",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 103,
+      "hero": "은결의 크리스티",
+      "build_type": "기본",
+      "set_combination": "저항+저항+저항",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Silvertide%20Christy",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 104,
+      "hero": "은결의 크리스티",
+      "build_type": "기본",
+      "set_combination": "저항+저항",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Silvertide%20Christy",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "specified_sets_only",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "장비표에 보조 세트가 지정되지 않은 빌드이므로 지정 세트만 일치시키고 나머지 세트는 혼합합니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 105,
+      "hero": "은결의 크리스티",
+      "build_type": "기본",
+      "set_combination": "저항",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Silvertide%20Christy",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "specified_sets_only",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "장비표에 보조 세트가 지정되지 않은 빌드이므로 지정 세트만 일치시키고 나머지 세트는 혼합합니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 106,
+      "hero": "창공의 일리나브",
+      "build_type": "기본",
+      "set_combination": "면역+수호",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Empyrean%20Ilynav",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 107,
+      "hero": "창공의 일리나브",
+      "build_type": "기본",
+      "set_combination": "저항+저항+면역",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Empyrean%20Ilynav",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 108,
+      "hero": "창공의 일리나브",
+      "build_type": "기본",
+      "set_combination": "파멸+면역",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Empyrean%20Ilynav",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 109,
+      "hero": "미지의 개척자 폴리티스",
+      "build_type": "기본",
+      "set_combination": "속도+추격",
+      "status": "estimated",
+      "sample_count": 643,
+      "hero_sample_count": 1011,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Uncharted%20Pioneer%20Politis",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1698,
+          "recommended": 1787,
+          "upper": 1916
+        },
+        "생명력": {
+          "minimum": 19345,
+          "recommended": 21061,
+          "upper": 22322
+        },
+        "방어력": {
+          "minimum": 1330,
+          "recommended": 1453,
+          "upper": 1585
+        },
+        "속도": {
+          "minimum": 250,
+          "recommended": 262,
+          "upper": 273
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 21
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 157
+        },
+        "효과적중%": {
+          "minimum": 61,
+          "recommended": 89,
+          "upper": 112
+        },
+        "효과저항%": {
+          "minimum": 9,
+          "recommended": 21,
+          "upper": 33
+        }
+      },
+      "selection": {
+        "same_set_count": 644,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 110,
+      "hero": "미지의 개척자 폴리티스",
+      "build_type": "기본",
+      "set_combination": "반격+추격",
+      "status": "estimated",
+      "sample_count": 184,
+      "hero_sample_count": 1011,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Uncharted%20Pioneer%20Politis",
+      "role_label": "비치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1651,
+          "recommended": 1764,
+          "upper": 1888
+        },
+        "생명력": {
+          "minimum": 21344,
+          "recommended": 22810,
+          "upper": 24503
+        },
+        "방어력": {
+          "minimum": 1414,
+          "recommended": 1529,
+          "upper": 1738
+        },
+        "속도": {
+          "minimum": 163,
+          "recommended": 196,
+          "upper": 213
+        },
+        "치명확률%": {
+          "minimum": 15,
+          "recommended": 15,
+          "upper": 26
+        },
+        "치명피해%": {
+          "minimum": 150,
+          "recommended": 150,
+          "upper": 162
+        },
+        "효과적중%": {
+          "minimum": 34,
+          "recommended": 58,
+          "upper": 99
+        },
+        "효과저항%": {
+          "minimum": 15,
+          "recommended": 38,
+          "upper": 101
+        }
+      },
+      "selection": {
+        "same_set_count": 184,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "속도 중간50% 범위가40 이상으로 넓습니다. 팀 순서·세부 역할을 확인해 사용자 목표를 지정하세요."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 111,
+      "hero": "미지의 개척자 폴리티스",
+      "build_type": "기본",
+      "set_combination": "속도+면역",
+      "status": "insufficient",
+      "sample_count": 13,
+      "hero_sample_count": 1011,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Uncharted%20Pioneer%20Politis",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 13,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본13개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 112,
+      "hero": "빌트레드",
+      "build_type": "기본",
+      "set_combination": "속도+격류",
+      "status": "estimated",
+      "sample_count": 941,
+      "hero_sample_count": 1603,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Vildred",
+      "role_label": "치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 4283,
+          "recommended": 4449,
+          "upper": 4618
+        },
+        "생명력": {
+          "minimum": 8286,
+          "recommended": 8648,
+          "upper": 9110
+        },
+        "방어력": {
+          "minimum": 841,
+          "recommended": 886,
+          "upper": 940
+        },
+        "속도": {
+          "minimum": 241,
+          "recommended": 250,
+          "upper": 259
+        },
+        "치명확률%": {
+          "minimum": 100,
+          "recommended": 100,
+          "upper": 100
+        },
+        "치명피해%": {
+          "minimum": 278,
+          "recommended": 285,
+          "upper": 298
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 0
+        },
+        "효과저항%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 0
+        }
+      },
+      "selection": {
+        "same_set_count": 942,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 113,
+      "hero": "빌트레드",
+      "build_type": "기본",
+      "set_combination": "속도+치명",
+      "status": "estimated",
+      "sample_count": 541,
+      "hero_sample_count": 1603,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Vildred",
+      "role_label": "치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 4287,
+          "recommended": 4469,
+          "upper": 4666
+        },
+        "생명력": {
+          "minimum": 9261,
+          "recommended": 9766,
+          "upper": 10523
+        },
+        "방어력": {
+          "minimum": 838,
+          "recommended": 873,
+          "upper": 915
+        },
+        "속도": {
+          "minimum": 239,
+          "recommended": 247,
+          "upper": 256
+        },
+        "치명확률%": {
+          "minimum": 100,
+          "recommended": 100,
+          "upper": 100
+        },
+        "치명피해%": {
+          "minimum": 278,
+          "recommended": 288,
+          "upper": 302
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 6
+        },
+        "효과저항%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 0
+        }
+      },
+      "selection": {
+        "same_set_count": 541,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 114,
+      "hero": "빌트레드",
+      "build_type": "기본",
+      "set_combination": "파멸+격류",
+      "status": "estimated",
+      "sample_count": 38,
+      "hero_sample_count": 1603,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Vildred",
+      "role_label": "치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 4643,
+          "recommended": 4907,
+          "upper": 5075
+        },
+        "생명력": {
+          "minimum": 8511,
+          "recommended": 9163,
+          "upper": 9727
+        },
+        "방어력": {
+          "minimum": 875,
+          "recommended": 887,
+          "upper": 929
+        },
+        "속도": {
+          "minimum": 173,
+          "recommended": 201,
+          "upper": 219
+        },
+        "치명확률%": {
+          "minimum": 99,
+          "recommended": 100,
+          "upper": 100
+        },
+        "치명피해%": {
+          "minimum": 333,
+          "recommended": 346,
+          "upper": 350
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 0
+        },
+        "효과저항%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 0
+        }
+      },
+      "selection": {
+        "same_set_count": 38,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "속도 중간50% 범위가40 이상으로 넓습니다. 팀 순서·세부 역할을 확인해 사용자 목표를 지정하세요."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 115,
+      "hero": "영안의 셀린",
+      "build_type": "기본",
+      "set_combination": "속도+관통",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Spirit%20Eye%20Celine",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 116,
+      "hero": "영안의 셀린",
+      "build_type": "기본",
+      "set_combination": "파멸+관통",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Spirit%20Eye%20Celine",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 117,
+      "hero": "영안의 셀린",
+      "build_type": "기본",
+      "set_combination": "속도+격류",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Spirit%20Eye%20Celine",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 121,
+      "hero": "어린 여왕 샬롯",
+      "build_type": "기본",
+      "set_combination": "파멸+면역",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Little%20Queen%20Charlotte",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 500: Internal Server Error"
+    },
+    {
+      "source_row": 122,
+      "hero": "어린 여왕 샬롯",
+      "build_type": "기본",
+      "set_combination": "파멸+관통",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Little%20Queen%20Charlotte",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 500: Internal Server Error"
+    },
+    {
+      "source_row": 123,
+      "hero": "어린 여왕 샬롯",
+      "build_type": "기본",
+      "set_combination": "속도+관통",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Little%20Queen%20Charlotte",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 500: Internal Server Error"
+    },
+    {
+      "source_row": 124,
+      "hero": "설화",
+      "build_type": "기본",
+      "set_combination": "면역+응수",
+      "status": "estimated",
+      "sample_count": 830,
+      "hero_sample_count": 1304,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Setsuka",
+      "role_label": "치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 2385,
+          "recommended": 2584,
+          "upper": 2800
+        },
+        "생명력": {
+          "minimum": 25222,
+          "recommended": 26520,
+          "upper": 27635
+        },
+        "방어력": {
+          "minimum": 946,
+          "recommended": 1016,
+          "upper": 1090
+        },
+        "속도": {
+          "minimum": 122,
+          "recommended": 132,
+          "upper": 141
+        },
+        "치명확률%": {
+          "minimum": 99,
+          "recommended": 100,
+          "upper": 100
+        },
+        "치명피해%": {
+          "minimum": 241,
+          "recommended": 260,
+          "upper": 280
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 0
+        },
+        "효과저항%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 0
+        }
+      },
+      "selection": {
+        "same_set_count": 840,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 125,
+      "hero": "설화",
+      "build_type": "기본",
+      "set_combination": "관통+응수",
+      "status": "estimated",
+      "sample_count": 92,
+      "hero_sample_count": 1304,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Setsuka",
+      "role_label": "치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 2295,
+          "recommended": 2512,
+          "upper": 2770
+        },
+        "생명력": {
+          "minimum": 23580,
+          "recommended": 25453,
+          "upper": 26549
+        },
+        "방어력": {
+          "minimum": 899,
+          "recommended": 967,
+          "upper": 1030
+        },
+        "속도": {
+          "minimum": 129,
+          "recommended": 135,
+          "upper": 151
+        },
+        "치명확률%": {
+          "minimum": 99,
+          "recommended": 100,
+          "upper": 100
+        },
+        "치명피해%": {
+          "minimum": 268,
+          "recommended": 279,
+          "upper": 292
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 0
+        },
+        "효과저항%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 0
+        }
+      },
+      "selection": {
+        "same_set_count": 92,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 126,
+      "hero": "설화",
+      "build_type": "기본",
+      "set_combination": "생명+응수",
+      "status": "estimated",
+      "sample_count": 72,
+      "hero_sample_count": 1304,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Setsuka",
+      "role_label": "치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 2350,
+          "recommended": 2556,
+          "upper": 2794
+        },
+        "생명력": {
+          "minimum": 25379,
+          "recommended": 26962,
+          "upper": 28385
+        },
+        "방어력": {
+          "minimum": 930,
+          "recommended": 1004,
+          "upper": 1068
+        },
+        "속도": {
+          "minimum": 121,
+          "recommended": 136,
+          "upper": 151
+        },
+        "치명확률%": {
+          "minimum": 99,
+          "recommended": 100,
+          "upper": 100
+        },
+        "치명피해%": {
+          "minimum": 240,
+          "recommended": 264,
+          "upper": 278
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 15
+        },
+        "효과저항%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 7
+        }
+      },
+      "selection": {
+        "same_set_count": 78,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 127,
+      "hero": "어둠의 코르부스",
+      "build_type": "기본",
+      "set_combination": "생명+개전",
+      "status": "insufficient",
+      "sample_count": 0,
+      "hero_sample_count": 1260,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Dark%20Corvus",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 128,
+      "hero": "어둠의 코르부스",
+      "build_type": "기본",
+      "set_combination": "면역+개전",
+      "status": "insufficient",
+      "sample_count": 0,
+      "hero_sample_count": 1260,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Dark%20Corvus",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 129,
+      "hero": "어둠의 코르부스",
+      "build_type": "기본",
+      "set_combination": "저항+개전",
+      "status": "insufficient",
+      "sample_count": 0,
+      "hero_sample_count": 1260,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Dark%20Corvus",
+      "role_label": "비치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "비치명형 표본: 치확80 미만 또는 치피200 미만"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다."
+      ],
+      "collection_status": "fetched"
+    },
+    {
+      "source_row": 136,
+      "hero": "일편고월 벨로나",
+      "build_type": "기본",
+      "set_combination": "파멸+면역",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Lone%20Crescent%20Bellona",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 137,
+      "hero": "일편고월 벨로나",
+      "build_type": "기본",
+      "set_combination": "파멸+관통",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Lone%20Crescent%20Bellona",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 138,
+      "hero": "일편고월 벨로나",
+      "build_type": "기본",
+      "set_combination": "면역+응수",
+      "status": "unavailable",
+      "sample_count": 0,
+      "hero_sample_count": 0,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Lone%20Crescent%20Bellona",
+      "role_label": "치명형",
+      "stats": {},
+      "selection": {
+        "same_set_count": 0,
+        "set_match": "exact_complete",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "동일 세트·역할 표본0개로 기준30개를 충족하지 않아 목표를 만들지 않았습니다.",
+        "공개 원본 조회가 오류를 반환해 수집하지 못했습니다. 실제 세팅이 없다는 뜻은 아닙니다."
+      ],
+      "collection_status": "fetch_failed",
+      "collection_error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_row": 268,
+      "hero": "기원의 라스",
+      "build_type": "생명력 치명형",
+      "set_combination": "역습",
+      "status": "estimated",
+      "sample_count": 63,
+      "hero_sample_count": 1400,
+      "window_start": "2026-07-14",
+      "window_end": "2026-10-11",
+      "source_url": "https://fribbels.github.io/e7/hero-library.html?hero=Genesis%20Ras",
+      "role_label": "생명력 치명형",
+      "stats": {
+        "공격력": {
+          "minimum": 1537,
+          "recommended": 1615,
+          "upper": 1739
+        },
+        "생명력": {
+          "minimum": 25573,
+          "recommended": 26678,
+          "upper": 28016
+        },
+        "방어력": {
+          "minimum": 1312,
+          "recommended": 1426,
+          "upper": 1505
+        },
+        "속도": {
+          "minimum": 142,
+          "recommended": 155,
+          "upper": 170
+        },
+        "치명확률%": {
+          "minimum": 100,
+          "recommended": 100,
+          "upper": 100
+        },
+        "치명피해%": {
+          "minimum": 268,
+          "recommended": 283,
+          "upper": 298
+        },
+        "효과적중%": {
+          "minimum": 0,
+          "recommended": 0,
+          "upper": 0
+        },
+        "효과저항%": {
+          "minimum": 12,
+          "recommended": 12,
+          "upper": 24
+        }
+      },
+      "selection": {
+        "same_set_count": 65,
+        "set_match": "specified_sets_only",
+        "role_filters": [
+          "치명형 표본: 치확80 이상·치피200 이상"
+        ],
+        "minimum_samples": 30
+      },
+      "warnings": [
+        "RTA 등급 미확인·장비점수 상위 세팅의 표본이며 워로드 최소 스펙이 아닙니다.",
+        "공격력·생명력·방어력은 원본에서 익명화를 위해 최대2% 조정됩니다.",
+        "표본 수는 고유 사용자 수가 아닙니다. 능력치별 분위수가 한 세팅을 뜻하지 않습니다.",
+        "장비표에 보조 세트가 지정되지 않은 빌드이므로 지정 세트만 일치시키고 나머지 세트는 혼합합니다."
+      ],
+      "collection_status": "fetched"
+    }
+  ]
+}

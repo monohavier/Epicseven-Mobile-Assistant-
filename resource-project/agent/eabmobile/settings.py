@@ -114,6 +114,13 @@ class Timings:
     close_popup_delay: float = 0.3
     scroll_retries: int = 4
     refresh_recovery_wait: float = 2.0
+    # EAB v1.8.11 (_refresh_shop): the refresh button is looked for this many times, this far apart, each on a new
+    # frame — for a popup's or an animation's frames; and a screen gone dark under a server's loading (every
+    # button darkened with it) is waited for this long, a look this often, before the button is looked for once more
+    refresh_button_attempts: int = 3
+    refresh_button_retry_interval: float = 0.4
+    loading_wait: float = 15.0
+    loading_poll_interval: float = 1.0
     capture_retries: int = 3
     capture_retry_interval: float = 0.3
     balance_attempts: int = 5   # not EAB: it has no balance reading. Looks at the header until both counters are read
@@ -131,6 +138,9 @@ SCROLL_CHECK_ROI = (int(WIDTH * 0.4), int(HEIGHT * 0.2), int(WIDTH * 0.98) - int
 SCROLL_CHANGED_MEAN = 4.0
 # Below this mean difference over the same area two frames count as the same, still list.
 SETTLED_MEAN = 1.5
+# Below this mean brightness of the whole frame a screen counts as gone dark under a server's loading (EAB v1.8.11
+# _is_dimmed_or_loading_screen): its buttons are darkened with it and cannot be found until it clears.
+DIMMED_MEAN = 26.0
 # The lowest score of a missed item that is worth another look (the half-size search) and a log line. An item a
 # resized capture blurred to just under the threshold scores 0.95+ at full size; one that is not on the screen
 # scores 0.27-0.58 (measured on the scripted shop and on the user's real screen of 2026-11-28).

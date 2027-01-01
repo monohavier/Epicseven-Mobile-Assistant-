@@ -42,16 +42,15 @@ def _count(hsv, hue, saturation, value):
 
 RED = ((0, 10), (170, 255))
 CYAN, FIRE, FEVER_BORDER, ARROW = ((82, 105),), ((0, 32),), ((0, 30),), ((0, 25), (170, 255))
-COST_YELLOW, COST_RED, CHALLENGE_GREEN = ((15, 38),), ((0, 10), (168, 255)), ((35, 85),)
-# EAB's eight colour counts, as (region kind, hue, saturation, value)
+CHALLENGE_GREEN = ((35, 85),)
+# EAB's six colour counts, as (region kind, hue, saturation, value). (EAB v1.8.12 took the cost's two out: a tap that
+# cannot be paid for is known by the card not changing, not by the colour of its cost.)
 COUNTS = {
     'red': (RED, 120, 90),
     'cyan': (CYAN, 140, 150),
     'fire': (FIRE, 110, 200),
     'fever_border': (FEVER_BORDER, 140, 180),
     'arrow': (ARROW, 110, 160),
-    'cost_yellow': (COST_YELLOW, 100, 150),
-    'cost_red': (COST_RED, 110, 120),
     'challenge_green': (CHALLENGE_GREEN, 80, 80),
 }
 
@@ -180,13 +179,6 @@ class EventScreenReader:
                 return Observation(screen_state=ScreenState.BAG_OPEN, confirm_button_pos=confirm, details=details)
 
         if upgrade_corner_ok and not on_main:
-            cost = regions.get('upgrade_first_cost')
-            if cost:
-                red_px = self._count('cost_red', _crop(frame, cost['roi']))
-                yellow_px = self._count('cost_yellow', _crop(frame, cost['roi']))
-                details['upgrade_cost_red_px'] = red_px
-                details['upgrade_cost_yellow_px'] = yellow_px
-                details['first_upgrade_red_cost'] = (red_px >= int(cost.get('min_red_pixels', 35))) and (red_px >= yellow_px)
             return Observation(screen_state=ScreenState.UPGRADE_OPEN, confirm_button_pos=self._point('upgrade_first_button'),
                                details=details)
 

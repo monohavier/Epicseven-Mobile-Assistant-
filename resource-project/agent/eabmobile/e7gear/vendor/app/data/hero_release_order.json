@@ -1,0 +1,3452 @@
+{
+  "schema_version": 1,
+  "observed_at": "2026-10-31",
+  "release_as_of": "2026-12-10",
+  "policy": "release_descending_initial_roster_then_unknown_alphabetical",
+  "source": {
+    "community": {
+      "url": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "provider": "community maintained e7-sidekick-resources",
+      "fetched_at": "2026-10-31T10:59:17.429Z"
+    },
+    "timeline_timezone": "Asia/Seoul",
+    "timeline_ref": "6ff50565dba311b5ae15d397d0a6651f04ec37a0",
+    "wiki_tables": {
+      "c1017": {
+        "url": "https://namu.moe/w/%EC%95%84%EC%B9%B4%ED%85%8C%EC%8A%A4",
+        "sha256": "65ff9625c6d6d79b634c15b410069474d395d93c5e2ed0c3be45f712d8f613a6"
+      },
+      "c3143": {
+        "url": "https://namu.moe/w/%EC%95%84%EB%94%98",
+        "sha256": "61e091315d4631fd60ded8738edb6f2024b448671b4729ea0bbcd2834d7dca32"
+      },
+      "c3043": {
+        "url": "https://namu.moe/w/%EC%95%84%EB%93%A4%EB%9D%BC%EC%9D%B4",
+        "sha256": "6f0394b441b5c09725bb9047071916a42ef31838803ce34089443e32198bc127"
+      },
+      "c5001": {
+        "url": "https://namu.moe/w/%EB%AA%A8%ED%97%98%EA%B0%80%20%EB%9D%BC%EC%8A%A4",
+        "sha256": "4f3dd19ebf453981fe9af20de16e88db4bb778ac1c58cee28df9300535bdbe0f"
+      },
+      "c3105": {
+        "url": "https://namu.moe/w/%EC%95%84%EC%9D%B4%EB%85%B8%EC%8A%A4",
+        "sha256": "17dd7912cbef1478a406d211951d14fcc44a89df240200e02ffd3c61fc28e31f"
+      },
+      "c4105": {
+        "url": "https://namu.moe/w/%EC%A0%9C2%ED%98%95%20%EC%95%84%EC%9D%B4%EB%85%B8%EC%8A%A4",
+        "sha256": "c662443c3ce61880c18feced0ae015cc5dab1a9622e931be1b61a71f3747fde0"
+      },
+      "c3093": {
+        "url": "https://namu.moe/w/%EC%97%90%EC%9D%B8%EC%A6%88",
+        "sha256": "42b59998dd10d7f9796bec94fbf623bda16677a0f0d278d06a6431a2c9699131"
+      },
+      "c1018": {
+        "url": "https://namu.moe/w/%EC%95%84%EC%9D%B4%ED%85%8C%EB%A5%B4",
+        "sha256": "09bb76b82a5a83a525999ebcb655fcf6dfefc16e925506782068365b5e07e9cd"
+      },
+      "c1179": {
+        "url": "https://namu.moe/w/%EC%95%84%ED%82%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "f5a548c2ab06bf0bc254b7a1d0b84673e56a683dd62d88379c7f9f1a1b32a110"
+      },
+      "c3012": {
+        "url": "https://namu.moe/w/%EC%95%8C%EB%A0%89%EC%82%AC(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "f1a86cca304ea0f3c8a778fa6e376e772014d6ac3b51cb0177a4cb06a00fbf62"
+      },
+      "c4065": {
+        "url": "https://namu.moe/w/%EB%A7%8C%EB%8A%A5%20%ED%95%B4%EA%B2%B0%EC%82%AC%20%EC%99%84%EB%8B%A4",
+        "sha256": "30e2b1f21d8a2bbf949c06bbbc745f36245d6aeee7cda1ddf156dba42822c9d8"
+      },
+      "c3158": {
+        "url": "https://namu.moe/w/%EC%95%84%EB%AF%B8%ED%82%A4",
+        "sha256": "f0891be4b0a12c68f6db243a47b80313a7e977179b8ef2e899c19d3d99cb431f"
+      },
+      "c4042": {
+        "url": "https://namu.moe/w/%EC%88%98%ED%98%B8%EC%B2%9C%EC%82%AC%20%EB%AA%BD%EB%AA%A8%EB%9E%91%EC%8B%9C",
+        "sha256": "83c95d38a3be080b0b1d7f442316c0becb3a6904981f3b9887848b427ef9b119"
+      },
+      "c1062": {
+        "url": "https://namu.moe/w/%EC%95%88%EC%A0%A4%EB%A6%AC%EC%B9%B4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "75cc07be666b3f1d5b8abdb556209561510a021671005ae1fd54cf188e2d0563"
+      },
+      "c1048": {
+        "url": "https://namu.moe/w/%EC%95%84%EB%9D%BC%EB%AF%BC%ED%83%80",
+        "sha256": "ce25a61e66c34cb74b53fdea5a6cdc203b54ab6aaa9633f18b81d789732ee156"
+      },
+      "c2007": {
+        "url": "https://namu.moe/w/%EC%A7%91%ED%96%89%EA%B4%80%20%EB%B9%8C%ED%8A%B8%EB%A0%88%EB%93%9C",
+        "sha256": "347b8ca970939f5fb058febd703becbca70221d9df492050c4487070e2dbeaf4"
+      },
+      "c1008": {
+        "url": "https://namu.moe/w/%EC%95%84%EB%B0%8D(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "15f1cd888d27c48b1ae298f51e99488fcfcaea1e68bcd261e15ac6241a1a76f1"
+      },
+      "c3004": {
+        "url": "https://namu.moe/w/%EC%95%84%EB%A1%9C%EC%9B%B0",
+        "sha256": "19e86a7a1abe88a961caf7f704602bc99ea2e0c4b0c4ca02a603bacadd5fd37b"
+      },
+      "c2013": {
+        "url": "https://namu.moe/w/%EC%95%94%EC%82%B4%EC%9E%90%20%EC%B9%B4%EB%A5%B4%ED%88%AC%ED%95%98",
+        "sha256": "f3207469a7878986a84b48b110444a0dd0a0b1c9da2f6b3fcf2f76be31e46410"
+      },
+      "c2033": {
+        "url": "https://namu.moe/w/%EC%95%94%EC%82%B4%EC%9E%90%20%EC%BD%9C%EB%A6%AC",
+        "sha256": "21412541c5f8c8d661e8446d31fdb53dd024a3f5ae9290ca720ac6c0f4f3ca69"
+      },
+      "c5069": {
+        "url": "https://namu.moe/w/%EC%97%AC%EB%AA%85%EC%9D%98%20%EC%84%9C%EA%B3%A1%20%EB%A3%A8%ED%8A%B8%EB%B9%84%ED%9E%88",
+        "sha256": "7874a34d33eaf545db7a871180c8f7e243bd85326578c538cb4aeac5e6b7eab5"
+      },
+      "c5190": {
+        "url": "https://namu.moe/w/%EC%98%A4%EB%B8%8C(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "1077e7900fd448e86cdde2ad63ec52133ed165e01ef97eb75e697840ad039bed"
+      },
+      "c2031": {
+        "url": "https://namu.moe/w/%EB%B3%B4%EC%A1%B0%ED%98%95%20%EB%9E%8F%EC%B8%A0",
+        "sha256": "57c916005fbeed902713694c9577e9cffbc3d164af42567c51d2fe98b09d57b1"
+      },
+      "c3031": {
+        "url": "https://namu.moe/w/%EC%95%84%EC%A0%A4%EB%A6%AC%EC%95%84",
+        "sha256": "e911812267d26e860d7850783c737e8d090756d36ca4d6716afd92a3c92296d8"
+      },
+      "c1015": {
+        "url": "https://namu.moe/w/%EB%B0%94%EC%95%8C%26%EC%84%B8%EC%9E%94",
+        "sha256": "3921f1e4db047e6a80ddbcef2ef71b7d2abb78146895549842393754481126dc"
+      },
+      "c1053": {
+        "url": "https://namu.moe/w/%EB%B0%94%EC%82%AC%EB%A5%B4",
+        "sha256": "e964d130bd361a19a98698d56cdc60216869c9e067b3fa0d67bfc6cac28a3e16"
+      },
+      "c3006": {
+        "url": "https://namu.moe/w/%EB%B0%94%EC%8A%A4%ED%81%AC(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "b2804e9308c5c8be1f5ae52112796c05059de6c89781a434628dd8bcf4b7833d"
+      },
+      "c3095": {
+        "url": "https://namu.moe/w/%EB%B0%94%ED%84%B0%EC%8A%A4",
+        "sha256": "57f1cfc3e0d63ee29c0ba7c28249532cff6f640203712bbec7da1a01b7de2cf9"
+      },
+      "c3162": {
+        "url": "https://namu.moe/w/%EB%B2%84%EB%82%98%EB%93%9C",
+        "sha256": "05bb089d596d7c7a075844a860f1e9c526d6700ef9d5e647fbeba10b55b129e8"
+      },
+      "c2011": {
+        "url": "https://namu.moe/w/%ED%98%88%EA%B2%80%20%EC%B9%B4%EB%A6%B0",
+        "sha256": "21ae44c0bf1978109a9910dbe75d658f5e71c54da2278713151a12b9ea8c5bb5"
+      },
+      "c3001": {
+        "url": "https://namu.moe/w/%EB%8F%84%EC%82%B4%EB%B6%80%EB%8C%80%EC%9B%90",
+        "sha256": "7c9e18fa0fcd7decbf3a07db9a7b6db34ec24c56e58ed0e2325e6f7235db8ddb"
+      },
+      "c3124": {
+        "url": "https://namu.moe/w/%EC%B9%B4%EB%B0%80%EB%9D%BC",
+        "sha256": "66c96eed6b3eae43f17818f8c3ecde54b1c48f1a09a416bce3620b2551abe596"
+      },
+      "c4034": {
+        "url": "https://namu.moe/w/%EC%84%A0%EB%B4%89%EB%8C%80%EC%9E%A5%20%EB%A6%AC%EC%BD%94%EB%A6%AC%EC%8A%A4",
+        "sha256": "008ebd020e82b2f1e02bb3ec4af3028fc3837fa1a03d1e5f44ec8451203914db"
+      },
+      "c3071": {
+        "url": "https://namu.moe/w/%EC%B9%B4%EB%A7%88%EC%9D%B8%EB%A1%9C%EC%A6%88",
+        "sha256": "f8a6e1b8c383f4bbddc7f9c9c9ab604dbb8d7b57548e716dfeaec1c41053ae95"
+      },
+      "c3051": {
+        "url": "https://namu.moe/w/%EC%BA%90%EB%A1%AF(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "ef903ed411429b6a21f8b2212451d94f686236eccd791128c9eac21e64e4bfda"
+      },
+      "c1013": {
+        "url": "https://namu.moe/w/%EC%B9%B4%EB%A5%B4%ED%88%AC%ED%95%98(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "ae73cd9f9e55cc86254e53a403dedce7654d951ea1beff81c9737bc3f95b8ed7"
+      },
+      "c1002": {
+        "url": "https://namu.moe/w/%EC%84%B8%EC%8B%A4%EB%A6%AC%EC%95%84(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "4b24ac200da82a70e50d238a6a0a65377c09fccaa212f38634ae904b4dbddd26"
+      },
+      "c3064": {
+        "url": "https://namu.moe/w/%EC%85%80%EB%A0%88%EC%8A%A4%ED%8A%B8(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "72986493a44513e1230250001e659d3a27c01d1e6db07b48b6f9bcdc7d6f71f3"
+      },
+      "c2005": {
+        "url": "https://namu.moe/w/%EC%99%B8%EC%9A%B0%EC%A3%BC%EC%9D%98%20%EB%A9%94%EB%A5%B4%EC%84%B8%EB%8D%B0%EC%8A%A4",
+        "sha256": "7c8b0afc89b6d05e7d8655d01a56ea03671bcd9d72879a78cb992df86ded0c2c"
+      },
+      "c2037": {
+        "url": "https://namu.moe/w/%EB%8F%84%EC%A0%84%EC%9E%90%20%EB%8F%84%EB%AF%B8%EB%8B%88%EC%97%98",
+        "sha256": "d8436e88167fb524332547128064602f8601c9dcf726b8e038146b88736029a9"
+      },
+      "c4001": {
+        "url": "https://namu.moe/w/%EC%B9%B4%EC%98%A4%EC%8A%A4%EA%B5%90%20%EB%8F%84%EC%82%B4%EC%B6%94%EC%A0%81%EC%9E%90",
+        "sha256": "46e37a2a8349f8f18ea1be50d2373c3c8107dc6c38a383ecd9e778a99ecf431c"
+      },
+      "c4025": {
+        "url": "https://namu.moe/w/%EC%B9%B4%EC%98%A4%EC%8A%A4%EA%B5%90%20%EB%8F%84%EB%81%BC%20%EB%8C%80%EC%9E%A5%EA%B5%B0",
+        "sha256": "deb0212d96e2acd8f183a85a4a5ec03529f7996acdd03f8ecf0934b9d0b781c4"
+      },
+      "c1049": {
+        "url": "https://namu.moe/w/%ED%81%B4%EB%A1%9C%EC%97%90(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "b0e8946eca6132f52b103febed2e46cf5ccd335c7e164f8192ea8cae9c301b5b"
+      },
+      "c3123": {
+        "url": "https://namu.moe/w/%ED%81%AC%EB%A6%AC%EC%8A%A4%ED%8B%B0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "65b3b62cd4c8a26522767bdaad1165959ff921317fc483620c509a83ca1b5431"
+      },
+      "c3025": {
+        "url": "https://namu.moe/w/%EC%9D%BC%EB%A6%AC%EC%98%A4%EC%8A%A4%EA%B5%90%20%EB%8F%84%EB%81%BC%EB%B3%91",
+        "sha256": "db6d1aa5363a7f8ed2425a1aa83aa33502db59e3a4195f137e8f0ae550dbcd4c"
+      },
+      "c1014": {
+        "url": "https://namu.moe/w/%EC%8B%9C%EB%8D%94",
+        "sha256": "4a37f594131ccf94a15cc08bc27bf0cc34a51792c1d3fbd2c35bc94658d0307f"
+      },
+      "c1028": {
+        "url": "https://namu.moe/w/%ED%81%B4%EB%9D%BC%EB%A6%BF%EC%82%AC(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "7fbcba2c27bf307efb7b2144a4c7ed9dbd88b668ba2945d303b48bf39981c128"
+      },
+      "c3156": {
+        "url": "https://namu.moe/w/%ED%81%B4%EB%9D%BC%EC%9A%B0%EB%94%94%EC%95%84",
+        "sha256": "dbd28f9a285ad16d0a641d930be8c017ab3339bc9cf80fea7726b925e529e1da"
+      },
+      "c1033": {
+        "url": "https://namu.moe/w/%EC%BD%9C%EB%A6%AC(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "eefaba880fe53cb641c0868c7c307ca95433038decbe03e7ca943516cda8b5d0"
+      },
+      "c4035": {
+        "url": "https://namu.moe/w/%EC%A7%80%ED%9C%98%EA%B4%80%20%EB%A1%9C%EB%A6%AC%EB%82%98",
+        "sha256": "5fe79076e6b0a4fb32a4177ce47ae8b7978a5ac660ae84730dd89ebce13d4f10"
+      },
+      "c1012": {
+        "url": "https://namu.moe/w/%EC%BD%94%EB%A5%B4%EB%B6%80%EC%8A%A4",
+        "sha256": "a6db408e687cb0f83357ad0eafc961e2f5794d3c9ee91b6f0d4603cefcf061ea"
+      },
+      "c2008": {
+        "url": "https://namu.moe/w/%ED%99%8D%EC%97%BC%EC%9D%98%20%EC%95%84%EB%B0%8D",
+        "sha256": "c3088d463e40b2cbefc4793aaaeca9eefa9e5830e6a1effc96a2bb5809999ca1"
+      },
+      "c1036": {
+        "url": "https://namu.moe/w/%ED%81%AC%EB%A1%9C%EC%A0%9C",
+        "sha256": "d5658eb2dd84736718d62a32ed3814a73af14ac41e975025af9bfebf97034464"
+      },
+      "c2012": {
+        "url": "https://namu.moe/w/%EC%96%B4%EB%91%A0%EC%9D%98%20%EC%BD%94%EB%A5%B4%EB%B6%80%EC%8A%A4",
+        "sha256": "f8468e8bed85860d8c20f1b87b8e72ee3b147450d5a55fd38d06d36cac30a17a"
+      },
+      "c2022": {
+        "url": "https://namu.moe/w/%EB%8D%B0%EC%8A%A4%ED%8B%B0%EB%82%98",
+        "sha256": "0fa8c9d6bf1f98f6ee20556e9753edb72b04ee78e85004f74e15d6e7d5b79036"
+      },
+      "c1021": {
+        "url": "https://namu.moe/w/%EB%94%A9%EA%B3%A0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "193396e3ace85f89114029e0bb182487782ece267f4fba25808d88023a891986"
+      },
+      "c4073": {
+        "url": "https://namu.moe/w/%EC%9D%B8%ED%98%95%20%EC%A0%9C%EC%9E%91%EA%B0%80%20%ED%8E%84%ED%98%B8%EB%9D%BC%EC%9D%B4%EC%A6%8C",
+        "sha256": "6fa6b9559fef08f3045fdf2ab2c5ae4bc02676e702a6253f6353ae15cfa67e53"
+      },
+      "c1037": {
+        "url": "https://namu.moe/w/%EB%8F%84%EB%AF%B8%EB%8B%88%EC%97%98",
+        "sha256": "ce2b7a8e57cd56b26048789bfe195aa96275e25f3f97e247614551d165f8ec8c"
+      },
+      "c3044": {
+        "url": "https://namu.moe/w/%EB%8F%84%EB%A6%AC%EC%8A%A4",
+        "sha256": "ed2a327a60cddea68c08bc4231936b3ef20221d91ea17cfaee8a0019dd770efd"
+      },
+      "c3094": {
+        "url": "https://namu.moe/w/%EC%9D%B4%ED%8A%BC(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "7040cffa35a49dd678a52a505e78864f7093cbb28b7a392853e53bcb00933069"
+      },
+      "c3054": {
+        "url": "https://namu.moe/w/%EC%97%98%EC%8A%A8",
+        "sha256": "d1455de5a86af981892635127995cd8f7a4d8f20e9c5bea7552eadd6b3d35447"
+      },
+      "c3022": {
+        "url": "https://namu.moe/w/%EC%97%90%EB%85%B8%ED%8A%B8",
+        "sha256": "9501328a1f24f4defb62521332699c60c5f80cfb7ad9f7a3b18cf2f7dea6eb66"
+      },
+      "c1183": {
+        "url": "https://namu.moe/w/%EC%97%90%EC%8A%A4%ED%85%94(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "2a8fdee47327002cb06723cbd62085748f27da563d1275b11b615ccbb9b29f6a"
+      },
+      "c5147": {
+        "url": "https://namu.moe/w/%EC%8B%AC%ED%95%B4%EC%9D%98%20%EB%88%88%20%ED%9B%84%EB%AF%B8%EB%A5%B4",
+        "sha256": "c2c0e0c42a0dd1aedd5e09c3e6e94b59770905488c59f3c53a41a73468a94121"
+      },
+      "c3157": {
+        "url": "https://namu.moe/w/%EC%97%90%EC%A6%88%EB%9D%BC",
+        "sha256": "8f71db4ee38bc0727d6933010619df55e9fb2d26d16d12c77a01ae1a4aabc58b"
+      },
+      "c4003": {
+        "url": "https://namu.moe/w/%EB%A7%A4%EC%82%AC%EB%83%A5%EA%BE%BC%20%EC%BF%A0%EB%A3%A8%EB%A6%AC",
+        "sha256": "26bb8a167a494fd38f2f00e44138ff792331f9a44ad7c38d86cea2aabefadc8a"
+      },
+      "c2032": {
+        "url": "https://namu.moe/w/%EC%A0%84%ED%88%AC%ED%98%95%20%EB%A7%88%EC%95%BC",
+        "sha256": "9cd7ce6108f78e52def5200a49fd991ccfaeb48741ae6d6353970533baaa3f5a"
+      },
+      "c1087": {
+        "url": "https://namu.moe/w/%ED%93%A8%EB%A6%AC%EC%9A%B0%EC%8A%A4",
+        "sha256": "f3f49f2f242b8eebf8cb24f384ed2d24453f8624a71c0af7d77fa5957c19cd9a"
+      },
+      "c2035": {
+        "url": "https://namu.moe/w/%EB%8C%80%EC%9E%A5%20%ED%8D%BC%EC%A7%80%EC%8A%A4",
+        "sha256": "ad8081e1429818262e9c8ac37cb02d98013678290399f387bc434172539192b9"
+      },
+      "c3103": {
+        "url": "https://namu.moe/w/%EA%B8%80%EB%A0%8C(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "f8db0f7183420b62c4d454c1d99c9cd27bf10dd834cb48410c68bbfb85949eeb"
+      },
+      "c3074": {
+        "url": "https://namu.moe/w/%EA%B8%80%EB%A3%A8%EB%AF%B8%EB%A0%88%EC%9D%B8",
+        "sha256": "de394983f30a228d6cfefe15b47afff02d2d7fbedce671ab612605e7660fe173"
+      },
+      "c3101": {
+        "url": "https://namu.moe/w/%EA%B0%93%EB%A7%88%EB%8D%94",
+        "sha256": "c87d1c8534516660303791b540e983253d302ae2397f380f00c26ec4dfade13b"
+      },
+      "c2018": {
+        "url": "https://namu.moe/w/%EA%B5%AC%EB%8F%84%EC%9E%90%20%EC%95%84%EC%9D%B4%ED%85%8C%EB%A5%B4",
+        "sha256": "1c8b587720c3fe61a0467685553f9c2e567407837882221f6579db23c35b72a0"
+      },
+      "c3024": {
+        "url": "https://namu.moe/w/%EA%B5%B0%ED%84%B0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "29b7b5c59055ccf970c6a265c197cf9ab48ecb87f4a298a537a4c17d68bc3b33"
+      },
+      "c1192": {
+        "url": "https://namu.moe/w/%ED%95%98%EB%A3%A8(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "8d0f871f790c3aa68c60f85c24e0f1f97192f54b294b4ec0cb1f12f617863942"
+      },
+      "c1039": {
+        "url": "https://namu.moe/w/%ED%97%A4%EC%9D%B4%EC%8A%A4%ED%8A%B8(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "e95a86aebaa7fb62e4f0bf034fda7882c489e1dfbaf9025787a10e76f6ba4dba"
+      },
+      "c3091": {
+        "url": "https://namu.moe/w/%ED%95%98%ED%83%84",
+        "sha256": "3290da3f7ed3a5ff647f378c804471a4f405b2e869cb8028405fba99f8aa2a60"
+      },
+      "c3041": {
+        "url": "https://namu.moe/w/%ED%97%A4%EC%9D%B4%EC%A6%90",
+        "sha256": "d7ef1a6c444f71f88b8db5c45d2584485940153ee68023e4adb0662e26c0c428"
+      },
+      "c1178": {
+        "url": "https://namu.moe/w/%ED%97%A4%EC%B9%B4%ED%85%8C(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "d7c4c4678b7b42cab639da5a42bd86395e9323b26be77eeee3468f7505d37ee3"
+      },
+      "c3122": {
+        "url": "https://namu.moe/w/%ED%97%AC%EB%A0%8C(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "26338fcac6920393cf44f05492fd5a022066a27026292eb772e589a8f2e448b3"
+      },
+      "c3023": {
+        "url": "https://namu.moe/w/%ED%97%AC%EA%B0%80(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "e2ac686a5796d1d62319b212634835b791e591cb7c5ccf94397a5ac3d09c03f1"
+      },
+      "c3055": {
+        "url": "https://namu.moe/w/%ED%9C%B4%EB%9D%BC%EB%91%90",
+        "sha256": "bec7b36c51b480b8c75196fe51e103ad0913f5d322f64b11fbb8226592d7e9ee"
+      },
+      "c3102": {
+        "url": "https://namu.moe/w/%EC%9D%B4%EC%95%88(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "61e1810d671786b547347adac1ceeab1bb7e04582fd91eef770435f38ef6d294"
+      },
+      "c4158": {
+        "url": "https://namu.moe/w/%EC%A0%84%EC%8A%B9%EC%9D%98%20%EC%95%84%EB%AF%B8%ED%82%A4",
+        "sha256": "74ceb5b4c27e13982ae3204cfe777deb9c7e09e5731e23822418e9b5d7c93d27"
+      },
+      "c1024": {
+        "url": "https://namu.moe/w/%EC%9D%B4%EC%84%B8%EB%A6%AC%EC%95%84",
+        "sha256": "97e358183e3d63e2b13f32b655239f9d0fd04324a964d52a7e83a51f3d3e4d4b"
+      },
+      "c1182": {
+        "url": "https://namu.moe/w/%EC%9D%B4%EB%B0%94%EB%82%98(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "0705a20c793f8eed45a0392e7732b3f13c2aea8fdad695ac1f10342b2458f7fe"
+      },
+      "c3053": {
+        "url": "https://namu.moe/w/%EC%A0%9C%ED%81%AC%ED%86%A0",
+        "sha256": "bee60d2073b60790c73e8509c231e2dee3cde7a6d0bd387ba3769f52ff487cc4"
+      },
+      "c3052": {
+        "url": "https://namu.moe/w/%EC%A0%9C%EB%82%98(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "0abdd755ee875061811ca26aca7703b494036e11fbbb415781ee72087a0ff4e0"
+      },
+      "c2006": {
+        "url": "https://namu.moe/w/%EC%8B%AC%ED%8C%90%EC%9E%90%20%ED%82%A4%EC%84%B8",
+        "sha256": "5c8f02f20be3ba825a8fe901600a0a6c1c13569b4015d499873e091145723c47"
+      },
+      "c3011": {
+        "url": "https://namu.moe/w/%EC%A5%AC%EB%94%94%EC%8A%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "574bf2539ebb90f5032c2a00fd6535fffcc9acfde7f4c703f80fd760c611e843"
+      },
+      "c1011": {
+        "url": "https://namu.moe/w/%EC%B9%B4%EB%A6%B0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "efb48f51a99023703c3d20ff27ac9485bad2d8bca1766c21e7400a30cd0bc24d"
+      },
+      "c1047": {
+        "url": "https://namu.moe/w/%EC%BC%84(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "ee8399bc0bab25056976597695bf6fec36cf7cbccbfafb46103a678d55c13667"
+      },
+      "c1086": {
+        "url": "https://namu.moe/w/%EC%B9%B4%EC%99%80%EB%82%98",
+        "sha256": "906123a57dfa2bc28d9503d975570e054bfb9cfbedd3a41d54c5e74bfd459895"
+      },
+      "c1085": {
+        "url": "https://namu.moe/w/%EC%B9%B4%EC%99%80%EC%A3%BC",
+        "sha256": "61e6170a18cbd2077aff1f9acfd10f3e536f19b27cfde3759b79767a06bcb5f8"
+      },
+      "c3063": {
+        "url": "https://namu.moe/w/%ED%82%A4%EB%A6%AC%EC%8A%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "087a3405d97e56d7e47639aab294c22b6959691fd433428bcbe5cb3176f9c607"
+      },
+      "c3003": {
+        "url": "https://namu.moe/w/%EC%BF%A0%EB%A3%A8%EB%A6%AC(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "5a1a8cce44ce90199eb23d6afbab9e6b1b1c39c1748748bd183c9666b42f64a7"
+      },
+      "c1070": {
+        "url": "https://namu.moe/w/%ED%81%AC%EB%9D%BC%EC%9A%B0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "4c9c81f141a5774ebe6aa36f95d263de0dbd03520c432627802aa5c27f3e2e82"
+      },
+      "c3163": {
+        "url": "https://namu.moe/w/%EB%A0%88%EC%95%84",
+        "sha256": "82d3ce8fcae8b90d9dc65cf17b26638cc7f91e29cce467d91bc80cb53790eda9"
+      },
+      "c3092": {
+        "url": "https://namu.moe/w/%EB%A0%88%EB%82%98(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "c3f6612366343da9c30340b1678c96fb2c508841b06b07c84b29114d2cb1e2f4"
+      },
+      "c1029": {
+        "url": "https://namu.moe/w/%EB%A0%88%EC%98%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "3f617190f97f1642badd4a8f462e7a15f488398df5515118cc8df3f7fdbb9f12"
+      },
+      "c2186": {
+        "url": "https://namu.moe/w/%EB%A6%AC%EC%A0%9C%ED%8A%B8(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "91cb0633ac51c923295ee3b09bcd84619052ef39978d0216155bc8392395bef6"
+      },
+      "c2009": {
+        "url": "https://namu.moe/w/%EC%96%B4%EB%A6%B0%20%EC%97%AC%EC%99%95%20%EC%83%AC%EB%A1%AF",
+        "sha256": "7468afc1794295db552486fc33fb076b775a2a7a59afed72875ccb6b40fa9771"
+      },
+      "c3035": {
+        "url": "https://namu.moe/w/%EB%A1%9C%EB%A6%AC%EB%82%98",
+        "sha256": "4f1dd0a0a089fd651135c6466f2baaa52f8dad2b9bce6886d8ec45bff695d472"
+      },
+      "c1031": {
+        "url": "https://namu.moe/w/%EB%9E%8F%EC%B8%A0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "70bf1c45918bd7cd21434834006b7e76a00b71b1987873617808e702d5688ba2"
+      },
+      "c1069": {
+        "url": "https://namu.moe/w/%EB%A3%A8%ED%8A%B8%EB%B9%84%ED%9E%88(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "642d2d3ff78bae7c3ac5c5f2203dfb1413d5921ca5d565216c4a0e43740120e9"
+      },
+      "c1082": {
+        "url": "https://namu.moe/w/%EB%A3%A8%EB%A3%A8%EC%B9%B4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "1da5c5affd2a83efb9a66f726f57434b82dd39e44e30386b5044841cf330a75a"
+      },
+      "c4044": {
+        "url": "https://namu.moe/w/%EB%A7%88%EB%B2%95%ED%95%99%EC%9E%90%20%EB%8F%84%EB%A6%AC%EC%8A%A4",
+        "sha256": "7b9f035ff74bf89f341b671de6c424abeb1de7ee1044da40a22eef5538b458cd"
+      },
+      "c2047": {
+        "url": "https://namu.moe/w/%EB%AC%B4%ED%88%AC%EA%B0%80%20%EC%BC%84",
+        "sha256": "4ab39af016fcd2327452276df2178a9891b4f9cf47d6d8fb89066c7ee220d134"
+      },
+      "c4041": {
+        "url": "https://namu.moe/w/%EB%A7%88%EC%8A%A4%EC%BD%94%ED%8A%B8%20%ED%97%A4%EC%9D%B4%EC%A6%90",
+        "sha256": "c80af9deb47ba18c9f2a234154e36e37e4550e8e6380fae7f3fb58a3bdb0f2e5"
+      },
+      "c1032": {
+        "url": "https://namu.moe/w/%EB%A7%88%EC%95%BC(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "bd7dabb79f2458709930ef5915fc789ab731e2bc1de3f244d32e8e36c2bd5f89"
+      },
+      "c1191": {
+        "url": "https://namu.moe/w/%EB%A9%94%EC%9D%B4%EB%A6%B0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "504ca06bf28109dafae4c3f8241bb91aa1b770387258926f8273611580748cb1"
+      },
+      "c3121": {
+        "url": "https://namu.moe/w/%EB%A9%9C%EB%9D%BC%EB%8B%88",
+        "sha256": "f8e2b1ce5a8f6dd8aa006a2c4b6401fecc9794612fdf486066b1d17aebb2fa6b"
+      },
+      "c0002": {
+        "url": "https://namu.moe/w/%EB%A9%94%EB%A5%B4%EC%84%B8%EB%8D%B0%EC%8A%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "b7d628e99f2ca2d19da6c4c13bee526fe56340ba850db1c707bd08b6c08feff6"
+      },
+      "c4023": {
+        "url": "https://namu.moe/w/%EC%9E%90%EC%9C%A0%EB%A1%9C%EC%9A%B4%20%EC%9A%A9%EB%B3%91%20%ED%97%AC%EA%B0%80",
+        "sha256": "c2bac9667b591f19b1437a439ed937900d2c620f72e4c50dcaea3a541fa4dca0"
+      },
+      "c3014": {
+        "url": "https://namu.moe/w/%EB%AF%B8%EB%A5%B4%EC%82%AC",
+        "sha256": "e1293be0c20d19f433a5e4f00bb57c2addb9ce1a6e1b624a1b02cc12a50ef220"
+      },
+      "c3072": {
+        "url": "https://namu.moe/w/%EB%AF%B8%EC%8A%A4%ED%8B%B0%EC%B2%B4%EC%9D%B8",
+        "sha256": "1a5a72be467f4471b36d810f7bbb87519cd3088fc82969025e88287dae7719a9"
+      },
+      "c6024": {
+        "url": "https://namu.moe/w/%EB%B3%B4%EA%B2%80%EC%9D%98%20%EA%B5%B0%EC%A3%BC%20%EC%9D%B4%EC%84%B8%EB%A6%AC%EC%95%84",
+        "sha256": "e7de9dfe7477dfaf07ee70f385a846a96841dfc772d927fbaede6f278738ac72"
+      },
+      "c3042": {
+        "url": "https://namu.moe/w/%EB%AA%BD%EB%AA%A8%EB%9E%91%EC%8B%9C",
+        "sha256": "c53ff6110c34f807d74c62ef72b3b264efae17d0ac3021add9ed48669272f559"
+      },
+      "c3033": {
+        "url": "https://namu.moe/w/%EB%AC%B4%EC%B9%B4%EC%B0%A8",
+        "sha256": "8216df3dafd96a974e14bfd1ebeafb8ce2198b1e09d747104a9244a8e4d3e2d9"
+      },
+      "c4062": {
+        "url": "https://namu.moe/w/%EB%AE%A4%EC%A6%88%20%EB%A6%AC%EB%A7%88",
+        "sha256": "eda87b96690a1f47fce0482f9b03668398031f89bfbb0a5de77ed7b86e843cf4"
+      },
+      "c3061": {
+        "url": "https://namu.moe/w/%EB%84%A4%EB%AC%B4%EB%82%98%EC%8A%A4",
+        "sha256": "9ab7d7056d5aec4b99196b41a842ee87711601b5804fd0ac5caa8272db13bfbf"
+      },
+      "c2181": {
+        "url": "https://namu.moe/w/%EB%85%B8%ED%86%A0%EC%8A%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "3bb9333ad0f122b53fe568757ddde5820bf845661feb1756c9b2bdeb14256ebf"
+      },
+      "c3045": {
+        "url": "https://namu.moe/w/%EC%98%A4%ED%8B%B8%EB%A6%AC%EC%96%B4",
+        "sha256": "772ed05aa5fc4d0cfb99613c8f5bb64153d3b3df265744ba9d4205b2e1143c6b"
+      },
+      "c3073": {
+        "url": "https://namu.moe/w/%ED%8E%84%ED%98%B8%EB%9D%BC%EC%9D%B4%EC%A6%8C",
+        "sha256": "4cfa020e16fb8e9ed630f25683905199931f3e34a9ffbeea829f0de2e0ef5efc"
+      },
+      "c3125": {
+        "url": "https://namu.moe/w/%ED%8E%98%EB%84%AC%EB%A1%9C%ED%8E%98",
+        "sha256": "e5956edd0266cdc401c625cbf664f3f0e413f13de4c49ad06d552a7e18c136e9"
+      },
+      "c5154": {
+        "url": "https://namu.moe/w/%EC%A1%B0%ED%96%A5%EC%82%AC%20%EB%B9%84%EB%B8%8C%EB%A6%AC%EC%8A%A4",
+        "sha256": "70af2993ab5a5b4a7bc22a91c16353f72545f0c04bf44a00e4321978fdf70dbb"
+      },
+      "c3165": {
+        "url": "https://namu.moe/w/%ED%8E%98%EB%8B%90%EB%9D%BC",
+        "sha256": "45b02e9eda6a5334dd415873904a03bdcaed13a885585b0a6b816c1026c92459"
+      },
+      "c1035": {
+        "url": "https://namu.moe/w/%ED%8D%BC%EC%A7%80%EC%8A%A4",
+        "sha256": "b5fdb159273b0f56ebd81b314bd0c32c0de9cfee4bdf7617e59abf468fc627ce"
+      },
+      "c3005": {
+        "url": "https://namu.moe/w/%ED%95%84%EB%A6%AC%EC%8A%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "9620d61806d8a85d65f81f7dc3288b7e3820caa1cec000da5adaae38133b2134"
+      },
+      "c3164": {
+        "url": "https://namu.moe/w/%EB%9E%91%EB%B0%9C%EB%93%9C",
+        "sha256": "ea9e632b83bdfb3b7dc7a5fdb63d3cf9e77cf5ed591cfe269fd6a087264fb2f7"
+      },
+      "c1001": {
+        "url": "https://namu.moe/w/%EB%9D%BC%EC%8A%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "90770f48e94551dd43a932d265fc45787fde3bb33c3be8786a98f4d6077adbbe"
+      },
+      "c1019": {
+        "url": "https://namu.moe/w/%EB%9D%BC%EB%B9%84(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "6ea466e55dca65cc1b47da058e52bc46e7fbfe82bfbf0577963b616f0c29a35e"
+      },
+      "c1193": {
+        "url": "https://namu.moe/w/%EB%A0%88%EB%85%B8%EC%95%84(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "82c4aba1571e50ed8d38df6c41e6ade22454bb4e01143226019c998544587738"
+      },
+      "c3075": {
+        "url": "https://namu.moe/w/%EB%A0%88%ED%80%B4%EC%97%A0%EB%A1%9C%EC%96%B4",
+        "sha256": "9fe5d0fcbb76309b13092081c887f0fe2a7300a7ae2e28f91d6b6fe1f2d996a1"
+      },
+      "c4051": {
+        "url": "https://namu.moe/w/%EC%97%B0%EA%B5%AC%EC%9E%90%20%EC%BA%90%EB%A1%AF",
+        "sha256": "1aeba15be7a7d491a0db6b0bd7bdc4c469bc901b2ff7934cdef25e7046ce7a8c"
+      },
+      "c2185": {
+        "url": "https://namu.moe/w/%EB%A6%AC%EC%95%88%EB%82%98%20%EB%A3%A8%EC%8B%9C%EC%97%98%EB%9D%BC",
+        "sha256": "b0c258192d7cc3abe82a60bae746c3b8a3fa9ec46c2c04867c87a87c046703f6"
+      },
+      "c4013": {
+        "url": "https://namu.moe/w/%EC%9D%98%EC%A0%81%20%EB%A3%A8%EC%A7%80%EB%93%9C",
+        "sha256": "e7a9e0a9dbd9f37ccf6af2a489e15a786d1542479540e8c8c73b53a2d98faf89"
+      },
+      "c3034": {
+        "url": "https://namu.moe/w/%EB%A6%AC%EC%BD%94%EB%A6%AC%EC%8A%A4",
+        "sha256": "56c132c048180a5b7a00b1d9027ea9ad7f08fd73b4317d0385a4ec9b0a284a40"
+      },
+      "c3062": {
+        "url": "https://namu.moe/w/%EB%A6%AC%EB%A7%88",
+        "sha256": "1d4caf71089858d0f1327b294daea2bc837d59f60b00ce1f213c63e498f3d10a"
+      },
+      "c1054": {
+        "url": "https://namu.moe/w/%EB%A7%81(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "d9fc1a73ba388bb0f38625b04b59c57defec063176278fd716389ccd85c3d1c5"
+      },
+      "c1168": {
+        "url": "https://namu.moe/w/%EB%A6%AC%EB%82%98%ED%81%AC",
+        "sha256": "7913d3e22e2b66b6bf49563da5376038ef5abf3985f2c888c185dc4ad1a35e16"
+      },
+      "c1043": {
+        "url": "https://namu.moe/w/%EB%A1%9C%EB%A7%8C(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "2781d1299979eaca64fbe3f1877cefc5c6f51f248331946a23f79a760eab3f74"
+      },
+      "c3013": {
+        "url": "https://namu.moe/w/%EB%A3%A8%EC%A7%80%EB%93%9C",
+        "sha256": "2fe0b9ff022d352aad463e7f14418d7299bc88c7d7f48ff708c0f69db44fb2d7"
+      },
+      "c1003": {
+        "url": "https://namu.moe/w/%EB%A1%9C%EC%A0%9C",
+        "sha256": "8343e59b5ae31c3057e15b32014fae6d2ba62c85dc753b15df298899f09486cf"
+      },
+      "c1022": {
+        "url": "https://namu.moe/w/%EB%B9%9B%EC%9D%98%20%EB%A3%A8%EC%97%98",
+        "sha256": "07562b9a9d475738c8bb5d16e952fcf80463bde3f031b0978f330203be64154d"
+      },
+      "c1180": {
+        "url": "https://namu.moe/w/%EB%A3%A8%EC%9D%B4%EC%9E%90%20%ED%8F%B0%20%EB%B0%94%EC%9B%80",
+        "sha256": "64faf6d71d73a210d5dd937446a0a568aa6494075c7251e5101891f9e1b60d4b"
+      },
+      "c2184": {
+        "url": "https://namu.moe/w/%EC%82%B4%EB%A1%9C%EB%A9%94(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "c148c773d970cef55b1b8753dd4f49864a1100fef0f677a8cc2bfd862f919102"
+      },
+      "c1020": {
+        "url": "https://namu.moe/w/%EC%8A%88%EB%A6%AC(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "6f306a029c1fd6316b5afb4ba1da963c9702ef72814b8a06a93b216dbfb2ff9a"
+      },
+      "c6065": {
+        "url": "https://namu.moe/w/%EB%B4%89%EC%95%88%EC%9D%98%20%EC%88%98%EB%A6%B0",
+        "sha256": "3206b1f8510eb42e25084e84f0cc960b907c5d5d87721fffe3c654458677a1a0"
+      },
+      "c1038": {
+        "url": "https://namu.moe/w/%EC%84%B8%EC%A6%88",
+        "sha256": "78206747634d4908b894bbea43b584122e7f94e878483c3cf19cfddc6237ec38"
+      },
+      "c4005": {
+        "url": "https://namu.moe/w/%ED%9D%91%EA%B8%B0%EC%82%AC%20%ED%95%84%EB%A6%AC%EC%8A%A4",
+        "sha256": "bbd8021a2ae1f4ef1ce1748200a1dc9e1fa3b932c5c458a640ffd7d3cba3fd03"
+      },
+      "c2003": {
+        "url": "https://namu.moe/w/%EA%B7%B8%EB%A6%BC%EC%9E%90%20%EB%A1%9C%EC%A0%9C",
+        "sha256": "ec789749eb7332933b83c0f82055103d64eb4aa5d66fa07146973bec308f43f1"
+      },
+      "c4052": {
+        "url": "https://namu.moe/w/%EC%9D%B8%EB%8F%84%EC%9E%90%20%EC%A0%9C%EB%82%98",
+        "sha256": "73b68cd21cbbf65b89e9ab3a11981fde1e7b67626c19455f8dfe6668ff7e9db6"
+      },
+      "c2076": {
+        "url": "https://namu.moe/w/%EC%96%B4%EB%91%A0%EC%9D%98%20%EB%AA%A9%EC%9E%90%20%EB%94%94%EC%97%90%EB%84%A4",
+        "sha256": "7b1b8934b7c125f2e6fcd9f6c40521e99dc634ee25a17b8d97f0327a9e88b80e"
+      },
+      "c2017": {
+        "url": "https://namu.moe/w/%EC%8A%88%ED%8C%85%EC%8A%A4%ED%83%80%20%EC%95%84%EC%B9%B4%ED%85%8C%EC%8A%A4",
+        "sha256": "8673616282e0185e7537aaef4809fcce9cbee2ebf06d9b259f2c18d5e5774675"
+      },
+      "c1072": {
+        "url": "https://namu.moe/w/%EC%84%B8%ED%81%AC%EB%A0%88%ED%8A%B8",
+        "sha256": "e820a858c7f8a2bf6246c4cfdf510a5bba8777650cbdf49c39e3412ffe09db0f"
+      },
+      "c1004": {
+        "url": "https://namu.moe/w/%EC%8B%A4%ED%81%AC",
+        "sha256": "3c136438c1f843c6d599ccaaeff0eb175329f0dc506a78f7bd6048085e45cf5d"
+      },
+      "c4123": {
+        "url": "https://namu.moe/w/%EC%9D%80%EA%B2%B0%EC%9D%98%20%ED%81%AC%EB%A6%AC%EC%8A%A4%ED%8B%B0",
+        "sha256": "00adec889fc9b849f2ecd27ed73ebd7943aca4c9442785c41452c7d5e1fc9272"
+      },
+      "c3104": {
+        "url": "https://namu.moe/w/%EC%86%8C%EB%8B%88%EC%95%84(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "7a82d9c268f9a1f0cb502c875a3568b258ea512f931764af0c154a755b5835ed"
+      },
+      "c2050": {
+        "url": "https://namu.moe/w/%ED%99%98%EC%98%81%EC%9D%98%20%ED%85%8C%EB%84%A4%EB%B8%8C%EB%A6%AC%EC%95%84",
+        "sha256": "375381d14d36ebb986fff5bc06241f44f18ae8e4a35d71d25a7672cddf98caed"
+      },
+      "c4012": {
+        "url": "https://namu.moe/w/%EC%97%AC%EB%A6%84%EC%9D%98%20%EC%A0%9C%EC%9E%90%20%EC%95%8C%EB%A0%89%EC%82%AC",
+        "sha256": "d76e74a331c36571f732af2f9d38d55eebe3ab714a354dd9fc83154ffc8a346c"
+      },
+      "c1065": {
+        "url": "https://namu.moe/w/%EC%88%98%EB%A6%B0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "e39dd8a7e771e5db8ceb24dc35aca839fd18aa56efa77e1f903375ba4789ca6b"
+      },
+      "c3015": {
+        "url": "https://namu.moe/w/%EC%8A%A4%EB%B2%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "4b67314dd47ffdcd94058070e33ff8349431ceb9957b3a8ebd351e4dfcc8b6b5"
+      },
+      "c5033": {
+        "url": "https://namu.moe/w/%EC%A0%84%EC%88%A0%ED%98%95%20%EC%BD%9C%EB%A6%AC",
+        "sha256": "82bb8ae583f49c5f10f08c054cd7670cc735c30d9bb0a959ad352d8fadc5fe80"
+      },
+      "c3032": {
+        "url": "https://namu.moe/w/%ED%83%80%EB%9D%BC%EB%85%B8%EB%A5%B4%20%EA%B7%BC%EC%9C%84%EB%B6%80%EB%8C%80%EC%9B%90(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "029a53dcd3cec1796a2c08cd36540d945aab40b502815446d5511e46edb621e7"
+      },
+      "c3002": {
+        "url": "https://namu.moe/w/%ED%83%80%EB%9D%BC%EB%85%B8%EB%A5%B4%20%EC%99%95%EA%B6%81%EB%B3%91%EC%82%AC",
+        "sha256": "a273f4ae633605eae6da7a6486a9dd247bfc57622a7a61b248e93593f30b6f18"
+      },
+      "c1050": {
+        "url": "https://namu.moe/w/%ED%85%8C%EB%84%A4%EB%B8%8C%EB%A6%AC%EC%95%84",
+        "sha256": "64995c5af2e13ccdb9baed691561a230a39354c31899a741a1b0de2a350cda62"
+      },
+      "c2148": {
+        "url": "https://namu.moe/w/%ED%8C%8C%EB%8F%84%EC%9D%98%20%EA%B7%A0%EC%97%B4%20%EC%97%98%EB%B9%84%EB%9D%BC",
+        "sha256": "2654a18ba006e2621b36c115df013c2bd9bdc990fac7ac7e82b9c2cf317def80"
+      },
+      "c3021": {
+        "url": "https://namu.moe/w/%EB%94%94%EC%97%90%EB%A6%AC%EC%95%84",
+        "sha256": "c33f93783d13820461b64a39e05e22e1638b08bce940b6398463ce7940e60ff9"
+      },
+      "c1042": {
+        "url": "https://namu.moe/w/%ED%83%80%EC%9D%B4%EC%9C%88(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "888e83db62ea5d67ff47dc479b1e6fabdc7d061d083f8d7dcc7d005b846a742e"
+      },
+      "c4004": {
+        "url": "https://namu.moe/w/%EC%9E%90%EC%9C%A0%EA%B8%B0%EC%82%AC%20%EC%95%84%EB%A1%9C%EC%9B%B0",
+        "sha256": "0fc8dfea2a7c1c8856eb0c7486b02cdbd12b9094794037bd0ab18d1c336d42a4"
+      },
+      "c5112": {
+        "url": "https://namu.moe/w/%EB%AF%B8%EC%A7%80%EC%9D%98%20%EA%B0%9C%EC%B2%99%EC%9E%90%20%ED%8F%B4%EB%A6%AC%ED%8B%B0%EC%8A%A4",
+        "sha256": "de77fc3d3a7cab03c91147af1efd12beac0ed4d61c079ca34487125feb79ae95"
+      },
+      "c4103": {
+        "url": "https://namu.moe/w/%EC%9E%90%EA%B2%BD%EB%8B%A8%EC%9E%A5%20%EA%B8%80%EB%A0%8C",
+        "sha256": "62d8734c212581c94383c85aa54abbccbbb448f6ce472dd80cd0cbda0f5e3110"
+      },
+      "c1007": {
+        "url": "https://namu.moe/w/%EB%B9%8C%ED%8A%B8%EB%A0%88%EB%93%9C",
+        "sha256": "f14f8382ccf43871fff1460e638e7cd519a3927ba2f4ef670a81dfe5f7bc2b0f"
+      },
+      "c3065": {
+        "url": "https://namu.moe/w/%EC%99%84%EB%8B%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "40c74a874ddd02ada80d2559ff6047efb3ea66d302fd33966648b00f70cded02"
+      },
+      "c2004": {
+        "url": "https://namu.moe/w/%EB%B0%A9%EB%9E%91%EC%9E%90%20%EC%8B%A4%ED%81%AC(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "ee170fc4334a2d73d87a7a7dbf62d6ebf11f8ef0d4be0c74a346443d6e0c891a"
+      },
+      "c2020": {
+        "url": "https://namu.moe/w/%EC%A3%BC%EC%8B%9C%EC%9E%90%20%EC%8A%88%EB%A6%AC",
+        "sha256": "ee9e77274ee8110d674a06e986e19c1c361f298b6cf4dc6b480e28021ae92100"
+      },
+      "c1016": {
+        "url": "https://namu.moe/w/%EC%9C%A0%ED%94%BC%EB%84%A4",
+        "sha256": "80ad9f7aa338b8de2781035e4e34c1e35767215a4cf8f88b0bac02befe6c4e7f"
+      },
+      "c1030": {
+        "url": "https://namu.moe/w/%EC%9C%A0%EB%82%98",
+        "sha256": "c72961ed21ff14f0a14e068447d6fd1ceb7bf2d916bdcb5a1b9de4acd397d976"
+      },
+      "c4071": {
+        "url": "https://namu.moe/w/%EC%A0%84%EB%8F%84%EC%9E%90%20%EC%B9%B4%EB%A7%88%EC%9D%B8%EB%A1%9C%EC%A6%88",
+        "sha256": "1f3febb330daf5c1a6d2b11a0ef9cc162dbbfcc46c0dc0b2e050651c9bae8f85"
+      },
+      "c1010": {
+        "url": "https://namu.moe/w/%EC%A0%9C%EB%9D%BC%ED%86%A0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+        "sha256": "f09550d72bcc9f968ccef9a25633485614d7b89500d42955f8071a1d0002e81d"
+      },
+      "c1140": {
+        "url": "https://namu.moe/w/ae-%EB%8B%9D%EB%8B%9D",
+        "sha256": "047f797d2d42f69f17fa646ccecba35ba589b8df16c48388aac92e6bc0c3ae28"
+      }
+    },
+    "notice": "공식 출시 확인을 우선하고 공개 신규 픽업·전직 기록과 영웅 출시 표를 보완합니다. 기본값 날짜와 복각은 제외합니다."
+  },
+  "collection": {
+    "catalog_heroes": 395,
+    "dated_heroes": 285,
+    "initial_roster_heroes": 77,
+    "unknown_heroes": 33
+  },
+  "heroes": {
+    "c1144": {
+      "released_at": "2023-06-01",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9504313,
+      "rank": 96
+    },
+    "c2016": {
+      "released_at": "2023-10-26",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 83
+    },
+    "c3143": {
+      "released_at": "2021-11-11",
+      "source": "https://namu.moe/w/%EC%95%84%EB%94%98",
+      "source_sha256": "61e091315d4631fd60ded8738edb6f2024b448671b4729ea0bbcd2834d7dca32",
+      "source_kind": "community_hero_release_table",
+      "rank": 155
+    },
+    "c5001": {
+      "released_at": "2020-04-30",
+      "source": "https://namu.moe/w/%EB%AA%A8%ED%97%98%EA%B0%80%20%EB%9D%BC%EC%8A%A4",
+      "source_sha256": "4f3dd19ebf453981fe9af20de16e88db4bb778ac1c58cee28df9300535bdbe0f",
+      "source_kind": "community_hero_release_table",
+      "rank": 210
+    },
+    "c5110": {
+      "released_at": "2024-10-17",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10491522,
+      "rank": 56
+    },
+    "c3105": {
+      "released_at": "2020-10-08",
+      "source": "https://namu.moe/w/%EC%95%84%EC%9D%B4%EB%85%B8%EC%8A%A4",
+      "source_sha256": "17dd7912cbef1478a406d211951d14fcc44a89df240200e02ffd3c61fc28e31f",
+      "source_kind": "community_hero_release_table",
+      "rank": 191
+    },
+    "c4105": {
+      "released_at": "2023-03-30",
+      "source": "https://namu.moe/w/%EC%A0%9C2%ED%98%95%20%EC%95%84%EC%9D%B4%EB%85%B8%EC%8A%A4",
+      "source_sha256": "c662443c3ce61880c18feced0ae015cc5dab1a9622e931be1b61a71f3747fde0",
+      "source_kind": "community_hero_release_table",
+      "rank": 100
+    },
+    "c3093": {
+      "released_at": "2019-10-17",
+      "source": "https://namu.moe/w/%EC%97%90%EC%9D%B8%EC%A6%88",
+      "source_sha256": "42b59998dd10d7f9796bec94fbf623bda16677a0f0d278d06a6431a2c9699131",
+      "source_kind": "community_hero_release_table",
+      "rank": 230
+    },
+    "c1155": {
+      "released_at": "2024-04-18",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 71
+    },
+    "c1179": {
+      "released_at": "2026-01-08",
+      "source": "https://namu.moe/w/%EC%95%84%ED%82%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "f5a548c2ab06bf0bc254b7a1d0b84673e56a683dd62d88379c7f9f1a1b32a110",
+      "source_kind": "community_hero_release_table",
+      "rank": 23
+    },
+    "c1156": {
+      "released_at": "2024-04-18",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10121344,
+      "rank": 70
+    },
+    "c1100": {
+      "released_at": "2020-01-02",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 4468444,
+      "rank": 221
+    },
+    "c4065": {
+      "released_at": "2019-12-02",
+      "source": "https://namu.moe/w/%EB%A7%8C%EB%8A%A5%20%ED%95%B4%EA%B2%B0%EC%82%AC%20%EC%99%84%EB%8B%A4",
+      "source_sha256": "30e2b1f21d8a2bbf949c06bbbc745f36245d6aeee7cda1ddf156dba42822c9d8",
+      "source_kind": "community_hero_release_table",
+      "rank": 224
+    },
+    "c2042": {
+      "released_at": "2020-01-23",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 4576165,
+      "rank": 220
+    },
+    "c1143": {
+      "released_at": "2023-02-23",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9310373,
+      "rank": 103
+    },
+    "c6062": {
+      "released_at": "2021-09-09",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 161
+    },
+    "c4042": {
+      "released_at": "2019-05-29",
+      "source": "https://namu.moe/w/%EC%88%98%ED%98%B8%EC%B2%9C%EC%82%AC%20%EB%AA%BD%EB%AA%A8%EB%9E%91%EC%8B%9C",
+      "source_sha256": "83c95d38a3be080b0b1d7f442316c0becb3a6904981f3b9887848b427ef9b119",
+      "source_kind": "community_hero_release_table",
+      "rank": 249
+    },
+    "c2019": {
+      "released_at": "2019-08-07",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 240
+    },
+    "c5175": {
+      "released_at": "2025-07-17",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "rank": 37
+    },
+    "c5004": {
+      "released_at": "2021-01-21",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 182
+    },
+    "c2099": {
+      "released_at": "2023-03-30",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9384034,
+      "rank": 101
+    },
+    "c5128": {
+      "released_at": "2025-07-03",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10863501,
+      "rank": 39
+    },
+    "c1129": {
+      "released_at": "2022-04-07",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 8374634,
+      "rank": 137
+    },
+    "c1124": {
+      "released_at": "2022-11-03",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 8993364,
+      "rank": 120
+    },
+    "c2014": {
+      "released_at": "2018-12-14",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 2488018,
+      "rank": 273
+    },
+    "c2091": {
+      "released_at": "2022-10-13",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 8950283,
+      "rank": 122
+    },
+    "c5069": {
+      "released_at": "2026-06-11",
+      "source": "https://namu.moe/w/%EC%97%AC%EB%AA%85%EC%9D%98%20%EC%84%9C%EA%B3%A1%20%EB%A3%A8%ED%8A%B8%EB%B9%84%ED%9E%88",
+      "source_sha256": "7874a34d33eaf545db7a871180c8f7e243bd85326578c538cb4aeac5e6b7eab5",
+      "source_kind": "community_hero_release_table",
+      "rank": 13
+    },
+    "c5190": {
+      "released_at": "2026-07-23",
+      "source": "https://namu.moe/w/%EC%98%A4%EB%B8%8C(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "1077e7900fd448e86cdde2ad63ec52133ed165e01ef97eb75e697840ad039bed",
+      "source_kind": "community_hero_release_table",
+      "rank": 10
+    },
+    "c6008": {
+      "released_at": "2022-02-24",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 142
+    },
+    "c1093": {
+      "released_at": "2019-04-25",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 3150710,
+      "rank": 251
+    },
+    "c3006": {
+      "released_at": "2018-11-22",
+      "source": "https://namu.moe/w/%EB%B0%94%EC%8A%A4%ED%81%AC(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "b2804e9308c5c8be1f5ae52112796c05059de6c89781a434628dd8bcf4b7833d",
+      "source_kind": "community_hero_release_table",
+      "rank": 277
+    },
+    "c3095": {
+      "released_at": "2019-10-17",
+      "source": "https://namu.moe/w/%EB%B0%94%ED%84%B0%EC%8A%A4",
+      "source_sha256": "57f1cfc3e0d63ee29c0ba7c28249532cff6f640203712bbec7da1a01b7de2cf9",
+      "source_kind": "community_hero_release_table",
+      "rank": 228
+    },
+    "c1141": {
+      "released_at": "2023-01-26",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9244556,
+      "rank": 106
+    },
+    "c1117": {
+      "released_at": "2021-09-30",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 160
+    },
+    "c1071": {
+      "released_at": "2019-01-10",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 2636548,
+      "rank": 269
+    },
+    "c2043": {
+      "released_at": "2019-12-26",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 222
+    },
+    "c1146": {
+      "released_at": "2023-05-11",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9462992,
+      "rank": 98
+    },
+    "c1160": {
+      "released_at": "2024-05-16",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "rank": 67
+    },
+    "c2021": {
+      "released_at": "2019-03-13",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 258
+    },
+    "c2039": {
+      "released_at": "2020-05-14",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 5331153,
+      "rank": 208
+    },
+    "c5046": {
+      "released_at": "2023-12-28",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9937594,
+      "rank": 78
+    },
+    "c1097": {
+      "released_at": "2021-04-08",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 7015435,
+      "rank": 175
+    },
+    "c2124": {
+      "released_at": "2025-04-24",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10733343,
+      "rank": 43
+    },
+    "c2024": {
+      "released_at": "2020-08-06",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 200
+    },
+    "c1145": {
+      "released_at": "2023-09-07",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9733780,
+      "rank": 88
+    },
+    "c1154": {
+      "released_at": "2023-12-14",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9912382,
+      "rank": 79
+    },
+    "c2128": {
+      "released_at": "2024-12-19",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10546027,
+      "rank": 51
+    },
+    "c4034": {
+      "released_at": "2019-03-14",
+      "source": "https://namu.moe/w/%EC%84%A0%EB%B4%89%EB%8C%80%EC%9E%A5%20%EB%A6%AC%EC%BD%94%EB%A6%AC%EC%8A%A4",
+      "source_sha256": "008ebd020e82b2f1e02bb3ec4af3028fc3837fa1a03d1e5f44ec8451203914db",
+      "source_kind": "community_hero_release_table",
+      "rank": 256
+    },
+    "c1103": {
+      "released_at": "2020-06-18",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 5532854,
+      "rank": 204
+    },
+    "c1081": {
+      "released_at": "2020-02-27",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 4795495,
+      "rank": 216
+    },
+    "c1079": {
+      "released_at": "2019-03-21",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 3042884,
+      "rank": 255
+    },
+    "c2010": {
+      "released_at": "2019-06-12",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 246
+    },
+    "c4001": {
+      "released_at": "2019-07-25",
+      "source": "https://namu.moe/w/%EC%B9%B4%EC%98%A4%EC%8A%A4%EA%B5%90%20%EB%8F%84%EC%82%B4%EC%B6%94%EC%A0%81%EC%9E%90",
+      "source_sha256": "46e37a2a8349f8f18ea1be50d2373c3c8107dc6c38a383ecd9e778a99ecf431c",
+      "source_kind": "community_hero_release_table",
+      "rank": 242
+    },
+    "c4025": {
+      "released_at": "2018-12-20",
+      "source": "https://namu.moe/w/%EC%B9%B4%EC%98%A4%EC%8A%A4%EA%B5%90%20%EB%8F%84%EB%81%BC%20%EB%8C%80%EC%9E%A5%EA%B5%B0",
+      "source_sha256": "deb0212d96e2acd8f183a85a4a5ec03529f7996acdd03f8ecf0934b9d0b781c4",
+      "source_kind": "community_hero_release_table",
+      "rank": 271
+    },
+    "c1027": {
+      "released_at": "2019-03-07",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 2987972,
+      "rank": 259
+    },
+    "c1009": {
+      "released_at": "2020-03-27",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 213
+    },
+    "c1101": {
+      "released_at": "2020-08-27",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 5940282,
+      "rank": 198
+    },
+    "c3123": {
+      "released_at": "2021-08-05",
+      "source": "https://namu.moe/w/%ED%81%AC%EB%A6%AC%EC%8A%A4%ED%8B%B0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "65b3b62cd4c8a26522767bdaad1165959ff921317fc483620c509a83ca1b5431",
+      "source_kind": "community_hero_release_table",
+      "rank": 164
+    },
+    "c1014": {
+      "released_at": "2018-08-30",
+      "source": "https://namu.moe/w/%EC%8B%9C%EB%8D%94",
+      "source_sha256": "4a37f594131ccf94a15cc08bc27bf0cc34a51792c1d3fbd2c35bc94658d0307f",
+      "source_kind": "community_hero_release_table",
+      "rank": 285
+    },
+    "c2027": {
+      "released_at": "2021-08-19",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 163
+    },
+    "c1099": {
+      "released_at": "2021-12-30",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 8085162,
+      "rank": 151
+    },
+    "c4035": {
+      "released_at": "2018-10-25",
+      "source": "https://namu.moe/w/%EC%A7%80%ED%9C%98%EA%B4%80%20%EB%A1%9C%EB%A6%AC%EB%82%98",
+      "source_sha256": "5fe79076e6b0a4fb32a4177ce47ae8b7978a5ac660ae84730dd89ebce13d4f10",
+      "source_kind": "community_hero_release_table",
+      "rank": 278
+    },
+    "c2080": {
+      "released_at": "2022-09-01",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 125
+    },
+    "c2089": {
+      "released_at": "2021-12-23",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 152
+    },
+    "c2054": {
+      "released_at": "2019-04-24",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 253
+    },
+    "c2090": {
+      "released_at": "2023-01-05",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9181783,
+      "rank": 113
+    },
+    "c2053": {
+      "released_at": "2019-10-03",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 233
+    },
+    "c2095": {
+      "released_at": "2021-03-04",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 179
+    },
+    "c1076": {
+      "released_at": "2018-11-29",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 2405404,
+      "rank": 276
+    },
+    "c2129": {
+      "released_at": "2025-06-05",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10773265,
+      "rank": 40
+    },
+    "c1094": {
+      "released_at": "2019-05-09",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "rank": 250
+    },
+    "c4073": {
+      "released_at": "2020-08-06",
+      "source": "https://namu.moe/w/%EC%9D%B8%ED%98%95%20%EC%A0%9C%EC%9E%91%EA%B0%80%20%ED%8E%84%ED%98%B8%EB%9D%BC%EC%9D%B4%EC%A6%8C",
+      "source_sha256": "6fa6b9559fef08f3045fdf2ab2c5ae4bc02676e702a6253f6353ae15cfa67e53",
+      "source_kind": "community_hero_release_table",
+      "rank": 199
+    },
+    "c1037": {
+      "released_at": "2018-08-30",
+      "source": "https://namu.moe/w/%EB%8F%84%EB%AF%B8%EB%8B%88%EC%97%98",
+      "source_sha256": "ce2b7a8e57cd56b26048789bfe195aa96275e25f3f97e247614551d165f8ec8c",
+      "source_kind": "community_hero_release_table",
+      "rank": 284
+    },
+    "c2106": {
+      "released_at": "2024-05-23",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 66
+    },
+    "c2132": {
+      "released_at": "2024-01-18",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9975648,
+      "rank": 76
+    },
+    "c3094": {
+      "released_at": "2019-10-17",
+      "source": "https://namu.moe/w/%EC%9D%B4%ED%8A%BC(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "7040cffa35a49dd678a52a505e78864f7093cbb28b7a392853e53bcb00933069",
+      "source_kind": "community_hero_release_table",
+      "rank": 229
+    },
+    "c1111": {
+      "released_at": "2021-03-11",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 6923382,
+      "rank": 178
+    },
+    "c1134": {
+      "released_at": "2022-08-25",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 8797765,
+      "rank": 128
+    },
+    "c1091": {
+      "released_at": "2019-12-05",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 4343942,
+      "rank": 223
+    },
+    "c1142": {
+      "released_at": "2023-03-23",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9371196,
+      "rank": 102
+    },
+    "c1105": {
+      "released_at": "2020-05-14",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 5332535,
+      "rank": 209
+    },
+    "c1148": {
+      "released_at": "2024-01-11",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9962782,
+      "rank": 77
+    },
+    "c1116": {
+      "released_at": "2021-08-05",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 7455268,
+      "rank": 166
+    },
+    "c2113": {
+      "released_at": "2024-08-15",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10406748,
+      "rank": 62
+    },
+    "c1108": {
+      "released_at": "2020-10-15",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 6215724,
+      "rank": 190
+    },
+    "c1183": {
+      "released_at": "2026-04-30",
+      "source": "https://namu.moe/w/%EC%97%90%EC%8A%A4%ED%85%94(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "2a8fdee47327002cb06723cbd62085748f27da563d1275b11b615ccbb9b29f6a",
+      "source_kind": "community_hero_release_table",
+      "rank": 16
+    },
+    "c2069": {
+      "released_at": "2023-12-07",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 81
+    },
+    "c5147": {
+      "released_at": "2026-06-25",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 13753112,
+      "rank": 12
+    },
+    "c5050": {
+      "released_at": "2020-12-24",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 6530855,
+      "rank": 184
+    },
+    "c2046": {
+      "released_at": "2019-11-28",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 4314868,
+      "rank": 225
+    },
+    "c4003": {
+      "released_at": "2018-10-25",
+      "source": "https://namu.moe/w/%EB%A7%A4%EC%82%AC%EB%83%A5%EA%BE%BC%20%EC%BF%A0%EB%A3%A8%EB%A6%AC",
+      "source_sha256": "26bb8a167a494fd38f2f00e44138ff792331f9a44ad7c38d86cea2aabefadc8a",
+      "source_kind": "community_hero_release_table",
+      "rank": 279
+    },
+    "c2002": {
+      "released_at": "2019-06-12",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 247
+    },
+    "c1170": {
+      "released_at": "2025-01-23",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10586433,
+      "rank": 49
+    },
+    "c1158": {
+      "released_at": "2024-09-19",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10470200,
+      "rank": 59
+    },
+    "c1173": {
+      "released_at": "2025-10-02",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 11080010,
+      "rank": 30
+    },
+    "c5111": {
+      "released_at": "2024-08-08",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10393467,
+      "rank": 63
+    },
+    "c1110": {
+      "released_at": "2020-11-19",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 6346774,
+      "rank": 187
+    },
+    "c3026": {
+      "released_at": "2020-06-11",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 205
+    },
+    "c1163": {
+      "released_at": "2024-08-22",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10424155,
+      "rank": 61
+    },
+    "c1172": {
+      "released_at": "2025-09-25",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 11080010,
+      "rank": 32
+    },
+    "c1147": {
+      "released_at": "2023-11-16",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9866289,
+      "rank": 82
+    },
+    "c1087": {
+      "released_at": "2019-08-22",
+      "source": "https://namu.moe/w/%ED%93%A8%EB%A6%AC%EC%9A%B0%EC%8A%A4",
+      "source_sha256": "f3f49f2f242b8eebf8cb24f384ed2d24453f8624a71c0af7d77fa5957c19cd9a",
+      "source_kind": "community_hero_release_table",
+      "rank": 239
+    },
+    "c2001": {
+      "released_at": "2025-08-28",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 36
+    },
+    "c3103": {
+      "released_at": "2020-10-08",
+      "source": "https://namu.moe/w/%EA%B8%80%EB%A0%8C(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "f8db0f7183420b62c4d454c1d99c9cd27bf10dd834cb48410c68bbfb85949eeb",
+      "source_kind": "community_hero_release_table",
+      "rank": 193
+    },
+    "c3101": {
+      "released_at": "2020-10-08",
+      "source": "https://namu.moe/w/%EA%B0%93%EB%A7%88%EB%8D%94",
+      "source_sha256": "c87d1c8534516660303791b540e983253d302ae2397f380f00c26ec4dfade13b",
+      "source_kind": "community_hero_release_table",
+      "rank": 195
+    },
+    "c2086": {
+      "released_at": "2021-03-25",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 176
+    },
+    "c5070": {
+      "released_at": "2025-04-10",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10684372,
+      "rank": 44
+    },
+    "c1153": {
+      "released_at": "2024-09-26",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10475831,
+      "rank": 58
+    },
+    "c1192": {
+      "released_at": "2026-09-17",
+      "source": "https://namu.moe/w/%ED%95%98%EB%A3%A8(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "8d0f871f790c3aa68c60f85c24e0f1f97192f54b294b4ec0cb1f12f617863942",
+      "source_kind": "community_hero_release_table",
+      "rank": 7
+    },
+    "c3135": {
+      "released_at": "2022-01-06",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 146
+    },
+    "c1039": {
+      "released_at": "2018-10-18",
+      "source": "https://namu.moe/w/%ED%97%A4%EC%9D%B4%EC%8A%A4%ED%8A%B8(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "e95a86aebaa7fb62e4f0bf034fda7882c489e1dfbaf9025787a10e76f6ba4dba",
+      "source_kind": "community_hero_release_table",
+      "rank": 280
+    },
+    "c3091": {
+      "released_at": "2019-10-17",
+      "source": "https://namu.moe/w/%ED%95%98%ED%83%84",
+      "source_sha256": "3290da3f7ed3a5ff647f378c804471a4f405b2e869cb8028405fba99f8aa2a60",
+      "source_kind": "community_hero_release_table",
+      "rank": 232
+    },
+    "c1178": {
+      "released_at": "2025-12-18",
+      "source": "https://namu.moe/w/%ED%97%A4%EC%B9%B4%ED%85%8C(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "d7c4c4678b7b42cab639da5a42bd86395e9323b26be77eeee3468f7505d37ee3",
+      "source_kind": "community_hero_release_table",
+      "rank": 25
+    },
+    "c3122": {
+      "released_at": "2021-08-05",
+      "source": "https://namu.moe/w/%ED%97%AC%EB%A0%8C(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "26338fcac6920393cf44f05492fd5a022066a27026292eb772e589a8f2e448b3",
+      "source_kind": "community_hero_release_table",
+      "rank": 165
+    },
+    "c2126": {
+      "released_at": "2024-11-07",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10511535,
+      "rank": 55
+    },
+    "c5016": {
+      "released_at": "2020-07-30",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 5756752,
+      "rank": 201
+    },
+    "c4141": {
+      "released_at": "2022-05-12",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/specialty-change.json",
+      "source_sha256": "558b43d8872f83a95ac187933cc908c231ff1500707e4c784547be995cdc329b",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 8489197,
+      "rank": 135
+    },
+    "c1128": {
+      "released_at": "2022-02-24",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 8259438,
+      "rank": 143
+    },
+    "c3102": {
+      "released_at": "2020-10-08",
+      "source": "https://namu.moe/w/%EC%9D%B4%EC%95%88(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "61e1810d671786b547347adac1ceeab1bb7e04582fd91eef770435f38ef6d294",
+      "source_kind": "community_hero_release_table",
+      "rank": 194
+    },
+    "c1113": {
+      "released_at": "2021-06-03",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 7194366,
+      "rank": 171
+    },
+    "c1161": {
+      "released_at": "2024-06-20",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10233419,
+      "rank": 65
+    },
+    "c2085": {
+      "released_at": "2021-06-17",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 170
+    },
+    "c6017": {
+      "released_at": "2023-08-24",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 90
+    },
+    "c4158": {
+      "released_at": "2024-09-26",
+      "source": "https://namu.moe/w/%EC%A0%84%EC%8A%B9%EC%9D%98%20%EC%95%84%EB%AF%B8%ED%82%A4",
+      "source_sha256": "74ceb5b4c27e13982ae3204cfe777deb9c7e09e5731e23822418e9b5d7c93d27",
+      "source_kind": "community_hero_release_table",
+      "rank": 57
+    },
+    "c1182": {
+      "released_at": "2026-05-21",
+      "source": "https://namu.moe/w/%EC%9D%B4%EB%B0%94%EB%82%98(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "0705a20c793f8eed45a0392e7732b3f13c2aea8fdad695ac1f10342b2458f7fe",
+      "source_kind": "community_hero_release_table",
+      "rank": 15
+    },
+    "c1130": {
+      "released_at": "2022-03-24",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 8338304,
+      "rank": 138
+    },
+    "c3131": {
+      "released_at": "2022-01-06",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 150
+    },
+    "c1055": {
+      "released_at": "2024-03-21",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10084476,
+      "rank": 74
+    },
+    "c3151": {
+      "released_at": "2023-01-19",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 111
+    },
+    "c1152": {
+      "released_at": "2023-10-19",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9814517,
+      "rank": 84
+    },
+    "c1073": {
+      "released_at": "2020-03-12",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": [
+        4892315,
+        4904357
+      ],
+      "rank": 215
+    },
+    "c1023": {
+      "released_at": "2018-12-14",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 2488018,
+      "rank": 274
+    },
+    "c1085": {
+      "released_at": "2019-06-13",
+      "source": "https://namu.moe/w/%EC%B9%B4%EC%99%80%EC%A3%BC",
+      "source_sha256": "61e6170a18cbd2077aff1f9acfd10f3e536f19b27cfde3759b79767a06bcb5f8",
+      "source_kind": "community_hero_release_table",
+      "rank": 245
+    },
+    "c3084": {
+      "released_at": "2018-11-29",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 275
+    },
+    "c1006": {
+      "released_at": "2018-12-27",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 2560275,
+      "rank": 270
+    },
+    "c2028": {
+      "released_at": "2019-01-30",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 265
+    },
+    "c1107": {
+      "released_at": "2020-06-04",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 206
+    },
+    "c1070": {
+      "released_at": "2019-09-28",
+      "source": "https://namu.moe/w/%ED%81%AC%EB%9D%BC%EC%9A%B0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "4c9c81f141a5774ebe6aa36f95d263de0dbd03520c432627802aa5c27f3e2e82",
+      "source_kind": "community_hero_release_table",
+      "rank": 234
+    },
+    "c6005": {
+      "released_at": "2025-08-28",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 11027271,
+      "rank": 35
+    },
+    "c1159": {
+      "released_at": "2024-02-08",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10002464,
+      "rank": 75
+    },
+    "c1109": {
+      "released_at": "2020-09-24",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 6100450,
+      "rank": 196
+    },
+    "c6011": {
+      "released_at": "2023-06-01",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 95
+    },
+    "c2070": {
+      "released_at": "2020-09-17",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 197
+    },
+    "c3092": {
+      "released_at": "2019-10-17",
+      "source": "https://namu.moe/w/%EB%A0%88%EB%82%98(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "c3f6612366343da9c30340b1678c96fb2c508841b06b07c84b29114d2cb1e2f4",
+      "source_kind": "community_hero_release_table",
+      "rank": 231
+    },
+    "c5149": {
+      "released_at": "2023-07-20",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9612173,
+      "rank": 92
+    },
+    "c1046": {
+      "released_at": "2019-02-21",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 2913736,
+      "rank": 260
+    },
+    "c1089": {
+      "released_at": "2019-09-26",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 4062629,
+      "rank": 235
+    },
+    "c1095": {
+      "released_at": "2019-07-04",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 3413528,
+      "rank": 243
+    },
+    "c3153": {
+      "released_at": "2023-01-19",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 109
+    },
+    "c2079": {
+      "released_at": "2022-02-03",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 144
+    },
+    "c2186": {
+      "released_at": "2026-08-27",
+      "source": "https://namu.moe/w/%EB%A6%AC%EC%A0%9C%ED%8A%B8(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "91cb0633ac51c923295ee3b09bcd84619052ef39978d0216155bc8392395bef6",
+      "source_kind": "community_hero_release_table",
+      "rank": 9
+    },
+    "c2009": {
+      "released_at": "2020-03-19",
+      "source": "https://namu.moe/w/%EC%96%B4%EB%A6%B0%20%EC%97%AC%EC%99%95%20%EC%83%AC%EB%A1%AF",
+      "source_sha256": "7468afc1794295db552486fc33fb076b775a2a7a59afed72875ccb6b40fa9771",
+      "source_kind": "community_hero_release_table",
+      "rank": 214
+    },
+    "c2071": {
+      "released_at": "2023-02-16",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 104
+    },
+    "c2125": {
+      "released_at": "2025-01-30",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10588664,
+      "rank": 48
+    },
+    "c1126": {
+      "released_at": "2022-10-06",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 8931869,
+      "rank": 123
+    },
+    "c3113": {
+      "released_at": "2021-02-25",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 180
+    },
+    "c1069": {
+      "released_at": "2018-08-30",
+      "source": "https://namu.moe/w/%EB%A3%A8%ED%8A%B8%EB%B9%84%ED%9E%88(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "642d2d3ff78bae7c3ac5c5f2203dfb1413d5921ca5d565216c4a0e43740120e9",
+      "source_kind": "community_hero_release_table",
+      "rank": 283
+    },
+    "c1082": {
+      "released_at": "2019-06-06",
+      "source": "https://namu.moe/w/%EB%A3%A8%EB%A3%A8%EC%B9%B4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "1da5c5affd2a83efb9a66f726f57434b82dd39e44e30386b5044841cf330a75a",
+      "source_kind": "community_hero_release_table",
+      "rank": 248
+    },
+    "c1066": {
+      "released_at": "2019-02-14",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 2872110,
+      "rank": 261
+    },
+    "c4044": {
+      "released_at": "2020-10-29",
+      "source": "https://namu.moe/w/%EB%A7%88%EB%B2%95%ED%95%99%EC%9E%90%20%EB%8F%84%EB%A6%AC%EC%8A%A4",
+      "source_sha256": "7b9f035ff74bf89f341b671de6c424abeb1de7ee1044da40a22eef5538b458cd",
+      "source_kind": "community_hero_release_table",
+      "rank": 188
+    },
+    "c2049": {
+      "released_at": "2018-12-14",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 2488018,
+      "rank": 272
+    },
+    "c4041": {
+      "released_at": "2019-01-30",
+      "source": "https://namu.moe/w/%EB%A7%88%EC%8A%A4%EC%BD%94%ED%8A%B8%20%ED%97%A4%EC%9D%B4%EC%A6%90",
+      "source_sha256": "c80af9deb47ba18c9f2a234154e36e37e4550e8e6380fae7f3fb58a3bdb0f2e5",
+      "source_kind": "community_hero_release_table",
+      "rank": 263
+    },
+    "c2073": {
+      "released_at": "2021-05-27",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 172
+    },
+    "c1191": {
+      "released_at": "2026-10-08",
+      "source": "https://namu.moe/w/%EB%A9%94%EC%9D%B4%EB%A6%B0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "504ca06bf28109dafae4c3f8241bb91aa1b770387258926f8273611580748cb1",
+      "source_kind": "community_hero_release_table",
+      "rank": 5
+    },
+    "c1096": {
+      "released_at": "2019-11-07",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 4241537,
+      "rank": 226
+    },
+    "c4023": {
+      "released_at": "2020-02-20",
+      "source": "https://namu.moe/w/%EC%9E%90%EC%9C%A0%EB%A1%9C%EC%9A%B4%20%EC%9A%A9%EB%B3%91%20%ED%97%AC%EA%B0%80",
+      "source_sha256": "c2bac9667b591f19b1437a439ed937900d2c620f72e4c50dcaea3a541fa4dca0",
+      "source_kind": "community_hero_release_table",
+      "rank": 217
+    },
+    "c5089": {
+      "released_at": "2023-09-21",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9759778,
+      "rank": 86
+    },
+    "c1122": {
+      "released_at": "2021-11-04",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 7927350,
+      "rank": 157
+    },
+    "c6024": {
+      "released_at": "2026-02-05",
+      "source": "https://namu.moe/w/%EB%B3%B4%EA%B2%80%EC%9D%98%20%EA%B5%B0%EC%A3%BC%20%EC%9D%B4%EC%84%B8%EB%A6%AC%EC%95%84",
+      "source_sha256": "e7de9dfe7477dfaf07ee70f385a846a96841dfc772d927fbaede6f278738ac72",
+      "source_kind": "community_hero_release_table",
+      "rank": 22
+    },
+    "c6037": {
+      "released_at": "2022-08-11",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 129
+    },
+    "c1104": {
+      "released_at": "2020-12-17",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 6491915,
+      "rank": 185
+    },
+    "c1044": {
+      "released_at": "2020-07-16",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 5687751,
+      "rank": 202
+    },
+    "c4062": {
+      "released_at": "2021-03-18",
+      "source": "https://namu.moe/w/%EB%AE%A4%EC%A6%88%20%EB%A6%AC%EB%A7%88",
+      "source_sha256": "eda87b96690a1f47fce0482f9b03668398031f89bfbb0a5de77ed7b86e843cf4",
+      "source_kind": "community_hero_release_table",
+      "rank": 177
+    },
+    "c3132": {
+      "released_at": "2022-01-06",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 149
+    },
+    "c1151": {
+      "released_at": "2023-09-27",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9770286,
+      "rank": 85
+    },
+    "c2109": {
+      "released_at": "2023-08-03",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 91
+    },
+    "c2165": {
+      "released_at": "2025-01-09",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10571489,
+      "rank": 50
+    },
+    "c2066": {
+      "released_at": "2024-07-04",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 64
+    },
+    "c2181": {
+      "released_at": "2026-03-19",
+      "source": "https://namu.moe/w/%EB%85%B8%ED%86%A0%EC%8A%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "3bb9333ad0f122b53fe568757ddde5820bf845661feb1756c9b2bdeb14256ebf",
+      "source_kind": "community_hero_release_table",
+      "rank": 19
+    },
+    "c5082": {
+      "released_at": "2023-07-06",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9577065,
+      "rank": 93
+    },
+    "c2072": {
+      "released_at": "2020-12-10",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 186
+    },
+    "c3133": {
+      "released_at": "2022-01-06",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 148
+    },
+    "c1080": {
+      "released_at": "2020-01-30",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 4626388,
+      "rank": 219
+    },
+    "c2087": {
+      "released_at": "2023-01-26",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 105
+    },
+    "c1125": {
+      "released_at": "2022-01-27",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 8165570,
+      "rank": 145
+    },
+    "c5154": {
+      "released_at": "2026-04-02",
+      "source": "https://namu.moe/w/%EC%A1%B0%ED%96%A5%EC%82%AC%20%EB%B9%84%EB%B8%8C%EB%A6%AC%EC%8A%A4",
+      "source_sha256": "70af2993ab5a5b4a7bc22a91c16353f72545f0c04bf44a00e4321978fdf70dbb",
+      "source_kind": "community_hero_release_table",
+      "rank": 18
+    },
+    "c3165": {
+      "released_at": "2024-03-28",
+      "source": "https://namu.moe/w/%ED%8E%98%EB%8B%90%EB%9D%BC",
+      "source_sha256": "45b02e9eda6a5334dd415873904a03bdcaed13a885585b0a6b816c1026c92459",
+      "source_kind": "community_hero_release_table",
+      "rank": 73
+    },
+    "c2110": {
+      "released_at": "2022-03-17",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 139
+    },
+    "c1112": {
+      "released_at": "2021-01-28",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 6739999,
+      "rank": 181
+    },
+    "c1115": {
+      "released_at": "2021-08-05",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 167
+    },
+    "c1118": {
+      "released_at": "2021-10-14",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 7854515,
+      "rank": 159
+    },
+    "c1090": {
+      "released_at": "2020-05-21",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 5376971,
+      "rank": 207
+    },
+    "c1114": {
+      "released_at": "2021-08-05",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 7455419,
+      "rank": 168
+    },
+    "c2074": {
+      "released_at": "2020-06-25",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 203
+    },
+    "c1193": {
+      "released_at": "2026-09-17",
+      "source": "https://namu.moe/w/%EB%A0%88%EB%85%B8%EC%95%84(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "82c4aba1571e50ed8d38df6c41e6ade22454bb4e01143226019c998544587738",
+      "source_kind": "community_hero_release_table",
+      "rank": 6
+    },
+    "c2102": {
+      "released_at": "2023-06-22",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 94
+    },
+    "c4051": {
+      "released_at": "2019-09-19",
+      "source": "https://namu.moe/w/%EC%97%B0%EA%B5%AC%EC%9E%90%20%EC%BA%90%EB%A1%AF",
+      "source_sha256": "1aeba15be7a7d491a0db6b0bd7bdc4c469bc901b2ff7934cdef25e7046ce7a8c",
+      "source_kind": "community_hero_release_table",
+      "rank": 236
+    },
+    "c3160": {
+      "released_at": "2024-09-12",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 60
+    },
+    "c2185": {
+      "released_at": "2026-06-04",
+      "source": "https://namu.moe/w/%EB%A6%AC%EC%95%88%EB%82%98%20%EB%A3%A8%EC%8B%9C%EC%97%98%EB%9D%BC",
+      "source_sha256": "b0c258192d7cc3abe82a60bae746c3b8a3fa9ec46c2c04867c87a87c046703f6",
+      "source_kind": "community_hero_release_table",
+      "rank": 14
+    },
+    "c4013": {
+      "released_at": "2019-01-17",
+      "source": "https://namu.moe/w/%EC%9D%98%EC%A0%81%20%EB%A3%A8%EC%A7%80%EB%93%9C",
+      "source_sha256": "e7a9e0a9dbd9f37ccf6af2a489e15a786d1542479540e8c8c73b53a2d98faf89",
+      "source_kind": "community_hero_release_table",
+      "rank": 267
+    },
+    "c1121": {
+      "released_at": "2021-10-28",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 7902193,
+      "rank": 158
+    },
+    "c1168": {
+      "released_at": "2025-05-01",
+      "source": "https://namu.moe/w/%EB%A6%AC%EB%82%98%ED%81%AC",
+      "source_sha256": "7913d3e22e2b66b6bf49563da5376038ef5abf3985f2c888c185dc4ad1a35e16",
+      "source_kind": "community_hero_release_table",
+      "rank": 42
+    },
+    "c1136": {
+      "released_at": "2022-08-25",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 127
+    },
+    "c2029": {
+      "released_at": "2019-09-05",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 237
+    },
+    "c1102": {
+      "released_at": "2020-04-09",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 5090172,
+      "rank": 212
+    },
+    "c1169": {
+      "released_at": "2025-05-29",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10760089,
+      "rank": 41
+    },
+    "c1135": {
+      "released_at": "2022-09-01",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 8823719,
+      "rank": 126
+    },
+    "c1180": {
+      "released_at": "2026-02-19",
+      "source": "https://namu.moe/w/%EB%A3%A8%EC%9D%B4%EC%9E%90%20%ED%8F%B0%20%EB%B0%94%EC%9B%80",
+      "source_sha256": "64faf6d71d73a210d5dd937446a0a568aa6494075c7251e5101891f9e1b60d4b",
+      "source_kind": "community_hero_release_table",
+      "rank": 21
+    },
+    "c2015": {
+      "released_at": "2019-04-24",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 254
+    },
+    "c2184": {
+      "released_at": "2026-04-23",
+      "source": "https://namu.moe/w/%EC%82%B4%EB%A1%9C%EB%A9%94(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "c148c773d970cef55b1b8753dd4f49864a1100fef0f677a8cc2bfd862f919102",
+      "source_kind": "community_hero_release_table",
+      "rank": 17
+    },
+    "c1177": {
+      "released_at": "2025-11-06",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 11186129,
+      "rank": 29
+    },
+    "c4144": {
+      "released_at": "2022-11-10",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/specialty-change.json",
+      "source_sha256": "558b43d8872f83a95ac187933cc908c231ff1500707e4c784547be995cdc329b",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9010034,
+      "rank": 119
+    },
+    "c1060": {
+      "released_at": "2024-11-14",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10516863,
+      "rank": 54
+    },
+    "c2131": {
+      "released_at": "2025-11-20",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 11303260,
+      "rank": 28
+    },
+    "c2112": {
+      "released_at": "2024-04-11",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10111857,
+      "rank": 72
+    },
+    "c6065": {
+      "released_at": "2025-12-11",
+      "source": "https://namu.moe/w/%EB%B4%89%EC%95%88%EC%9D%98%20%EC%88%98%EB%A6%B0",
+      "source_sha256": "3206b1f8510eb42e25084e84f0cc960b907c5d5d87721fffe3c654458677a1a0",
+      "source_kind": "community_hero_release_table",
+      "rank": 26
+    },
+    "c5071": {
+      "released_at": "2019-08-01",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 3648749,
+      "rank": 241
+    },
+    "c1106": {
+      "released_at": "2021-05-06",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 7109877,
+      "rank": 173
+    },
+    "c4142": {
+      "released_at": "2022-09-01",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/specialty-change.json",
+      "source_sha256": "558b43d8872f83a95ac187933cc908c231ff1500707e4c784547be995cdc329b",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 8823517,
+      "rank": 124
+    },
+    "c1040": {
+      "released_at": "2019-06-25",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 244
+    },
+    "c1176": {
+      "released_at": "2025-09-04",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 11040906,
+      "rank": 34
+    },
+    "c4005": {
+      "released_at": "2021-11-11",
+      "source": "https://namu.moe/w/%ED%9D%91%EA%B8%B0%EC%82%AC%20%ED%95%84%EB%A6%AC%EC%8A%A4",
+      "source_sha256": "bbd8021a2ae1f4ef1ce1748200a1dc9e1fa3b932c5c458a640ffd7d3cba3fd03",
+      "source_kind": "community_hero_release_table",
+      "rank": 154
+    },
+    "c1157": {
+      "released_at": "2024-04-25",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10121344,
+      "rank": 69
+    },
+    "c1132": {
+      "released_at": "2022-07-21",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 8668144,
+      "rank": 132
+    },
+    "c4052": {
+      "released_at": "2023-01-05",
+      "source": "https://namu.moe/w/%EC%9D%B8%EB%8F%84%EC%9E%90%20%EC%A0%9C%EB%82%98",
+      "source_sha256": "73b68cd21cbbf65b89e9ab3a11981fde1e7b67626c19455f8dfe6668ff7e9db6",
+      "source_kind": "community_hero_release_table",
+      "rank": 112
+    },
+    "c2076": {
+      "released_at": "2026-01-01",
+      "source": "https://namu.moe/w/%EC%96%B4%EB%91%A0%EC%9D%98%20%EB%AA%A9%EC%9E%90%20%EB%94%94%EC%97%90%EB%84%A4",
+      "source_sha256": "7b1b8934b7c125f2e6fcd9f6c40521e99dc634ee25a17b8d97f0327a9e88b80e",
+      "source_kind": "community_hero_release_table",
+      "rank": 24
+    },
+    "c1123": {
+      "released_at": "2023-05-11",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 99
+    },
+    "c2048": {
+      "released_at": "2019-03-13",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 257
+    },
+    "c4123": {
+      "released_at": "2023-12-07",
+      "source": "https://namu.moe/w/%EC%9D%80%EA%B2%B0%EC%9D%98%20%ED%81%AC%EB%A6%AC%EC%8A%A4%ED%8B%B0",
+      "source_sha256": "00adec889fc9b849f2ecd27ed73ebd7943aca4c9442785c41452c7d5e1fc9272",
+      "source_kind": "community_hero_release_table",
+      "rank": 80
+    },
+    "c2062": {
+      "released_at": "2020-04-16",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 211
+    },
+    "c1092": {
+      "released_at": "2019-04-25",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 252
+    },
+    "c2111": {
+      "released_at": "2021-04-15",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 174
+    },
+    "c3104": {
+      "released_at": "2020-10-08",
+      "source": "https://namu.moe/w/%EC%86%8C%EB%8B%88%EC%95%84(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "7a82d9c268f9a1f0cb502c875a3568b258ea512f931764af0c154a755b5835ed",
+      "source_kind": "community_hero_release_table",
+      "rank": 192
+    },
+    "c2038": {
+      "released_at": "2019-01-30",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 264
+    },
+    "c2103": {
+      "released_at": "2021-11-11",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 156
+    },
+    "c1174": {
+      "released_at": "2025-09-25",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 31
+    },
+    "c1034": {
+      "released_at": "2021-07-08",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 169
+    },
+    "c2127": {
+      "released_at": "2025-03-13",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10644683,
+      "rank": 46
+    },
+    "c5009": {
+      "released_at": "2022-07-28",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 8695338,
+      "rank": 130
+    },
+    "c4012": {
+      "released_at": "2022-07-07",
+      "source": "https://namu.moe/w/%EC%97%AC%EB%A6%84%EC%9D%98%20%EC%A0%9C%EC%9E%90%20%EC%95%8C%EB%A0%89%EC%82%AC",
+      "source_sha256": "d76e74a331c36571f732af2f9d38d55eebe3ab714a354dd9fc83154ffc8a346c",
+      "source_kind": "community_hero_release_table",
+      "rank": 133
+    },
+    "c5024": {
+      "released_at": "2021-08-26",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 7654830,
+      "rank": 162
+    },
+    "c3155": {
+      "released_at": "2023-01-19",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 107
+    },
+    "c5072": {
+      "released_at": "2025-11-27",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 11186129,
+      "rank": 27
+    },
+    "c2088": {
+      "released_at": "2022-07-21",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 131
+    },
+    "c5033": {
+      "released_at": "2026-03-12",
+      "source": "https://namu.moe/w/%EC%A0%84%EC%88%A0%ED%98%95%20%EC%BD%9C%EB%A6%AC",
+      "source_sha256": "82bb8ae583f49c5f10f08c054cd7670cc735c30d9bb0a959ad352d8fadc5fe80",
+      "source_kind": "community_hero_release_table",
+      "rank": 20
+    },
+    "c1127": {
+      "released_at": "2022-05-05",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 8470952,
+      "rank": 136
+    },
+    "c3152": {
+      "released_at": "2023-01-19",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 110
+    },
+    "c3154": {
+      "released_at": "2023-01-19",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 108
+    },
+    "c1067": {
+      "released_at": "2019-02-07",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 2797041,
+      "rank": 262
+    },
+    "c2065": {
+      "released_at": "2020-02-20",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 218
+    },
+    "c1050": {
+      "released_at": "2018-09-13",
+      "source": "https://namu.moe/w/%ED%85%8C%EB%84%A4%EB%B8%8C%EB%A6%AC%EC%95%84",
+      "source_sha256": "64995c5af2e13ccdb9baed691561a230a39354c31899a741a1b0de2a350cda62",
+      "source_kind": "community_hero_release_table",
+      "rank": 282
+    },
+    "c2148": {
+      "released_at": "2026-07-16",
+      "source": "https://namu.moe/w/%ED%8C%8C%EB%8F%84%EC%9D%98%20%EA%B7%A0%EC%97%B4%20%EC%97%98%EB%B9%84%EB%9D%BC",
+      "source_sha256": "2654a18ba006e2621b36c115df013c2bd9bdc990fac7ac7e82b9c2cf317def80",
+      "source_kind": "community_hero_release_table",
+      "rank": 11
+    },
+    "c2082": {
+      "released_at": "2020-10-29",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 189
+    },
+    "c1171": {
+      "released_at": "2025-02-13",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10610478,
+      "rank": 47
+    },
+    "c2036": {
+      "released_at": "2019-10-31",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 4213346,
+      "rank": 227
+    },
+    "c2023": {
+      "released_at": "2023-05-11",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 97
+    },
+    "c4004": {
+      "released_at": "2022-10-13",
+      "source": "https://namu.moe/w/%EC%9E%90%EC%9C%A0%EA%B8%B0%EC%82%AC%20%EC%95%84%EB%A1%9C%EC%9B%B0",
+      "source_sha256": "0fc8dfea2a7c1c8856eb0c7486b02cdbd12b9094794037bd0ab18d1c336d42a4",
+      "source_kind": "community_hero_release_table",
+      "rank": 121
+    },
+    "c5112": {
+      "released_at": "2026-09-03",
+      "source": "https://namu.moe/w/%EB%AF%B8%EC%A7%80%EC%9D%98%20%EA%B0%9C%EC%B2%99%EC%9E%90%20%ED%8F%B4%EB%A6%AC%ED%8B%B0%EC%8A%A4",
+      "source_sha256": "de77fc3d3a7cab03c91147af1efd12beac0ed4d61c079ca34487125feb79ae95",
+      "source_kind": "community_hero_release_table",
+      "rank": 8
+    },
+    "c2101": {
+      "released_at": "2023-09-14",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9744111,
+      "rank": 87
+    },
+    "c4143": {
+      "released_at": "2022-03-03",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/specialty-change.json",
+      "source_sha256": "558b43d8872f83a95ac187933cc908c231ff1500707e4c784547be995cdc329b",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 8285054,
+      "rank": 140
+    },
+    "c1150": {
+      "released_at": "2023-08-31",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 89
+    },
+    "c1166": {
+      "released_at": "2025-04-10",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 45
+    },
+    "c4103": {
+      "released_at": "2022-03-03",
+      "source": "https://namu.moe/w/%EC%9E%90%EA%B2%BD%EB%8B%A8%EC%9E%A5%20%EA%B8%80%EB%A0%8C",
+      "source_sha256": "62d8734c212581c94383c85aa54abbccbbb448f6ce472dd80cd0cbda0f5e3110",
+      "source_kind": "community_hero_release_table",
+      "rank": 141
+    },
+    "c1074": {
+      "released_at": "2019-01-24",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 2738299,
+      "rank": 266
+    },
+    "c1088": {
+      "released_at": "2019-08-22",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 3853654,
+      "rank": 238
+    },
+    "c6014": {
+      "released_at": "2024-05-02",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "rank": 68
+    },
+    "c6020": {
+      "released_at": "2024-11-28",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10528238,
+      "rank": 53
+    },
+    "c6050": {
+      "released_at": "2025-07-10",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10863501,
+      "rank": 38
+    },
+    "c6003": {
+      "released_at": "2025-09-18",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 11066469,
+      "rank": 33
+    },
+    "c3134": {
+      "released_at": "2022-01-06",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 147
+    },
+    "c1162": {
+      "released_at": "2024-12-12",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 10538699,
+      "rank": 52
+    },
+    "c1016": {
+      "released_at": "2018-10-04",
+      "source": "https://namu.moe/w/%EC%9C%A0%ED%94%BC%EB%84%A4",
+      "source_sha256": "80ad9f7aa338b8de2781035e4e34c1e35767215a4cf8f88b0bac02befe6c4e7f",
+      "source_kind": "community_hero_release_table",
+      "rank": 281
+    },
+    "c1131": {
+      "released_at": "2022-06-16",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 8568363,
+      "rank": 134
+    },
+    "c1119": {
+      "released_at": "2021-11-25",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 7988364,
+      "rank": 153
+    },
+    "c4071": {
+      "released_at": "2021-01-07",
+      "source": "https://namu.moe/w/%EC%A0%84%EB%8F%84%EC%9E%90%20%EC%B9%B4%EB%A7%88%EC%9D%B8%EB%A1%9C%EC%A6%88",
+      "source_sha256": "1f3febb330daf5c1a6d2b11a0ef9cc162dbbfcc46c0dc0b2e050651c9bae8f85",
+      "source_kind": "community_hero_release_table",
+      "rank": 183
+    },
+    "c1083": {
+      "released_at": "2019-01-17",
+      "source": "https://raw.githubusercontent.com/tsukiyakii4uu/e7-e7-sidekick-resources/main/heroes.json",
+      "source_sha256": "b53c59fac05a8ca5b338a4ebf7692dd033a705b23f108b0671004e004afbc84d",
+      "source_kind": "community_release_field",
+      "rank": 268
+    },
+    "c1133": {
+      "released_at": "2022-11-24",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/mystic.json",
+      "source_sha256": "e5c502bcdc22a2f6b3b8c104d1e453a494b058d73ceff0a8edfdb62cdef9639f",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9042457,
+      "rank": 118
+    },
+    "c1138": {
+      "released_at": "2022-12-15",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9105619,
+      "rank": 115
+    },
+    "c1137": {
+      "released_at": "2022-12-22",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9129240,
+      "rank": 114
+    },
+    "c1140": {
+      "released_at": "2022-12-01",
+      "source": "https://namu.moe/w/ae-%EB%8B%9D%EB%8B%9D",
+      "source_sha256": "047f797d2d42f69f17fa646ccecba35ba589b8df16c48388aac92e6bc0c3ae28",
+      "source_kind": "community_hero_release_table",
+      "rank": 116
+    },
+    "c1139": {
+      "released_at": "2022-11-24",
+      "source": "https://raw.githubusercontent.com/CeciliaBot/CeciliaBot.github.io/6ff50565dba311b5ae15d397d0a6651f04ec37a0/data/timeline/covenant.json",
+      "source_sha256": "3db06538a7bedc44b99c4ee46c2c122b4b60f0e0114bcf33355dcdecf8f921bb",
+      "source_kind": "community_first_new_event",
+      "official_post_id": 9042630,
+      "rank": 117
+    },
+    "c2187": {
+      "released_at": "2026-10-29",
+      "source": "https://newsroom.smilegate.com/bbs/board.php?bo_table=news&wr_id=2396",
+      "source_kind": "official_release_registry",
+      "rank": 4
+    },
+    "c7016": {
+      "released_at": "2026-11-05",
+      "source": "https://page.onstove.com/epicseven/kr/view/14606214",
+      "source_kind": "official_release_registry",
+      "rank": 3
+    },
+    "c5002": {
+      "released_at": "2026-11-26",
+      "source": "https://store.steampowered.com/news/app/5019180/view/694277726961403298?l=koreana",
+      "source_kind": "official_release_registry",
+      "rank": 2
+    },
+    "c2188": {
+      "released_at": "2026-12-10",
+      "source": "https://page.onstove.com/epicseven/kr/view/14670000",
+      "source_kind": "official_release_registry",
+      "rank": 1
+    },
+    "c3043": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%95%84%EB%93%A4%EB%9D%BC%EC%9D%B4",
+      "source_sha256": "6f0394b441b5c09725bb9047071916a42ef31838803ce34089443e32198bc127",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3012": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%95%8C%EB%A0%89%EC%82%AC(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "f1a86cca304ea0f3c8a778fa6e376e772014d6ac3b51cb0177a4cb06a00fbf62",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1062": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%95%88%EC%A0%A4%EB%A6%AC%EC%B9%B4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "75cc07be666b3f1d5b8abdb556209561510a021671005ae1fd54cf188e2d0563",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1048": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%95%84%EB%9D%BC%EB%AF%BC%ED%83%80",
+      "source_sha256": "ce25a61e66c34cb74b53fdea5a6cdc203b54ab6aaa9633f18b81d789732ee156",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2007": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%A7%91%ED%96%89%EA%B4%80%20%EB%B9%8C%ED%8A%B8%EB%A0%88%EB%93%9C",
+      "source_sha256": "347b8ca970939f5fb058febd703becbca70221d9df492050c4487070e2dbeaf4",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1008": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%95%84%EB%B0%8D(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "15f1cd888d27c48b1ae298f51e99488fcfcaea1e68bcd261e15ac6241a1a76f1",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3004": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%95%84%EB%A1%9C%EC%9B%B0",
+      "source_sha256": "19e86a7a1abe88a961caf7f704602bc99ea2e0c4b0c4ca02a603bacadd5fd37b",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2013": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%95%94%EC%82%B4%EC%9E%90%20%EC%B9%B4%EB%A5%B4%ED%88%AC%ED%95%98",
+      "source_sha256": "f3207469a7878986a84b48b110444a0dd0a0b1c9da2f6b3fcf2f76be31e46410",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2033": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%95%94%EC%82%B4%EC%9E%90%20%EC%BD%9C%EB%A6%AC",
+      "source_sha256": "21412541c5f8c8d661e8446d31fdb53dd024a3f5ae9290ca720ac6c0f4f3ca69",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2031": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%B3%B4%EC%A1%B0%ED%98%95%20%EB%9E%8F%EC%B8%A0",
+      "source_sha256": "57c916005fbeed902713694c9577e9cffbc3d164af42567c51d2fe98b09d57b1",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1015": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%B0%94%EC%95%8C%26%EC%84%B8%EC%9E%94",
+      "source_sha256": "3921f1e4db047e6a80ddbcef2ef71b7d2abb78146895549842393754481126dc",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1053": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%B0%94%EC%82%AC%EB%A5%B4",
+      "source_sha256": "e964d130bd361a19a98698d56cdc60216869c9e067b3fa0d67bfc6cac28a3e16",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2011": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%ED%98%88%EA%B2%80%20%EC%B9%B4%EB%A6%B0",
+      "source_sha256": "21ae44c0bf1978109a9910dbe75d658f5e71c54da2278713151a12b9ea8c5bb5",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3001": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%8F%84%EC%82%B4%EB%B6%80%EB%8C%80%EC%9B%90",
+      "source_sha256": "7c9e18fa0fcd7decbf3a07db9a7b6db34ec24c56e58ed0e2325e6f7235db8ddb",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3071": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%B9%B4%EB%A7%88%EC%9D%B8%EB%A1%9C%EC%A6%88",
+      "source_sha256": "f8a6e1b8c383f4bbddc7f9c9c9ab604dbb8d7b57548e716dfeaec1c41053ae95",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3051": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%BA%90%EB%A1%AF(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "ef903ed411429b6a21f8b2212451d94f686236eccd791128c9eac21e64e4bfda",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1013": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%B9%B4%EB%A5%B4%ED%88%AC%ED%95%98(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "ae73cd9f9e55cc86254e53a403dedce7654d951ea1beff81c9737bc3f95b8ed7",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1002": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%84%B8%EC%8B%A4%EB%A6%AC%EC%95%84(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "4b24ac200da82a70e50d238a6a0a65377c09fccaa212f38634ae904b4dbddd26",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3064": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%85%80%EB%A0%88%EC%8A%A4%ED%8A%B8(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "72986493a44513e1230250001e659d3a27c01d1e6db07b48b6f9bcdc7d6f71f3",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2005": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%99%B8%EC%9A%B0%EC%A3%BC%EC%9D%98%20%EB%A9%94%EB%A5%B4%EC%84%B8%EB%8D%B0%EC%8A%A4",
+      "source_sha256": "7c8b0afc89b6d05e7d8655d01a56ea03671bcd9d72879a78cb992df86ded0c2c",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2037": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%8F%84%EC%A0%84%EC%9E%90%20%EB%8F%84%EB%AF%B8%EB%8B%88%EC%97%98",
+      "source_sha256": "d8436e88167fb524332547128064602f8601c9dcf726b8e038146b88736029a9",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1049": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%ED%81%B4%EB%A1%9C%EC%97%90(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "b0e8946eca6132f52b103febed2e46cf5ccd335c7e164f8192ea8cae9c301b5b",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3025": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%9D%BC%EB%A6%AC%EC%98%A4%EC%8A%A4%EA%B5%90%20%EB%8F%84%EB%81%BC%EB%B3%91",
+      "source_sha256": "db6d1aa5363a7f8ed2425a1aa83aa33502db59e3a4195f137e8f0ae550dbcd4c",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1028": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%ED%81%B4%EB%9D%BC%EB%A6%BF%EC%82%AC(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "7fbcba2c27bf307efb7b2144a4c7ed9dbd88b668ba2945d303b48bf39981c128",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1033": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%BD%9C%EB%A6%AC(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "eefaba880fe53cb641c0868c7c307ca95433038decbe03e7ca943516cda8b5d0",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2008": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%ED%99%8D%EC%97%BC%EC%9D%98%20%EC%95%84%EB%B0%8D",
+      "source_sha256": "c3088d463e40b2cbefc4793aaaeca9eefa9e5830e6a1effc96a2bb5809999ca1",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2012": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%96%B4%EB%91%A0%EC%9D%98%20%EC%BD%94%EB%A5%B4%EB%B6%80%EC%8A%A4",
+      "source_sha256": "f8468e8bed85860d8c20f1b87b8e72ee3b147450d5a55fd38d06d36cac30a17a",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2022": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%8D%B0%EC%8A%A4%ED%8B%B0%EB%82%98",
+      "source_sha256": "0fa8c9d6bf1f98f6ee20556e9753edb72b04ee78e85004f74e15d6e7d5b79036",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1021": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%94%A9%EA%B3%A0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "193396e3ace85f89114029e0bb182487782ece267f4fba25808d88023a891986",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2032": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%A0%84%ED%88%AC%ED%98%95%20%EB%A7%88%EC%95%BC",
+      "source_sha256": "9cd7ce6108f78e52def5200a49fd991ccfaeb48741ae6d6353970533baaa3f5a",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2035": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%8C%80%EC%9E%A5%20%ED%8D%BC%EC%A7%80%EC%8A%A4",
+      "source_sha256": "ad8081e1429818262e9c8ac37cb02d98013678290399f387bc434172539192b9",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3074": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EA%B8%80%EB%A3%A8%EB%AF%B8%EB%A0%88%EC%9D%B8",
+      "source_sha256": "de394983f30a228d6cfefe15b47afff02d2d7fbedce671ab612605e7660fe173",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2018": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EA%B5%AC%EB%8F%84%EC%9E%90%20%EC%95%84%EC%9D%B4%ED%85%8C%EB%A5%B4",
+      "source_sha256": "1c8b587720c3fe61a0467685553f9c2e567407837882221f6579db23c35b72a0",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3024": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EA%B5%B0%ED%84%B0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "29b7b5c59055ccf970c6a265c197cf9ab48ecb87f4a298a537a4c17d68bc3b33",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3023": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%ED%97%AC%EA%B0%80(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "e2ac686a5796d1d62319b212634835b791e591cb7c5ccf94397a5ac3d09c03f1",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3055": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%ED%9C%B4%EB%9D%BC%EB%91%90",
+      "source_sha256": "bec7b36c51b480b8c75196fe51e103ad0913f5d322f64b11fbb8226592d7e9ee",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3053": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%A0%9C%ED%81%AC%ED%86%A0",
+      "source_sha256": "bee60d2073b60790c73e8509c231e2dee3cde7a6d0bd387ba3769f52ff487cc4",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3052": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%A0%9C%EB%82%98(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "0abdd755ee875061811ca26aca7703b494036e11fbbb415781ee72087a0ff4e0",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2006": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%8B%AC%ED%8C%90%EC%9E%90%20%ED%82%A4%EC%84%B8",
+      "source_sha256": "5c8f02f20be3ba825a8fe901600a0a6c1c13569b4015d499873e091145723c47",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3011": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%A5%AC%EB%94%94%EC%8A%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "574bf2539ebb90f5032c2a00fd6535fffcc9acfde7f4c703f80fd760c611e843",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1011": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%B9%B4%EB%A6%B0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "efb48f51a99023703c3d20ff27ac9485bad2d8bca1766c21e7400a30cd0bc24d",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1047": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%BC%84(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "ee8399bc0bab25056976597695bf6fec36cf7cbccbfafb46103a678d55c13667",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3063": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%ED%82%A4%EB%A6%AC%EC%8A%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "087a3405d97e56d7e47639aab294c22b6959691fd433428bcbe5cb3176f9c607",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3003": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%BF%A0%EB%A3%A8%EB%A6%AC(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "5a1a8cce44ce90199eb23d6afbab9e6b1b1c39c1748748bd183c9666b42f64a7",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1029": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%A0%88%EC%98%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "3f617190f97f1642badd4a8f462e7a15f488398df5515118cc8df3f7fdbb9f12",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1031": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%9E%8F%EC%B8%A0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "70bf1c45918bd7cd21434834006b7e76a00b71b1987873617808e702d5688ba2",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2047": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%AC%B4%ED%88%AC%EA%B0%80%20%EC%BC%84",
+      "source_sha256": "4ab39af016fcd2327452276df2178a9891b4f9cf47d6d8fb89066c7ee220d134",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1032": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%A7%88%EC%95%BC(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "bd7dabb79f2458709930ef5915fc789ab731e2bc1de3f244d32e8e36c2bd5f89",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c0002": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%A9%94%EB%A5%B4%EC%84%B8%EB%8D%B0%EC%8A%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "b7d628e99f2ca2d19da6c4c13bee526fe56340ba850db1c707bd08b6c08feff6",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3014": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%AF%B8%EB%A5%B4%EC%82%AC",
+      "source_sha256": "e1293be0c20d19f433a5e4f00bb57c2addb9ce1a6e1b624a1b02cc12a50ef220",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3072": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%AF%B8%EC%8A%A4%ED%8B%B0%EC%B2%B4%EC%9D%B8",
+      "source_sha256": "1a5a72be467f4471b36d810f7bbb87519cd3088fc82969025e88287dae7719a9",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3033": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%AC%B4%EC%B9%B4%EC%B0%A8",
+      "source_sha256": "8216df3dafd96a974e14bfd1ebeafb8ce2198b1e09d747104a9244a8e4d3e2d9",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3045": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%98%A4%ED%8B%B8%EB%A6%AC%EC%96%B4",
+      "source_sha256": "772ed05aa5fc4d0cfb99613c8f5bb64153d3b3df265744ba9d4205b2e1143c6b",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3073": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%ED%8E%84%ED%98%B8%EB%9D%BC%EC%9D%B4%EC%A6%8C",
+      "source_sha256": "4cfa020e16fb8e9ed630f25683905199931f3e34a9ffbeea829f0de2e0ef5efc",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1035": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%ED%8D%BC%EC%A7%80%EC%8A%A4",
+      "source_sha256": "b5fdb159273b0f56ebd81b314bd0c32c0de9cfee4bdf7617e59abf468fc627ce",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3005": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%ED%95%84%EB%A6%AC%EC%8A%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "9620d61806d8a85d65f81f7dc3288b7e3820caa1cec000da5adaae38133b2134",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1001": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%9D%BC%EC%8A%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "90770f48e94551dd43a932d265fc45787fde3bb33c3be8786a98f4d6077adbbe",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1019": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%9D%BC%EB%B9%84(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "6ea466e55dca65cc1b47da058e52bc46e7fbfe82bfbf0577963b616f0c29a35e",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3075": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%A0%88%ED%80%B4%EC%97%A0%EB%A1%9C%EC%96%B4",
+      "source_sha256": "9fe5d0fcbb76309b13092081c887f0fe2a7300a7ae2e28f91d6b6fe1f2d996a1",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1054": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%A7%81(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "d9fc1a73ba388bb0f38625b04b59c57defec063176278fd716389ccd85c3d1c5",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1043": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%A1%9C%EB%A7%8C(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "2781d1299979eaca64fbe3f1877cefc5c6f51f248331946a23f79a760eab3f74",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3013": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%A3%A8%EC%A7%80%EB%93%9C",
+      "source_sha256": "2fe0b9ff022d352aad463e7f14418d7299bc88c7d7f48ff708c0f69db44fb2d7",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1022": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%B9%9B%EC%9D%98%20%EB%A3%A8%EC%97%98",
+      "source_sha256": "07562b9a9d475738c8bb5d16e952fcf80463bde3f031b0978f330203be64154d",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1020": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%8A%88%EB%A6%AC(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "6f306a029c1fd6316b5afb4ba1da963c9702ef72814b8a06a93b216dbfb2ff9a",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2003": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EA%B7%B8%EB%A6%BC%EC%9E%90%20%EB%A1%9C%EC%A0%9C",
+      "source_sha256": "ec789749eb7332933b83c0f82055103d64eb4aa5d66fa07146973bec308f43f1",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2017": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%8A%88%ED%8C%85%EC%8A%A4%ED%83%80%20%EC%95%84%EC%B9%B4%ED%85%8C%EC%8A%A4",
+      "source_sha256": "8673616282e0185e7537aaef4809fcce9cbee2ebf06d9b259f2c18d5e5774675",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1072": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%84%B8%ED%81%AC%EB%A0%88%ED%8A%B8",
+      "source_sha256": "e820a858c7f8a2bf6246c4cfdf510a5bba8777650cbdf49c39e3412ffe09db0f",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2050": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%ED%99%98%EC%98%81%EC%9D%98%20%ED%85%8C%EB%84%A4%EB%B8%8C%EB%A6%AC%EC%95%84",
+      "source_sha256": "375381d14d36ebb986fff5bc06241f44f18ae8e4a35d71d25a7672cddf98caed",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1065": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%88%98%EB%A6%B0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "e39dd8a7e771e5db8ceb24dc35aca839fd18aa56efa77e1f903375ba4789ca6b",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3015": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%8A%A4%EB%B2%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "4b67314dd47ffdcd94058070e33ff8349431ceb9957b3a8ebd351e4dfcc8b6b5",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3002": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%ED%83%80%EB%9D%BC%EB%85%B8%EB%A5%B4%20%EC%99%95%EA%B6%81%EB%B3%91%EC%82%AC",
+      "source_sha256": "a273f4ae633605eae6da7a6486a9dd247bfc57622a7a61b248e93593f30b6f18",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3021": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%94%94%EC%97%90%EB%A6%AC%EC%95%84",
+      "source_sha256": "c33f93783d13820461b64a39e05e22e1638b08bce940b6398463ce7940e60ff9",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1042": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%ED%83%80%EC%9D%B4%EC%9C%88(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "888e83db62ea5d67ff47dc479b1e6fabdc7d061d083f8d7dcc7d005b846a742e",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1007": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EB%B9%8C%ED%8A%B8%EB%A0%88%EB%93%9C",
+      "source_sha256": "f14f8382ccf43871fff1460e638e7cd519a3927ba2f4ef670a81dfe5f7bc2b0f",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c3065": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%99%84%EB%8B%A4(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "40c74a874ddd02ada80d2559ff6047efb3ea66d302fd33966648b00f70cded02",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c2020": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%A3%BC%EC%8B%9C%EC%9E%90%20%EC%8A%88%EB%A6%AC",
+      "source_sha256": "ee9e77274ee8110d674a06e986e19c1c361f298b6cf4dc6b480e28021ae92100",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    },
+    "c1010": {
+      "release_group": "initial_roster",
+      "source": "https://namu.moe/w/%EC%A0%9C%EB%9D%BC%ED%86%A0(%EC%97%90%ED%94%BD%EC%84%B8%EB%B8%90)",
+      "source_sha256": "f09550d72bcc9f968ccef9a25633485614d7b89500d42955f8071a1d0002e81d",
+      "source_kind": "community_hero_release_table",
+      "rank": 286
+    }
+  },
+  "missing_codes": [
+    "c1003",
+    "c1004",
+    "c1012",
+    "c1017",
+    "c1018",
+    "c1024",
+    "c1030",
+    "c1036",
+    "c1038",
+    "c1086",
+    "c2004",
+    "c3022",
+    "c3031",
+    "c3032",
+    "c3034",
+    "c3035",
+    "c3041",
+    "c3042",
+    "c3044",
+    "c3054",
+    "c3061",
+    "c3062",
+    "c3121",
+    "c3124",
+    "c3125",
+    "c3156",
+    "c3157",
+    "c3158",
+    "c3162",
+    "c3163",
+    "c3164",
+    "m0063",
+    "m0171"
+  ]
+}
